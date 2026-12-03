@@ -19,7 +19,7 @@ This plan covers tier-1 classifier SQL generation, service configuration, generi
 - The uncommitted Phase 1 worktree adds the `reconciliation: simple` generator branch; both reference entities are marked in application, test, and container configuration.
 - The uncommitted Phase 2 worktree replaces the supported-type tuple with registration metadata. Static `CLASSIFIER_KEYS` contains only `data_type` and `feature_type`.
 - The uncommitted Phase 2 worktree migrates the two reference types to generated specifications and removes their separate strategy/resource files. Verify and preserve this worktree before expansion; it is not deployed behavior.
-- The [issue #43 interim inventory](https://github.com/humlab-sead/sead_authority_service/issues/43#issuecomment-6882183123) records 45 planned generic keys and eight exclusions. Read-only checks on the `SEAD TNG (9023)` profile's `sead_staging` database found that only `rdb_code` passes both description-population gates; the other three code-label types remain label-only.
+- The [issue #43 interim inventory](https://github.com/humlab-sead/sead_authority_service/issues/43#issuecomment-6882183123) records 45 planned generic keys and eight exclusions. Read-only checks on the `SEAD TNG (9033)` profile's `sead_staging` database found that only `rdb_code` passes both description-population gates; the other three code-label types remain label-only.
 
 ## Phase Plan
 

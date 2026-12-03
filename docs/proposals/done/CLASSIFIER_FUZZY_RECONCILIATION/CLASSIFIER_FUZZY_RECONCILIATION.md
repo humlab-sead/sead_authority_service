@@ -211,7 +211,7 @@ Enable description scoring only where the label is a code, abbreviation, or symb
 | `rdb_code` | `rdb_category` | `EN`, `VU`, `NT`, `LC` | `rdb_definition` | On: 27 of 27 described; 27 descriptions, 20 labels |
 | `value_qualifier` | `symbol` | `+`, `-`, `?`, `ca.` | `description` | Off: 13 distinct descriptions and 13 distinct labels |
 
-Read-only checks on 2026-11-14 through the `SEAD TNG (9023)` profile's `sead_staging` database returned these physical-table counts (the separate `SEAD Staging (5433)` profile was unavailable):
+Read-only checks on 2026-11-14 through the `SEAD TNG (9033)` profile's `sead_staging` database returned these physical-table counts (the separate `SEAD Staging (5433)` profile was unavailable):
 
 | Entity | Rows | With description | Distinct labels | Distinct descriptions |
 |---|---:|---:|---:|---:|
