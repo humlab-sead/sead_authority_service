@@ -837,7 +837,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
             if request.shares_identity_with is not None:
                 raise _invalid_shared_identity_reference(
                     position,
-                    request,
+                    f"source key '{request.primary_signal.identity_value}'",
                     "resolve_and_bind does not support same-batch identity references",
                 )
 
