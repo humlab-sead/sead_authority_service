@@ -252,6 +252,21 @@ class TestResolveEndpoint:
         assert response.status_code == 422
         svc.resolve_batch.assert_not_called()
 
+    def test_resolve_rejects_invalid_shared_identity_reference(self):
+        svc = _make_service_mock()
+        client = _make_client(svc)
+        body = {
+            **self.VALID_BODY,
+            "requests": [{**self.VALID_BODY["requests"][0], "shares_identity_with": 1}],
+        }
+
+        response = client.post("/identity/resolve", json=body)
+
+        assert response.status_code == 422
+        assert "position 0" in response.json()["detail"]
+        assert "ABC-001" in response.json()["detail"]
+        svc.resolve_batch.assert_not_called()
+
     def test_resolve_missing_run_id_returns_422(self):
         svc = _make_service_mock()
         client = _make_client(svc)
@@ -317,6 +332,37 @@ class TestResolveOperationChecks:
         response = client.post("/identity/resolve", json=self._body(entity_type="sample", approved_aggregate_id=123))
         assert response.status_code == 422
         assert "bind_existing" in response.json()["detail"]
+        svc.resolve_batch.assert_not_called()
+
+    def test_resolve_checks_child_operation_with_parent_operation(self):
+        svc = _make_service_mock()
+        client = _make_client(svc)
+        policy = _make_policy_mock()
+        policy.supports.side_effect = lambda _entity_type, operation: operation == "allocate_new"
+        app.dependency_overrides[get_identity_policy] = lambda: policy
+        body = {
+            "scope_name": "sead://reconciliation",
+            "run_id": "run-001",
+            "submission_name": "test-batch-001",
+            "requests": [
+                {
+                    "entity_type": "site",
+                    "shares_identity_with": 1,
+                    "primary_signal": {"identity_type": "business_key", "identity_value": "child-key"},
+                },
+                {
+                    "entity_type": "site",
+                    "approved_aggregate_id": 4321,
+                    "primary_signal": {"identity_type": "business_key", "identity_value": "parent-key"},
+                },
+            ],
+        }
+
+        response = client.post("/identity/resolve", json=body)
+
+        assert response.status_code == 422
+        assert "bind_existing" in response.json()["detail"]
+        assert policy.supports.call_args_list[0].args == ("site", "bind_existing")
         svc.resolve_batch.assert_not_called()
 
 

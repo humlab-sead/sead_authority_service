@@ -36,7 +36,7 @@ EntitySubtype = Literal["provider_owned", "shared_metadata", "relationship"]
 EntityOperation = Literal["bind_existing", "allocate_new"]
 
 # Version of the GET /identity/capabilities response schema.
-CAPABILITY_VERSION = "1.0"
+CAPABILITY_VERSION = "1.1"
 
 
 @dataclass(frozen=True)
