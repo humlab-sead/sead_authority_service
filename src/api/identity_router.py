@@ -40,7 +40,13 @@ from src.identity.models import (
     SourceScope,
 )
 from src.identity.policy import CAPABILITY_VERSION, IdentityPolicy
-from src.identity.service import IdentityBatchConflict, IdentityBindingConflict, IdentityService
+from src.identity.service import (
+    IdentityBatchConflict,
+    IdentityBindingConflict,
+    IdentityService,
+    InvalidSharedIdentityReference,
+    validate_shared_identity_references,
+)
 
 identity_router = APIRouter(prefix="/identity", tags=["identity"])
 
@@ -122,6 +128,7 @@ class CapabilitiesResponse(BaseModel):
     """Response body for GET /identity/capabilities."""
 
     version: str
+    shared_identity_requests: bool
     entities: list[EntityCapabilityResponse]
 
 
@@ -160,6 +167,7 @@ async def get_capabilities(
     """
     return CapabilitiesResponse(
         version=CAPABILITY_VERSION,
+        shared_identity_requests=True,
         entities=[
             EntityCapabilityResponse(
                 entity_type=cap.entity_type,
@@ -205,10 +213,15 @@ async def resolve(
     produces the same Source Identity records and, if already bound, the same
     Tracked Identity UUIDs (FR-12, FR-13).
     """
-    for req in body.requests:
-        _require_supported_operation(policy, req)
-
     try:
+        validate_shared_identity_references(body.requests)
+        for request in body.requests:
+            operation_request = request
+            if request.shares_identity_with is not None:
+                parent = body.requests[request.shares_identity_with]
+                operation_request = request.model_copy(update={"approved_aggregate_id": parent.approved_aggregate_id})
+            _require_supported_operation(policy, operation_request)
+
         result = await service.resolve_batch(
             scope_name=body.scope_name,
             submission_name=body.submission_name,
@@ -216,6 +229,8 @@ async def resolve(
             requests=body.requests,
             created_by=body.created_by,
         )
+    except InvalidSharedIdentityReference as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except IdentityBatchConflict as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except IdentityBindingConflict as exc:

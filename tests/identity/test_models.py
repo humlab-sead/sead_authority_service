@@ -3,6 +3,9 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
+import pytest
+from pydantic import ValidationError
+
 from src.identity.models import (
     Binding,
     BindingSet,
@@ -232,6 +235,17 @@ class TestResolutionRequest:
             ),
         )
         assert req.approved_aggregate_id == 4321
+
+    def test_negative_shared_identity_reference_is_rejected(self):
+        with pytest.raises(ValidationError):
+            ResolutionRequest(
+                entity_type="site",
+                shares_identity_with=-1,
+                primary_signal=IdentitySignal(
+                    identity_type=IdentityType.BUSINESS_KEY,
+                    identity_value="site_name=Nordic Site",
+                ),
+            )
 
     def test_with_additional_signals(self):
         req = ResolutionRequest(

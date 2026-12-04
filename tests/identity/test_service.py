@@ -7,6 +7,8 @@ instances. This tests the service orchestration logic in isolation.
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 from datetime import datetime, timezone
 from unittest.mock import DEFAULT, AsyncMock, MagicMock
 from uuid import UUID, uuid4
@@ -29,7 +31,14 @@ from src.identity.models import (
     SourceScope,
 )
 from src.identity.policy import EntityPolicy, IdentityPolicy
-from src.identity.service import IdentityBatchConflict, IdentityBindingConflict, IdentityService, _request_fingerprint
+from src.identity.service import (
+    IdentityBatchConflict,
+    IdentityBindingConflict,
+    IdentityService,
+    InvalidSharedIdentityReference,
+    _request_fingerprint,
+    validate_shared_identity_references,
+)
 from src.identity.types import (
     BindingMethod,
     BindingSetState,
@@ -58,6 +67,21 @@ def _make_source_identity() -> SourceIdentity:
         scope_uuid=SCOPE_UUID,
         entity_type="site",
         created_at=NOW,
+    )
+
+
+def _shared_request(
+    source_key: str,
+    *,
+    entity_type: str = "site",
+    shares_identity_with: int | None = None,
+    approved_aggregate_id: int | None = None,
+) -> ResolutionRequest:
+    return ResolutionRequest(
+        entity_type=entity_type,
+        approved_aggregate_id=approved_aggregate_id,
+        shares_identity_with=shares_identity_with,
+        primary_signal=IdentitySignal(identity_type=IdentityType.BUSINESS_KEY, identity_value=source_key),
     )
 
 
@@ -361,6 +385,17 @@ class TestResolveIdentity:
         tracked_identity_repo.mint.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_unresolved_proposed_binding_error_names_source_key(self) -> None:
+        source_identity_repo = AsyncMock()
+        source_identity_repo.create_or_get.return_value = _make_source_identity()
+        binding_repo = AsyncMock()
+        binding_repo.list_active_bindings.return_value = [(_make_binding(), BindingSetState.PROPOSED)]
+        service = _make_service(source_identity_repo=source_identity_repo, binding_repo=binding_repo)
+
+        with pytest.raises(IdentityBindingConflict, match="ABC-001"):
+            await service.resolve_identity(SCOPE_UUID, self._request())
+
+    @pytest.mark.asyncio
     async def test_returns_matched_with_null_aggregate_id_when_identity_has_no_value(self) -> None:
         source_identity_repo = AsyncMock()
         source_identity_repo.create_or_get.return_value = _make_source_identity()
@@ -421,6 +456,72 @@ class TestResolveIdentity:
         assert outcome.entity_type == "site"
 
 
+class TestSharedIdentityReferenceValidation:
+    def test_rejects_reference_outside_batch(self) -> None:
+        with pytest.raises(InvalidSharedIdentityReference, match="position 0.*child-key"):
+            validate_shared_identity_references([_shared_request("child-key", shares_identity_with=1)])
+
+    def test_rejects_reference_to_same_request(self) -> None:
+        with pytest.raises(InvalidSharedIdentityReference, match="position 0.*child-key"):
+            validate_shared_identity_references([_shared_request("child-key", shares_identity_with=0)])
+
+    def test_rejects_reference_to_request_that_also_has_a_reference(self) -> None:
+        requests = [
+            _shared_request("child-key", shares_identity_with=1),
+            _shared_request("middle-key", shares_identity_with=2),
+            _shared_request("parent-key"),
+        ]
+
+        with pytest.raises(InvalidSharedIdentityReference, match="position 0.*child-key"):
+            validate_shared_identity_references(requests)
+
+    def test_rejects_reference_to_different_entity_type(self) -> None:
+        requests = [
+            _shared_request("parent-key"),
+            _shared_request("child-key", entity_type="sample", shares_identity_with=0),
+        ]
+
+        with pytest.raises(InvalidSharedIdentityReference, match="position 1.*child-key"):
+            validate_shared_identity_references(requests)
+
+    def test_rejects_child_with_approved_aggregate_id(self) -> None:
+        requests = [
+            _shared_request("parent-key"),
+            _shared_request("child-key", shares_identity_with=0, approved_aggregate_id=4321),
+        ]
+
+        with pytest.raises(InvalidSharedIdentityReference, match="position 1.*child-key"):
+            validate_shared_identity_references(requests)
+
+    @pytest.mark.asyncio
+    async def test_resolve_and_bind_rejects_same_batch_references(self, monkeypatch) -> None:
+        @contextlib.asynccontextmanager
+        async def no_database_transaction():
+            yield None
+
+        monkeypatch.setattr("src.identity.service.get_connection", no_database_transaction)
+        service = _make_service()
+        service.resolve_identity = AsyncMock()
+
+        with pytest.raises(InvalidSharedIdentityReference, match="position 1.*child-key"):
+            await service.resolve_and_bind(
+                SCOPE_UUID,
+                [_shared_request("parent-key"), _shared_request("child-key", shares_identity_with=0)],
+            )
+
+        service.resolve_identity.assert_not_awaited()
+
+    def test_fingerprint_without_reference_matches_the_old_payload_hash(self) -> None:
+        request = _shared_request("ABC-001")
+        legacy_request = request.model_dump(mode="json")
+        legacy_request.pop("shares_identity_with")
+        payload = {"submission_name": "test-batch", "requests": [legacy_request]}
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+        assert _request_fingerprint("test-batch", [request]) == expected
+
+
 # ---------------------------------------------------------------------------
 # resolve_batch — atomic, idempotent batch orchestration
 # ---------------------------------------------------------------------------
@@ -442,6 +543,21 @@ class TestResolveBatch:
                 primary_signal=IdentitySignal(identity_type=IdentityType.BUSINESS_KEY, identity_value="ABC-001"),
             )
         ]
+
+    @pytest.mark.asyncio
+    async def test_invalid_reference_is_rejected_before_run_lock(self) -> None:
+        resolve_batch_repo = AsyncMock()
+        service = _make_service(resolve_batch_repo=resolve_batch_repo)
+
+        with pytest.raises(InvalidSharedIdentityReference):
+            await service.resolve_batch(
+                "sead://reconciliation",
+                "test-batch",
+                "run-001",
+                [_shared_request("child-key", shares_identity_with=1)],
+            )
+
+        resolve_batch_repo.acquire_run_lock.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_replays_stored_result_for_same_fingerprint(self) -> None:
@@ -584,6 +700,71 @@ class TestResolveBatch:
         resolve_batch_repo.create.assert_awaited_once()
         assert result.submission_uuid == SUBMISSION_UUID
         assert result.outcomes[0].aggregate_id == 9001
+
+    @pytest.mark.asyncio
+    async def test_resolve_batch_binds_child_to_parent_identity(self) -> None:
+        scope_repo = AsyncMock()
+        scope_repo.get_by_name.return_value = SourceScope(
+            scope_uuid=SCOPE_UUID,
+            scope_name="sead://reconciliation",
+            created_at=NOW,
+        )
+        submission_repo = AsyncMock()
+        submission_repo.create.return_value = MagicMock(submission_uuid=SUBMISSION_UUID)
+        source_identity_repo = AsyncMock()
+        parent_source_uuid = uuid4()
+        child_source_uuid = uuid4()
+        source_identity_repo.create_or_get.side_effect = [
+            SourceIdentity(
+                source_identity_uuid=parent_source_uuid,
+                scope_uuid=SCOPE_UUID,
+                entity_type="site",
+                created_at=NOW,
+            ),
+            SourceIdentity(
+                source_identity_uuid=child_source_uuid,
+                scope_uuid=SCOPE_UUID,
+                entity_type="site",
+                created_at=NOW,
+            ),
+        ]
+        binding_repo = AsyncMock()
+        binding_repo.find_confirmed_binding.return_value = None
+        tracked = _make_tracked_identity("allocated")
+        tracked.aggregate_id = 9001
+        tracked_identity_repo = AsyncMock()
+        tracked_identity_repo.mint.return_value = tracked
+        binding_set_repo = AsyncMock()
+        binding_set_repo.create.return_value = _make_binding_set("proposed")
+        binding_set_repo.transition.return_value = _make_binding_set("confirmed")
+        resolve_batch_repo = AsyncMock()
+        resolve_batch_repo.find.return_value = None
+        service = _make_service(
+            scope_repo=scope_repo,
+            submission_repo=submission_repo,
+            source_identity_repo=source_identity_repo,
+            tracked_identity_repo=tracked_identity_repo,
+            binding_set_repo=binding_set_repo,
+            binding_repo=binding_repo,
+            resolve_batch_repo=resolve_batch_repo,
+        )
+
+        result = await service.resolve_batch(
+            "sead://reconciliation",
+            "grouped-sites",
+            "run-group-001",
+            [_shared_request("parent-key"), _shared_request("child-key", shares_identity_with=0)],
+        )
+
+        assert tracked_identity_repo.mint.await_count == 1
+        assert [outcome.tracked_identity_uuid for outcome in result.outcomes] == [TRACKED_UUID, TRACKED_UUID]
+        assert [outcome.aggregate_id for outcome in result.outcomes] == [9001, 9001]
+        assert binding_repo.create.await_count == 2
+        child_binding = binding_repo.create.await_args_list[1].kwargs
+        assert child_binding["source_identity_uuid"] == child_source_uuid
+        assert child_binding["tracked_identity_uuid"] == TRACKED_UUID
+        assert child_binding["method"] == BindingMethod.MANUAL
+        assert child_binding["provenance"] == {"shared_with_source_identity": str(parent_source_uuid)}
 
 
 # ---------------------------------------------------------------------------
@@ -971,6 +1152,197 @@ class TestBind:
 
         call_kwargs = binding_repo.create.call_args.kwargs
         assert call_kwargs["method"] == BindingMethod.UUID_ACCEPTED
+
+
+class TestSharedIdentityGroups:
+    @pytest.fixture(autouse=True)
+    def _mock_transaction(self, monkeypatch) -> None:
+        @contextlib.asynccontextmanager
+        async def no_database_transaction():
+            yield None
+
+        monkeypatch.setattr("src.identity.service.get_connection", no_database_transaction)
+
+    def _outcome(
+        self,
+        *,
+        outcome: str = "new",
+        tracked_identity_uuid: UUID | None = None,
+        aggregate_id: int | None = None,
+    ) -> ResolutionOutcome:
+        return ResolutionOutcome(
+            source_identity_uuid=uuid4(),
+            entity_type="site",
+            outcome=outcome,
+            tracked_identity_uuid=tracked_identity_uuid,
+            aggregate_id=aggregate_id,
+        )
+
+    def _service_with_binding_mocks(self, *, policy=None):
+        binding_set_repo = AsyncMock()
+        binding_set_repo.create.return_value = _make_binding_set("proposed")
+        binding_set_repo.transition.return_value = _make_binding_set("confirmed")
+        source_identity_repo = AsyncMock()
+        source_identity_repo.get.return_value = _make_source_identity()
+        tracked = _make_tracked_identity("allocated")
+        tracked.aggregate_id = 9001
+        tracked_identity_repo = AsyncMock()
+        tracked_identity_repo.get.return_value = tracked
+        tracked_identity_repo.mint.return_value = tracked
+        binding_repo = AsyncMock()
+        binding_repo.create.return_value = _make_binding()
+        service = _make_service(
+            binding_set_repo=binding_set_repo,
+            source_identity_repo=source_identity_repo,
+            tracked_identity_repo=tracked_identity_repo,
+            binding_repo=binding_repo,
+            policy=policy,
+        )
+        return service, binding_set_repo, source_identity_repo, tracked_identity_repo, binding_repo
+
+    @pytest.mark.asyncio
+    async def test_new_group_mints_once_and_binds_parent_before_child(self) -> None:
+        service, _set_repo, _source_repo, tracked_repo, binding_repo = self._service_with_binding_mocks()
+        child = self._outcome()
+        parent = self._outcome()
+
+        result = await service.bind(
+            SUBMISSION_UUID,
+            [child, parent],
+            shared_identity_refs=[1, None],
+            source_keys=["child-key", "parent-key"],
+        )
+
+        tracked_repo.mint.assert_awaited_once_with(entity_type="site", created_by=None)
+        assert child.outcome == parent.outcome == "new"
+        assert child.tracked_identity_uuid == parent.tracked_identity_uuid == TRACKED_UUID
+        assert child.aggregate_id == parent.aggregate_id == 9001
+        assert result.binding_count == 2
+        calls = binding_repo.create.await_args_list
+        assert calls[0].kwargs["source_identity_uuid"] == parent.source_identity_uuid
+        assert calls[0].kwargs["method"] == BindingMethod.ALLOCATED
+        assert calls[1].kwargs["source_identity_uuid"] == child.source_identity_uuid
+        assert calls[1].kwargs["tracked_identity_uuid"] == TRACKED_UUID
+        assert calls[1].kwargs["method"] == BindingMethod.MANUAL
+        assert calls[1].kwargs["provenance"] == {"shared_with_source_identity": str(parent.source_identity_uuid)}
+
+    @pytest.mark.asyncio
+    async def test_group_reuses_one_confirmed_identity_without_minting(self) -> None:
+        service, _set_repo, _source_repo, tracked_repo, binding_repo = self._service_with_binding_mocks()
+        parent = self._outcome()
+        child = self._outcome()
+        existing_binding = Binding(
+            binding_uuid=uuid4(),
+            binding_set_uuid=BINDING_SET_UUID,
+            source_identity_uuid=child.source_identity_uuid,
+            tracked_identity_uuid=TRACKED_UUID,
+            method=BindingMethod.BUSINESS_KEY,
+        )
+        binding_repo.list_active_bindings.side_effect = [
+            [],
+            [(existing_binding, BindingSetState.CONFIRMED)],
+        ]
+        tracked = _make_tracked_identity("materialized")
+        tracked.aggregate_id = 4321
+        tracked_repo.get.return_value = tracked
+
+        await service.bind(
+            SUBMISSION_UUID,
+            [parent, child],
+            shared_identity_refs=[None, 0],
+            source_keys=["parent-key", "child-key"],
+        )
+
+        tracked_repo.mint.assert_not_awaited()
+        assert parent.outcome == child.outcome == "matched"
+        assert parent.tracked_identity_uuid == child.tracked_identity_uuid == TRACKED_UUID
+        assert parent.aggregate_id == child.aggregate_id == 4321
+        assert binding_repo.create.await_args_list[1].kwargs["method"] == BindingMethod.MANUAL
+
+    @pytest.mark.asyncio
+    async def test_different_existing_identities_conflict_before_creating_set(self) -> None:
+        service, binding_set_repo, _source_repo, tracked_repo, _binding_repo = self._service_with_binding_mocks()
+        parent = self._outcome(outcome="matched", tracked_identity_uuid=TRACKED_UUID)
+        child = self._outcome(outcome="matched", tracked_identity_uuid=uuid4())
+
+        with pytest.raises(IdentityBindingConflict, match="parent-key.*child-key"):
+            await service.bind(
+                SUBMISSION_UUID,
+                [parent, child],
+                shared_identity_refs=[None, 0],
+                source_keys=["parent-key", "child-key"],
+            )
+
+        binding_set_repo.create.assert_not_awaited()
+        tracked_repo.mint.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_proposed_binding_conflict_names_source_key(self) -> None:
+        service, binding_set_repo, _source_repo, tracked_repo, binding_repo = self._service_with_binding_mocks()
+        parent = self._outcome()
+        child = self._outcome()
+        binding_repo.list_active_bindings.side_effect = [
+            [],
+            [(_make_binding(), BindingSetState.PROPOSED)],
+        ]
+
+        with pytest.raises(IdentityBindingConflict, match="child-key"):
+            await service.bind(
+                SUBMISSION_UUID,
+                [parent, child],
+                shared_identity_refs=[None, 0],
+                source_keys=["parent-key", "child-key"],
+            )
+
+        binding_set_repo.create.assert_not_awaited()
+        tracked_repo.mint.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_allocation_blocked_by_policy_skips_parent_and_children(self) -> None:
+        blocked_policy = _mock_policy(
+            side_effect=lambda entity_type: EntityPolicy(
+                entity_type=entity_type,
+                entity_subtype="shared_metadata",
+                accept_uuid=True,
+                allow_allocation=False,
+                auto_confirm=False,
+            )
+        )
+        service, _set_repo, _source_repo, tracked_repo, binding_repo = self._service_with_binding_mocks(policy=blocked_policy)
+        parent = self._outcome()
+        child = self._outcome()
+
+        result = await service.bind(
+            SUBMISSION_UUID,
+            [parent, child],
+            shared_identity_refs=[None, 0],
+            source_keys=["parent-key", "child-key"],
+        )
+
+        tracked_repo.mint.assert_not_awaited()
+        binding_repo.create.assert_not_awaited()
+        assert result.binding_count == 0
+        assert parent.tracked_identity_uuid is child.tracked_identity_uuid is None
+        assert parent.outcome == child.outcome == "new"
+
+    @pytest.mark.asyncio
+    async def test_batch_without_references_binds_each_outcome_as_before(self) -> None:
+        service, _set_repo, _source_repo, tracked_repo, binding_repo = self._service_with_binding_mocks()
+
+        await service.bind(SUBMISSION_UUID, [self._outcome(), self._outcome()])
+
+        assert tracked_repo.mint.await_count == 2
+        assert binding_repo.create.await_count == 2
+        assert all(call.kwargs["method"] == BindingMethod.ALLOCATED for call in binding_repo.create.await_args_list)
+
+    @pytest.mark.asyncio
+    async def test_reference_and_source_key_lists_must_match_outcomes(self) -> None:
+        service, *_ = self._service_with_binding_mocks()
+
+        with pytest.raises(ValueError, match="shared_identity_refs"):
+            await service.bind(SUBMISSION_UUID, [self._outcome()], shared_identity_refs=[None, 0])
+        with pytest.raises(ValueError, match="source_keys"):
+            await service.bind(SUBMISSION_UUID, [self._outcome()], source_keys=[])
 
 
 # ---------------------------------------------------------------------------

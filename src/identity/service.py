@@ -97,6 +97,54 @@ class IdentityBatchConflict(ValueError):
     """Raised when a scoped run key is reused with a different payload."""
 
 
+class InvalidSharedIdentityReference(ValueError):
+    """Raised when a same-batch identity reference is invalid."""
+
+
+def _invalid_shared_identity_reference(
+    position: int,
+    request: ResolutionRequest,
+    reason: str,
+) -> InvalidSharedIdentityReference:
+    """Return a reference error that names the request position and source key."""
+    return InvalidSharedIdentityReference(
+        f"Request at position {position} with source key '{request.primary_signal.identity_value}' "
+        f"has invalid shares_identity_with: {reason}"
+    )
+
+
+def validate_shared_identity_references(requests: Sequence[ResolutionRequest]) -> None:
+    """Validate references between requests in one identity-resolution batch."""
+    for position, request in enumerate(requests):
+        parent_position = request.shares_identity_with
+        if parent_position is None:
+            continue
+        if parent_position < 0 or parent_position >= len(requests):
+            raise _invalid_shared_identity_reference(position, request, f"position {parent_position} is outside the batch")
+        if parent_position == position:
+            raise _invalid_shared_identity_reference(position, request, "a request cannot refer to itself")
+        if request.approved_aggregate_id is not None:
+            raise _invalid_shared_identity_reference(
+                position,
+                request,
+                "a request with shares_identity_with cannot also set approved_aggregate_id",
+            )
+
+        parent_request = requests[parent_position]
+        if parent_request.shares_identity_with is not None:
+            raise _invalid_shared_identity_reference(
+                position,
+                request,
+                f"position {parent_position} also has a shares_identity_with reference",
+            )
+        if request.entity_type != parent_request.entity_type:
+            raise _invalid_shared_identity_reference(
+                position,
+                request,
+                f"entity type '{request.entity_type}' does not match position {parent_position}",
+            )
+
+
 class IdentityService:  # pylint: disable=too-many-instance-attributes
     """Core SIMS service.
 
@@ -298,7 +346,10 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
 
         active_bindings = await self.binding_repo.list_active_bindings(source_identity.source_identity_uuid)
         if any(state == BindingSetState.PROPOSED for _, state in active_bindings):
-            raise IdentityBindingConflict(f"Source identity {source_identity.source_identity_uuid} has an unresolved proposed binding")
+            raise IdentityBindingConflict(
+                f"Source identity {source_identity.source_identity_uuid} with source key "
+                f"'{request.primary_signal.identity_value}' has an unresolved proposed binding"
+            )
 
         # 3. Check for an existing confirmed binding
         existing: tuple[Binding, BindingSetState] | None = await self.binding_repo.find_confirmed_binding(
@@ -373,6 +424,8 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
         outcomes: list[ResolutionOutcome],
         created_by: str | None = None,
         approved_aggregate_ids: list[int | None] | None = None,
+        shared_identity_refs: list[int | None] | None = None,
+        source_keys: list[str] | None = None,
     ) -> BindingSetResponse:
         """Create a Binding Set from resolution outcomes and apply policy.
 
@@ -393,6 +446,10 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
             raise ValueError("bind() requires at least one ResolutionOutcome")
         if approved_aggregate_ids is not None and len(approved_aggregate_ids) != len(outcomes):
             raise ValueError("approved_aggregate_ids must correspond to each resolution outcome")
+        if shared_identity_refs is not None and len(shared_identity_refs) != len(outcomes):
+            raise ValueError("shared_identity_refs must correspond to each resolution outcome")
+        if source_keys is not None and len(source_keys) != len(outcomes):
+            raise ValueError("source_keys must correspond to each resolution outcome")
 
         async with get_connection():
             source_ids = [outcome.source_identity_uuid for outcome in outcomes]
@@ -405,16 +462,43 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
                             approved_aggregate_id,
                             outcome.tracked_identity_uuid,
                         )
-            await self._reuse_confirmed_bindings(outcomes)
+            await self._reuse_confirmed_bindings(outcomes, source_keys=source_keys)
+            shared_groups = await self._bind_shared_identity_groups(
+                outcomes,
+                shared_identity_refs=shared_identity_refs,
+                source_keys=source_keys,
+            )
 
             # Keep set creation, identity allocation, binding, and confirmation atomic.
             binding_set: BindingSet = await self.binding_set_repo.create(submission_uuid=submission_uuid, created_by=created_by)
             bindings: list[Binding] = []
 
-            for outcome in outcomes:
+            child_positions = {position for members in shared_groups.values() for position in members[1:]}
+            for position, outcome in enumerate(outcomes):
+                if position in child_positions:
+                    continue
                 ep: EntityPolicy = self.policy.get_entity_policy(outcome.entity_type)
                 binding: Binding | None = await self._bind_single(outcome, binding_set.binding_set_uuid, ep, created_by)
                 if binding is not None:
+                    bindings.append(binding)
+
+            for parent_position, member_positions in shared_groups.items():
+                parent = outcomes[parent_position]
+                for child_position in member_positions[1:]:
+                    child = outcomes[child_position]
+                    child.outcome = parent.outcome
+                    child.tracked_identity_uuid = parent.tracked_identity_uuid
+                    child.aggregate_id = parent.aggregate_id
+                    if parent.tracked_identity_uuid is None:
+                        continue
+                    binding = await self.binding_repo.create(
+                        binding_set_uuid=binding_set.binding_set_uuid,
+                        source_identity_uuid=child.source_identity_uuid,
+                        tracked_identity_uuid=parent.tracked_identity_uuid,
+                        method=BindingMethod.MANUAL,
+                        provenance={"shared_with_source_identity": str(parent.source_identity_uuid)},
+                        created_by=created_by,
+                    )
                     bindings.append(binding)
 
             should_auto_confirm = all(self.policy.get_entity_policy(o.entity_type).auto_confirm for o in outcomes)
@@ -458,15 +542,23 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
             )
         return identity
 
-    async def _reuse_confirmed_bindings(self, outcomes: list[ResolutionOutcome]) -> None:
+    async def _reuse_confirmed_bindings(
+        self,
+        outcomes: list[ResolutionOutcome],
+        source_keys: list[str] | None = None,
+    ) -> None:
         """Reject unresolved proposals and reuse confirmed identities for stale outcomes."""
         checked: dict[UUID, list[tuple[Binding, BindingSetState]]] = {}
-        for outcome in outcomes:
+        for position, outcome in enumerate(outcomes):
+            source_key = source_keys[position] if source_keys is not None else None
+            source_key_context = f" with source key '{source_key}'" if source_key is not None else ""
             if outcome.source_identity_uuid not in checked:
                 checked[outcome.source_identity_uuid] = await self.binding_repo.list_active_bindings(outcome.source_identity_uuid)
             active = checked[outcome.source_identity_uuid]
             if any(state == BindingSetState.PROPOSED for _, state in active):
-                raise IdentityBindingConflict(f"Source identity {outcome.source_identity_uuid} has an unresolved proposed binding")
+                raise IdentityBindingConflict(
+                    f"Source identity {outcome.source_identity_uuid}{source_key_context} has an unresolved proposed binding"
+                )
 
             confirmed = [binding for binding, state in active if state == BindingSetState.CONFIRMED]
             tracked_uuids = {binding.tracked_identity_uuid for binding in confirmed}
@@ -488,6 +580,63 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
             outcome.outcome = "matched"
             outcome.tracked_identity_uuid = tracked_uuid
             outcome.aggregate_id = tracked.aggregate_id
+
+    async def _bind_shared_identity_groups(
+        self,
+        outcomes: list[ResolutionOutcome],
+        shared_identity_refs: list[int | None] | None,
+        source_keys: list[str] | None,
+    ) -> dict[int, list[int]]:
+        """Set the shared identity for each group and return parent-to-member positions."""
+        groups: dict[int, list[int]] = {}
+        if shared_identity_refs is None:
+            return groups
+
+        for child_position, parent_position in enumerate(shared_identity_refs):
+            if parent_position is not None:
+                groups.setdefault(parent_position, [parent_position]).append(child_position)
+
+        def member_labels(positions: list[int]) -> str:
+            if source_keys is not None:
+                labels = [f"'{source_keys[position]}'" for position in positions]
+            else:
+                labels = [str(outcomes[position].source_identity_uuid) for position in positions]
+            return ", ".join(labels)
+
+        for parent_position, member_positions in groups.items():
+            member_keys = member_labels(member_positions)
+            matched_outcomes = [outcomes[position] for position in member_positions if outcomes[position].outcome == "matched"]
+            tracked_uuids: set[UUID] = set()
+            for outcome in matched_outcomes:
+                if outcome.tracked_identity_uuid is None:
+                    raise IdentityBindingConflict(
+                        f"Shared identity group for entity type '{outcomes[parent_position].entity_type}' "
+                        f"has a matched member without a tracked identity; group members: {member_keys}"
+                    )
+                tracked_uuids.add(outcome.tracked_identity_uuid)
+
+            if len(tracked_uuids) > 1:
+                raise IdentityBindingConflict(
+                    f"Shared identity group for entity type '{outcomes[parent_position].entity_type}' "
+                    f"has conflicting existing identities; group members: {member_keys}"
+                )
+            if not tracked_uuids:
+                continue
+
+            tracked_uuid = next(iter(tracked_uuids))
+            tracked = await self.tracked_identity_repo.get(tracked_uuid)
+            if tracked is None:
+                raise IdentityBindingConflict(
+                    f"Shared identity group for entity type '{outcomes[parent_position].entity_type}' "
+                    f"references missing tracked identity {tracked_uuid}; group members: {member_keys}"
+                )
+            for position in member_positions:
+                outcome = outcomes[position]
+                outcome.outcome = "matched"
+                outcome.tracked_identity_uuid = tracked_uuid
+                outcome.aggregate_id = tracked.aggregate_id
+
+        return groups
 
     async def _bind_single(
         self,
@@ -554,6 +703,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
 
         A failure at any step rolls back every write, including the replay record.
         """
+        validate_shared_identity_references(requests)
         normalized_scope_name = scope_name.strip()
         fingerprint = _request_fingerprint(submission_name, requests)
 
@@ -590,6 +740,8 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
                 outcomes=outcomes,
                 created_by=created_by,
                 approved_aggregate_ids=[request.approved_aggregate_id for request in requests],
+                shared_identity_refs=[request.shares_identity_with for request in requests],
+                source_keys=[request.primary_signal.identity_value for request in requests],
             )
 
             result = ResolveBatchResult(
@@ -630,6 +782,14 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
         created_by: str | None = None,
     ) -> BindingSetResponse:
         """Shorthand for resolve_identity × N → bind."""
+        for position, request in enumerate(requests):
+            if request.shares_identity_with is not None:
+                raise _invalid_shared_identity_reference(
+                    position,
+                    request,
+                    "resolve_and_bind does not support same-batch identity references",
+                )
+
         async with get_connection():
             outcomes: list[ResolutionOutcome] = []
             for req in requests:
@@ -754,9 +914,16 @@ def _unique_declarations(entities: Sequence[EntityContractDeclaration]) -> list[
 
 def _request_fingerprint(submission_name: str, requests: list[ResolutionRequest]) -> str:
     """Return a deterministic SHA-256 fingerprint of a batch payload."""
+    request_payloads = []
+    for request in requests:
+        request_payload = request.model_dump(mode="json")
+        if request.shares_identity_with is None:
+            request_payload.pop("shares_identity_with", None)
+        request_payloads.append(request_payload)
+
     payload = {
         "submission_name": submission_name,
-        "requests": [request.model_dump(mode="json") for request in requests],
+        "requests": request_payloads,
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

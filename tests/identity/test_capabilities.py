@@ -49,6 +49,8 @@ def test_capability_endpoint_returns_versioned_list() -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["version"] == CAPABILITY_VERSION
+    assert data["version"] == "1.1"
+    assert data["shared_identity_requests"] is True
 
     by_type = {e["entity_type"]: e for e in data["entities"]}
     assert by_type["site"] == {

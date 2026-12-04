@@ -87,6 +87,32 @@ not from entity-specific code or an implicit default. `POST /identity/resolve` r
 unconfigured entity type or an unsupported operation with HTTP `422` before writing any
 scope, submission, source identity, or tracked identity record.
 
+## Shared Identity Within A Batch
+
+A request can set `shares_identity_with` to the zero-based position of a parent request
+in the same batch. The parent and child must have the same `entity_type`. A reference
+cannot point outside the batch, to the request itself, or to a request that has its own
+reference. A child cannot also set `approved_aggregate_id`. Invalid references return
+HTTP `422` and name the request position and source key.
+
+SIMS applies these rules to a valid group:
+
+1. If no member has a confirmed identity, SIMS allocates at most one identity for the
+   parent and binds each child to it.
+2. If one identity is already bound to any member, SIMS binds the remaining members to
+   that identity without allocating another.
+3. If members are bound to different identities, or any member has an unresolved
+   proposed binding, SIMS rejects the batch with HTTP `409`. The conflict names the
+   affected source keys, and the transaction rolls back.
+
+Child bindings use the `manual` method. Their provenance records the parent's source
+identity UUID as `shared_with_source_identity`. The parent keeps its normal binding
+method. If the parent sets `approved_aggregate_id`, SIMS checks each child against the
+same `bind_existing` operation.
+
+`GET /identity/capabilities` reports `shared_identity_requests: true` in capability
+version `1.1`. Callers can check this flag before sending a same-batch reference.
+
 ---
 
 ## Running Tests
