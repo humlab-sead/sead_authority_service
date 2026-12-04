@@ -117,10 +117,9 @@ assert_owned_container() {
 wait_for_postgres() {
     local attempt
     for ((attempt = 1; attempt <= 90; attempt++)); do
-        local init_process
-        init_process="$(podman exec "$CONTAINER_NAME" cat /proc/1/comm 2>/dev/null || true)"
-        if [[ "$init_process" == postgres ]] \
-            && podman exec "$CONTAINER_NAME" pg_isready -U postgres -d postgres >/dev/null 2>&1; then
+        # The image's temporary initialization server listens only on the Unix socket,
+        # so a TCP check succeeds only once the final server is running.
+        if podman exec "$CONTAINER_NAME" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then
             return 0
         fi
         sleep 1

@@ -53,7 +53,7 @@ async def test_readiness_reports_missing_id_base_without_running_query(monkeypat
     result = await candidate_verification.get_reconciliation_readiness("site")
 
     assert result.ready is False
-    assert "options:id_base" in result.reason # type: ignore
+    assert "options:id_base" in result.reason  # type: ignore
     assert not _ReadyStrategy.calls
 
 
