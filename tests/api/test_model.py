@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from src.api.model import (
     APIResponse,
+    CandidateVerificationItem,
     CandidateVerificationResult,
     ExtCell,
     ExtendDescriptor,
@@ -41,7 +42,7 @@ from src.api.model import (
 
 class TestCandidateVerificationModels:
     def test_batch_requires_between_one_and_one_hundred_items(self):
-        item = {"type": "site", "id": "https://w3id.org/sead/id/site/123"}
+        item = CandidateVerificationItem(type="site", id="https://w3id.org/sead/id/site/123")
 
         assert len(VerifyCandidatesRequest(items=[item]).items) == 1
         assert len(VerifyCandidatesRequest(items=[item] * 100).items) == 100
@@ -53,9 +54,9 @@ class TestCandidateVerificationModels:
 
     def test_candidate_request_rejects_missing_and_extra_fields(self):
         with pytest.raises(ValidationError):
-            VerifyCandidatesRequest(items=[{"type": "site"}])
+            VerifyCandidatesRequest(items=[{"type": "site"}])  # type: ignore[call-arg]
         with pytest.raises(ValidationError):
-            VerifyCandidatesRequest(items=[{"type": "site", "id": "x", "extra": "value"}])
+            VerifyCandidatesRequest(items=[{"type": "site", "id": "x", "extra": "value"}])  # type: ignore[call-arg]
 
     def test_nonexistent_result_omits_site_identity_fields(self):
         result = CandidateVerificationResult(type="site", id="candidate", outcome="not_found")

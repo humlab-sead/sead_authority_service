@@ -209,6 +209,8 @@ class TestBaseRepositoryUnit:
 
         await repo.find("red", limit=3, context="  Tempera  ")
 
+        assert fetch_all.await_args is not None
+        assert fetch_all.await_args.args is not None
         _, params = fetch_all.await_args.args
         assert params["q"] == "red"
         assert params["n"] == 3
@@ -222,6 +224,8 @@ class TestBaseRepositoryUnit:
 
         await repo.find("red", limit=3, context="Tempera")
 
+        assert fetch_all.await_args is not None
+        assert fetch_all.await_args.args is not None
         _, params = fetch_all.await_args.args
         assert "context" not in params
 
