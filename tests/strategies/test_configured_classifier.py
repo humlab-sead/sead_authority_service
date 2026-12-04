@@ -168,6 +168,8 @@ class TestMarkedFind:
         await repository.find("flint", limit=5)
 
         assert fetch_all.await_count == 1
+        assert fetch_all.await_args is not None
+        assert fetch_all.await_args.args is not None
         sql, params = fetch_all.await_args.args
         assert sql == repository.get_find_fuzzy_sql()
         assert params == {
@@ -191,6 +193,8 @@ class TestMarkedFind:
         suggestions = await strategy.suggest_candidates(prefix="Sa", limit=10)
 
         assert suggestions == rows
+        assert fetch_all.await_args is not None
+        assert fetch_all.await_args.args is not None
         query, params = fetch_all.await_args.args
         assert query == strategy.specification["sql_queries"]["prefix_find_sql"]
         assert "where left(s.norm_label, char_length(pq.q)) = pq.q" in query
