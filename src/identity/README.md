@@ -110,6 +110,12 @@ identity UUID as `shared_with_source_identity`. The parent keeps its normal bind
 method. If the parent sets `approved_aggregate_id`, SIMS checks each child against the
 same `bind_existing` operation.
 
+Two requests can resolve to the same source identity, for example when they share one
+key. A group member whose source identity is already bound to the group's identity gets
+no second binding, so `binding_count` can be lower than the number of requests. If that
+source identity would be bound to two different identities, SIMS rejects the batch with
+HTTP `409`.
+
 `GET /identity/capabilities` reports `shared_identity_requests: true` in capability
 version `1.1`. Callers can check this flag before sending a same-batch reference.
 

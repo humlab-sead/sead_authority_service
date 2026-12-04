@@ -103,46 +103,49 @@ class InvalidSharedIdentityReference(ValueError):
 
 def _invalid_shared_identity_reference(
     position: int,
-    request: ResolutionRequest,
+    source_label: str,
     reason: str,
 ) -> InvalidSharedIdentityReference:
-    """Return a reference error that names the request position and source key."""
-    return InvalidSharedIdentityReference(
-        f"Request at position {position} with source key '{request.primary_signal.identity_value}' "
-        f"has invalid shares_identity_with: {reason}"
-    )
+    """Return a reference error that names the request position and source."""
+    return InvalidSharedIdentityReference(f"Request at position {position} with {source_label} has invalid shares_identity_with: {reason}")
+
+
+def _check_shared_identity_references(
+    refs: Sequence[int | None],
+    entity_types: Sequence[str],
+    approved_aggregate_ids: Sequence[int | None],
+    source_labels: Sequence[str],
+) -> None:
+    """Raise InvalidSharedIdentityReference for the first reference that breaks a grouping rule.
+
+    All arguments are lists with one item per batch position.
+    """
+    for position, parent_position in enumerate(refs):
+        if parent_position is None:
+            continue
+        if parent_position < 0 or parent_position >= len(refs):
+            reason = f"position {parent_position} is outside the batch"
+        elif parent_position == position:
+            reason = "a request cannot refer to itself"
+        elif approved_aggregate_ids[position] is not None:
+            reason = "a request with shares_identity_with cannot also set approved_aggregate_id"
+        elif refs[parent_position] is not None:
+            reason = f"position {parent_position} also has a shares_identity_with reference"
+        elif entity_types[position] != entity_types[parent_position]:
+            reason = f"entity type '{entity_types[position]}' does not match position {parent_position}"
+        else:
+            continue
+        raise _invalid_shared_identity_reference(position, source_labels[position], reason)
 
 
 def validate_shared_identity_references(requests: Sequence[ResolutionRequest]) -> None:
     """Validate references between requests in one identity-resolution batch."""
-    for position, request in enumerate(requests):
-        parent_position = request.shares_identity_with
-        if parent_position is None:
-            continue
-        if parent_position < 0 or parent_position >= len(requests):
-            raise _invalid_shared_identity_reference(position, request, f"position {parent_position} is outside the batch")
-        if parent_position == position:
-            raise _invalid_shared_identity_reference(position, request, "a request cannot refer to itself")
-        if request.approved_aggregate_id is not None:
-            raise _invalid_shared_identity_reference(
-                position,
-                request,
-                "a request with shares_identity_with cannot also set approved_aggregate_id",
-            )
-
-        parent_request = requests[parent_position]
-        if parent_request.shares_identity_with is not None:
-            raise _invalid_shared_identity_reference(
-                position,
-                request,
-                f"position {parent_position} also has a shares_identity_with reference",
-            )
-        if request.entity_type != parent_request.entity_type:
-            raise _invalid_shared_identity_reference(
-                position,
-                request,
-                f"entity type '{request.entity_type}' does not match position {parent_position}",
-            )
+    _check_shared_identity_references(
+        refs=[request.shares_identity_with for request in requests],
+        entity_types=[request.entity_type for request in requests],
+        approved_aggregate_ids=[request.approved_aggregate_id for request in requests],
+        source_labels=[f"source key '{request.primary_signal.identity_value}'" for request in requests],
+    )
 
 
 class IdentityService:  # pylint: disable=too-many-instance-attributes
@@ -437,6 +440,13 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
         - ``matched``: creates a Binding to the existing Tracked Identity.
         - ``new``: mints a Tracked Identity if no active binding exists and policy allows.
 
+        ``shared_identity_refs`` follows the same rules as
+        ``ResolutionRequest.shares_identity_with``; an invalid reference raises
+        InvalidSharedIdentityReference before anything is written. A group member
+        whose source identity is already bound to the group's identity in this set
+        gets no second Binding. If that source identity is bound to a different
+        identity, IdentityBindingConflict is raised.
+
         Auto-confirms the Binding Set if *all* entity types in the batch have
         ``auto_confirm=True`` in the identity policy (D6 — provider-owned entities).
 
@@ -450,6 +460,17 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
             raise ValueError("shared_identity_refs must correspond to each resolution outcome")
         if source_keys is not None and len(source_keys) != len(outcomes):
             raise ValueError("source_keys must correspond to each resolution outcome")
+        if shared_identity_refs is not None:
+            _check_shared_identity_references(
+                refs=shared_identity_refs,
+                entity_types=[outcome.entity_type for outcome in outcomes],
+                approved_aggregate_ids=approved_aggregate_ids or [None] * len(outcomes),
+                source_labels=(
+                    [f"source key '{key}'" for key in source_keys]
+                    if source_keys is not None
+                    else [f"source identity {outcome.source_identity_uuid}" for outcome in outcomes]
+                ),
+            )
 
         async with get_connection():
             source_ids = [outcome.source_identity_uuid for outcome in outcomes]
@@ -472,6 +493,8 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
             # Keep set creation, identity allocation, binding, and confirmation atomic.
             binding_set: BindingSet = await self.binding_set_repo.create(submission_uuid=submission_uuid, created_by=created_by)
             bindings: list[Binding] = []
+            # Source identities bound in this set; a set holds at most one Binding per source identity.
+            bound_sources: dict[UUID, UUID | None] = {}
 
             child_positions = {position for members in shared_groups.values() for position in members[1:]}
             for position, outcome in enumerate(outcomes):
@@ -481,6 +504,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
                 binding: Binding | None = await self._bind_single(outcome, binding_set.binding_set_uuid, ep, created_by)
                 if binding is not None:
                     bindings.append(binding)
+                    bound_sources[outcome.source_identity_uuid] = outcome.tracked_identity_uuid
 
             for parent_position, member_positions in shared_groups.items():
                 parent = outcomes[parent_position]
@@ -491,6 +515,13 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
                     child.aggregate_id = parent.aggregate_id
                     if parent.tracked_identity_uuid is None:
                         continue
+                    if child.source_identity_uuid in bound_sources:
+                        if bound_sources[child.source_identity_uuid] != parent.tracked_identity_uuid:
+                            source_key = f" with source key '{source_keys[child_position]}'" if source_keys is not None else ""
+                            raise IdentityBindingConflict(
+                                f"Source identity {child.source_identity_uuid}{source_key} would be bound to two different identities"
+                            )
+                        continue
                     binding = await self.binding_repo.create(
                         binding_set_uuid=binding_set.binding_set_uuid,
                         source_identity_uuid=child.source_identity_uuid,
@@ -500,6 +531,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
                         created_by=created_by,
                     )
                     bindings.append(binding)
+                    bound_sources[child.source_identity_uuid] = parent.tracked_identity_uuid
 
             should_auto_confirm = all(self.policy.get_entity_policy(o.entity_type).auto_confirm for o in outcomes)
             if should_auto_confirm:

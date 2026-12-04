@@ -1335,6 +1335,65 @@ class TestSharedIdentityGroups:
         assert binding_repo.create.await_count == 2
         assert all(call.kwargs["method"] == BindingMethod.ALLOCATED for call in binding_repo.create.await_args_list)
 
+    @pytest.mark.parametrize(
+        ("refs", "reason"),
+        [
+            ([None, 2], "outside the batch"),
+            ([None, -1], "outside the batch"),
+            ([None, 1], "cannot refer to itself"),
+            ([1, 2, None], "also has a shares_identity_with reference"),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_bind_rejects_invalid_references_before_writing(self, refs: list[int | None], reason: str) -> None:
+        service, binding_set_repo, source_repo, _tracked_repo, _binding_repo = self._service_with_binding_mocks()
+
+        with pytest.raises(InvalidSharedIdentityReference, match=reason):
+            await service.bind(SUBMISSION_UUID, [self._outcome() for _ in refs], shared_identity_refs=refs)
+
+        source_repo.lock_for_binding.assert_not_awaited()
+        binding_set_repo.create.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_members_with_one_source_identity_get_one_binding(self) -> None:
+        service, _set_repo, _source_repo, _tracked_repo, binding_repo = self._service_with_binding_mocks()
+        parent = self._outcome()
+        same_as_parent = parent.model_copy()
+        child = self._outcome()
+        same_as_child = child.model_copy()
+
+        result = await service.bind(
+            SUBMISSION_UUID,
+            [parent, same_as_parent, child, same_as_child],
+            shared_identity_refs=[None, 0, 0, 0],
+        )
+
+        assert [call.kwargs["source_identity_uuid"] for call in binding_repo.create.await_args_list] == [
+            parent.source_identity_uuid,
+            child.source_identity_uuid,
+        ]
+        assert result.binding_count == 2
+        assert same_as_parent.tracked_identity_uuid == same_as_child.tracked_identity_uuid == TRACKED_UUID
+
+    @pytest.mark.asyncio
+    async def test_member_source_bound_to_another_identity_conflicts(self) -> None:
+        service, _set_repo, _source_repo, tracked_repo, _binding_repo = self._service_with_binding_mocks()
+        first = _make_tracked_identity()
+        second = _make_tracked_identity()
+        second.tracked_identity_uuid = uuid4()
+        tracked_repo.mint.side_effect = [first, second]
+        ungrouped = self._outcome()
+        parent = self._outcome()
+        child = ungrouped.model_copy()
+
+        with pytest.raises(IdentityBindingConflict, match="child-key"):
+            await service.bind(
+                SUBMISSION_UUID,
+                [ungrouped, parent, child],
+                shared_identity_refs=[None, None, 1],
+                source_keys=["ungrouped-key", "parent-key", "child-key"],
+            )
+
     @pytest.mark.asyncio
     async def test_reference_and_source_key_lists_must_match_outcomes(self) -> None:
         service, *_ = self._service_with_binding_mocks()
