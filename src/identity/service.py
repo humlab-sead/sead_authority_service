@@ -148,6 +148,27 @@ def validate_shared_identity_references(requests: Sequence[ResolutionRequest]) -
     )
 
 
+def _group_repeated_source_identities(
+    outcomes: Sequence[ResolutionOutcome],
+    refs: Sequence[int | None],
+) -> list[int | None]:
+    """Return references that also group requests resolving to one source identity.
+
+    Among requests without a reference, each later request for a source identity
+    refers to the first one, and its group members are moved to that first
+    request. Members that already have a reference are not matched by their own
+    source identity. ``refs`` must already be valid; it is not modified.
+    """
+    first_positions: dict[UUID, int] = {}
+    repeated: dict[int, int] = {}
+    for position, (outcome, ref) in enumerate(zip(outcomes, refs)):
+        if ref is None:
+            first_position = first_positions.setdefault(outcome.source_identity_uuid, position)
+            if first_position != position:
+                repeated[position] = first_position
+    return [repeated.get(position) if ref is None else repeated.get(ref, ref) for position, ref in enumerate(refs)]
+
+
 class IdentityService:  # pylint: disable=too-many-instance-attributes
     """Core SIMS service.
 
@@ -442,10 +463,11 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
 
         ``shared_identity_refs`` follows the same rules as
         ``ResolutionRequest.shares_identity_with``; an invalid reference raises
-        InvalidSharedIdentityReference before anything is written. A group member
-        whose source identity is already bound to the group's identity in this set
-        gets no second Binding. If that source identity is bound to a different
-        identity, IdentityBindingConflict is raised.
+        InvalidSharedIdentityReference before anything is written. Requests without
+        a reference that resolve to one source identity are handled as one group.
+        A group member whose source identity is already bound to the group's
+        identity in this set gets no second Binding. If that source identity is
+        bound to a different identity, IdentityBindingConflict is raised.
 
         Auto-confirms the Binding Set if *all* entity types in the batch have
         ``auto_confirm=True`` in the identity policy (D6 — provider-owned entities).
@@ -486,7 +508,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
             await self._reuse_confirmed_bindings(outcomes, source_keys=source_keys)
             shared_groups = await self._bind_shared_identity_groups(
                 outcomes,
-                shared_identity_refs=shared_identity_refs,
+                shared_identity_refs=_group_repeated_source_identities(outcomes, shared_identity_refs or [None] * len(outcomes)),
                 source_keys=source_keys,
             )
 
@@ -616,14 +638,11 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
     async def _bind_shared_identity_groups(
         self,
         outcomes: list[ResolutionOutcome],
-        shared_identity_refs: list[int | None] | None,
+        shared_identity_refs: list[int | None],
         source_keys: list[str] | None,
     ) -> dict[int, list[int]]:
         """Set the shared identity for each group and return parent-to-member positions."""
         groups: dict[int, list[int]] = {}
-        if shared_identity_refs is None:
-            return groups
-
         for child_position, parent_position in enumerate(shared_identity_refs):
             if parent_position is not None:
                 groups.setdefault(parent_position, [parent_position]).append(child_position)

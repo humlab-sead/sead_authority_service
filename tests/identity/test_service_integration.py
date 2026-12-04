@@ -1102,6 +1102,23 @@ class TestResolveBatchIdempotency:
 
     @skip_without_db
     @pytest.mark.asyncio
+    async def test_requests_sharing_one_key_get_one_identity_and_binding(self, disposable_service, scope_name):
+        shared_key = IdentitySignal(identity_type=IdentityType.UUID, identity_value=str(uuid4()))
+        requests = [
+            self._batch_request("site", f"Shared key {label} {uuid4().hex}").model_copy(update={"additional_signals": [shared_key]})
+            for label in ("first", "second")
+        ]
+        next_before = await self._allocator_next("site")
+
+        result = await disposable_service.resolve_batch(scope_name, "shared key", f"run-{uuid4().hex}", requests, created_by="test")
+
+        assert result.binding_set.binding_count == 1
+        assert len({outcome.source_identity_uuid for outcome in result.outcomes}) == 1
+        assert len({outcome.tracked_identity_uuid for outcome in result.outcomes}) == 1
+        assert await self._allocator_next("site") == next_before + 1
+
+    @skip_without_db
+    @pytest.mark.asyncio
     async def test_shared_identity_group_replays_same_run(self, disposable_service, scope_name):
         requests = [
             self._batch_request("site", f"Replay group parent {uuid4().hex}"),
