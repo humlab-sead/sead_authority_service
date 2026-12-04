@@ -171,6 +171,11 @@ class ResolutionRequest(BaseModel):
         gt=0,
         description="SIMS-issued aggregate ID selected by the consumer for binding.",
     )
+    shares_identity_with: int | None = Field(
+        default=None,
+        ge=0,
+        description="Zero-based position of another request in this batch whose identity this request shares.",
+    )
 
 
 class ResolutionOutcome(BaseModel):

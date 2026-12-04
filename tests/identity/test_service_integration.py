@@ -887,9 +887,16 @@ class TestGetBindingSetLookup:
 class TestResolveBatchIdempotency:
     """Whole-batch atomicity and replay against the helper-owned disposable DB."""
 
-    def _batch_request(self, entity_type: str, label: str) -> ResolutionRequest:
+    def _batch_request(
+        self,
+        entity_type: str,
+        label: str,
+        *,
+        shares_identity_with: int | None = None,
+    ) -> ResolutionRequest:
         return ResolutionRequest(
             entity_type=entity_type,
+            shares_identity_with=shares_identity_with,
             primary_signal=IdentitySignal(identity_type=IdentityType.BUSINESS_KEY, identity_value=label),
         )
 
@@ -1003,3 +1010,125 @@ class TestResolveBatchIdempotency:
 
         assert await self._allocator_next("site") == next_before
         assert await ResolveBatchRepository().find(scope_name, run_id) is None
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_shared_identity_group_mints_one_identity(self, disposable_service, scope_name):
+        requests = [
+            self._batch_request("site", f"Shared parent {uuid4().hex}"),
+            self._batch_request("site", f"Shared child {uuid4().hex}", shares_identity_with=0),
+        ]
+        next_before = await self._allocator_next("site")
+
+        result = await disposable_service.resolve_batch(
+            scope_name,
+            "shared identity group",
+            f"run-{uuid4().hex}",
+            requests,
+            created_by="test",
+        )
+
+        assert result.binding_set.binding_count == 2
+        assert len({outcome.tracked_identity_uuid for outcome in result.outcomes}) == 1
+        assert len({outcome.aggregate_id for outcome in result.outcomes}) == 1
+        assert await self._allocator_next("site") == next_before + 1
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_shared_identity_group_reuses_existing_identity(self, disposable_service, scope_name):
+        parent = self._batch_request("site", f"Existing group parent {uuid4().hex}")
+        await disposable_service.resolve_batch(
+            scope_name,
+            "existing group parent",
+            f"run-{uuid4().hex}",
+            [parent],
+            created_by="test",
+        )
+        requests = [
+            parent,
+            self._batch_request("site", f"New group child {uuid4().hex}", shares_identity_with=0),
+        ]
+        next_before = await self._allocator_next("site")
+
+        result = await disposable_service.resolve_batch(
+            scope_name,
+            "existing identity group",
+            f"run-{uuid4().hex}",
+            requests,
+            created_by="test",
+        )
+
+        assert len({outcome.tracked_identity_uuid for outcome in result.outcomes}) == 1
+        assert len({outcome.aggregate_id for outcome in result.outcomes}) == 1
+        assert await self._allocator_next("site") == next_before
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_shared_identity_group_with_different_identities_rolls_back(self, disposable_service, scope_name):
+        parent_key = f"Bound group parent {uuid4().hex}"
+        child_key = f"Bound group child {uuid4().hex}"
+        parent = self._batch_request("site", parent_key)
+        child = self._batch_request("site", child_key)
+        await disposable_service.resolve_batch(
+            scope_name,
+            "bind group parent",
+            f"run-{uuid4().hex}",
+            [parent],
+            created_by="test",
+        )
+        await disposable_service.resolve_batch(
+            scope_name,
+            "bind group child",
+            f"run-{uuid4().hex}",
+            [child],
+            created_by="test",
+        )
+        next_before = await self._allocator_next("site")
+        run_id = f"run-{uuid4().hex}"
+
+        with pytest.raises(IdentityBindingConflict) as error:
+            await disposable_service.resolve_batch(
+                scope_name,
+                "conflicting identity group",
+                run_id,
+                [parent, self._batch_request("site", child_key, shares_identity_with=0)],
+                created_by="test",
+            )
+
+        assert parent_key in str(error.value)
+        assert child_key in str(error.value)
+        assert await self._allocator_next("site") == next_before
+        assert await ResolveBatchRepository().find(scope_name, run_id) is None
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_shared_identity_group_replays_same_run(self, disposable_service, scope_name):
+        requests = [
+            self._batch_request("site", f"Replay group parent {uuid4().hex}"),
+            self._batch_request("site", f"Replay group child {uuid4().hex}", shares_identity_with=0),
+        ]
+        run_id = f"run-{uuid4().hex}"
+        next_before = await self._allocator_next("site")
+
+        first = await disposable_service.resolve_batch(
+            scope_name,
+            "replay shared identity group",
+            run_id,
+            requests,
+            created_by="test",
+        )
+        next_after_first = await self._allocator_next("site")
+        second = await disposable_service.resolve_batch(
+            scope_name,
+            "replay shared identity group",
+            run_id,
+            requests,
+            created_by="test",
+        )
+
+        assert next_after_first == next_before + 1
+        assert await self._allocator_next("site") == next_after_first
+        assert first.binding_set.binding_set_uuid == second.binding_set.binding_set_uuid
+        assert [outcome.tracked_identity_uuid for outcome in first.outcomes] == [
+            outcome.tracked_identity_uuid for outcome in second.outcomes
+        ]
