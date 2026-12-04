@@ -41,7 +41,9 @@ async def _sims_row_counts() -> tuple[int, int, int, int, int]:
                 (SELECT count(*) FROM sead_identity.resolve_batches)
             """
         )
-        return await cursor.fetchone()
+        data = await cursor.fetchone()
+        assert data is not None
+        return data
 
 
 async def _create_materialized_site(service: IdentityService) -> TrackedIdentity:
@@ -99,7 +101,9 @@ async def test_site_match_candidate_and_readiness_round_trip() -> None:
         assert site_row is not None, "The helper-owned database must contain a site with a label."
         site_id, label = site_row
         await cursor.execute("SELECT COALESCE(MAX(site_id), 0) + 1 FROM authority.site")
-        missing_site_id = (await cursor.fetchone())[0]
+        data = await cursor.fetchone()
+        assert data is not None
+        missing_site_id = data[0]
 
     id_base = _configured_id_base()
     assert id_base is not None
@@ -175,6 +179,8 @@ async def test_approved_id_states_replay_and_confirmed_binding() -> None:
         assert updated is not None
         before_counts = await _sims_row_counts()
         run_id = f"rejected-{state.value}-{uuid4().hex}"
+        assert tracked_identity is not None
+        assert tracked_identity.aggregate_id is not None
         payload = {
             "scope_name": scope_name,
             "run_id": run_id,
@@ -194,7 +200,9 @@ async def test_approved_id_states_replay_and_confirmed_binding() -> None:
             "SELECT COALESCE(MAX(aggregate_id), 0) + 1 FROM sead_identity.tracked_identities WHERE entity_type = %s",
             ("site",),
         )
-        missing_aggregate_id = (await cursor.fetchone())[0]
+        data = await cursor.fetchone()
+        assert data is not None
+        missing_aggregate_id = data[0]
 
     missing_response = await _resolve_via_api(
         service,
@@ -210,6 +218,8 @@ async def test_approved_id_states_replay_and_confirmed_binding() -> None:
 
     materialized = await _create_materialized_site(service)
     identity_key = f"materialized-{uuid4().hex}"
+    assert materialized is not None
+    assert materialized.aggregate_id is not None
     payload = {
         "scope_name": scope_name,
         "run_id": f"materialized-{uuid4().hex}",
@@ -290,7 +300,7 @@ async def test_binding_state_row_lock_serializes_lifecycle_update() -> None:
         await allow_binding.wait()
         return identity
 
-    service.tracked_identity_repo.lock_for_binding = pause_after_lock
+    service.tracked_identity_repo.lock_for_binding = pause_after_lock  # type: ignore[assignment]
     bind_task = asyncio.create_task(service.bind(None, [outcome], approved_aggregate_ids=[tracked_identity.aggregate_id]))
     try:
         await asyncio.wait_for(row_locked.wait(), timeout=10)
@@ -349,7 +359,11 @@ async def _table_counts() -> tuple[int, int, int, int]:
                 (SELECT count(*) FROM authority.location)
             """
         )
-        return await cursor.fetchone()
+        assert cursor is not None
+        data = await cursor.fetchone()
+        assert data is not None
+        return data
+        # return data is now handled above
 
 
 @pytest.mark.skipif(not _RUN_INTEGRATION, reason=_SKIP_REASON)
@@ -367,7 +381,9 @@ async def test_phase1_record_selection_read_only() -> None:
             async with connection.cursor() as cursor:
                 await cursor.execute("SET TRANSACTION READ ONLY")
                 await cursor.execute("SHOW transaction_read_only")
-                assert (await cursor.fetchone())[0] == "on"
+                data = await cursor.fetchone()
+                assert data is not None
+                assert data[0] == "on"
 
                 await cursor.execute("SELECT to_regprocedure('authority.fuzzy_location(text,integer,integer[])')")
                 country_function = await cursor.fetchone()
