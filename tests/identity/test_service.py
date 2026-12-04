@@ -1395,6 +1395,69 @@ class TestSharedIdentityGroups:
             )
 
     @pytest.mark.asyncio
+    async def test_requests_with_one_source_identity_mint_once_and_get_one_binding(self) -> None:
+        service, _set_repo, _source_repo, tracked_repo, binding_repo = self._service_with_binding_mocks()
+        first = self._outcome()
+        second = first.model_copy()
+
+        result = await service.bind(SUBMISSION_UUID, [first, second])
+
+        tracked_repo.mint.assert_awaited_once()
+        binding_repo.create.assert_awaited_once()
+        assert result.binding_count == 1
+        assert first.tracked_identity_uuid == second.tracked_identity_uuid == TRACKED_UUID
+        assert first.aggregate_id == second.aggregate_id == 9001
+
+    @pytest.mark.asyncio
+    async def test_parents_with_one_source_identity_share_one_identity_across_both_groups(self) -> None:
+        service, _set_repo, _source_repo, tracked_repo, binding_repo = self._service_with_binding_mocks()
+        first_parent = self._outcome()
+        first_child = self._outcome()
+        second_parent = first_parent.model_copy()
+        second_child = self._outcome()
+        outcomes = [first_parent, first_child, second_parent, second_child]
+
+        result = await service.bind(SUBMISSION_UUID, outcomes, shared_identity_refs=[None, 0, None, 2])
+
+        tracked_repo.mint.assert_awaited_once()
+        assert [call.kwargs["source_identity_uuid"] for call in binding_repo.create.await_args_list] == [
+            first_parent.source_identity_uuid,
+            first_child.source_identity_uuid,
+            second_child.source_identity_uuid,
+        ]
+        assert result.binding_count == 3
+        assert {outcome.tracked_identity_uuid for outcome in outcomes} == {TRACKED_UUID}
+
+    @pytest.mark.asyncio
+    async def test_new_request_adopts_identity_matched_by_repeated_source_identity(self) -> None:
+        service, _set_repo, _source_repo, tracked_repo, binding_repo = self._service_with_binding_mocks()
+        new = self._outcome()
+        matched = new.model_copy(update={"outcome": "matched", "tracked_identity_uuid": TRACKED_UUID})
+
+        result = await service.bind(SUBMISSION_UUID, [new, matched])
+
+        tracked_repo.mint.assert_not_awaited()
+        binding_repo.create.assert_awaited_once()
+        assert result.binding_count == 1
+        assert new.outcome == "matched"
+        assert new.tracked_identity_uuid == TRACKED_UUID
+
+    @pytest.mark.parametrize("refs", [None, [None, None, 0, 1]])
+    @pytest.mark.asyncio
+    async def test_repeated_source_identity_with_different_identities_conflicts(self, refs: list[int | None] | None) -> None:
+        service, binding_set_repo, _source_repo, tracked_repo, _binding_repo = self._service_with_binding_mocks()
+        first = self._outcome(outcome="matched", tracked_identity_uuid=TRACKED_UUID)
+        second = first.model_copy(update={"tracked_identity_uuid": uuid4()})
+        outcomes = [first, second] if refs is None else [first, second, self._outcome(), self._outcome()]
+        source_keys = ["first-key", "second-key", "first-child-key", "second-child-key"][: len(outcomes)]
+
+        with pytest.raises(IdentityBindingConflict, match="first-key.*second-key"):
+            await service.bind(SUBMISSION_UUID, outcomes, shared_identity_refs=refs, source_keys=source_keys)
+
+        binding_set_repo.create.assert_not_awaited()
+        tracked_repo.mint.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_reference_and_source_key_lists_must_match_outcomes(self) -> None:
         service, *_ = self._service_with_binding_mocks()
 
