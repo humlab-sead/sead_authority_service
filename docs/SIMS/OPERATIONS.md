@@ -142,7 +142,7 @@ Entities not listed in the file fall back to the `defaults:` block (currently `s
 
 | Entity                                                            | Subtype           | Phase             |
 |-------------------------------------------------------------------|-------------------|-------------------|
-| `site`, `sample_group`, `sample`, `analysis_entity`, `dataset`    | `provider_owned`  | Phase 1–2 (live)  |
+| `site`, `sample_group`, `sample`, `dataset`                       | `provider_owned`  | Phase 1–2 (live)  |
 | `taxa_tree_master`, `feature_type`, `method`, `data_type`, `unit` | `shared_metadata` | Phase 3 (planned) |
 | `sample_dimension`, `abundance`                                   | `relationship`    | Phase 3 (planned) |
 

@@ -41,15 +41,6 @@ entities:
       allocate_new: true
     # Allocation fails unless the sample ID allocator has been initialized from existing IDs.
 
-  analysis_entity:
-    entity_subtype: provider_owned
-    accept_uuid: false
-    auto_confirm: true
-    operations:
-      bind_existing: false
-      allocate_new: true
-    # Allocation fails unless the analysis_entity ID allocator has been initialized from existing IDs.
-
   dataset:
     entity_subtype: provider_owned
     accept_uuid: false
