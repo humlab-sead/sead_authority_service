@@ -5,6 +5,7 @@ These endpoints provide autocomplete and inline tooltip preview functionality
 for OpenRefine reconciliation.
 """
 
+from decimal import Decimal
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -212,6 +213,31 @@ async def test_flyout_entity_valid(test_app: FastAPI, mock_results: list[dict[st
         html = data["html"]
         assert "<div" in html
         assert "style=" in html
+
+
+@pytest.mark.asyncio
+@with_test_config
+async def test_flyout_entity_returns_record_values(
+    test_app: FastAPI, mock_results: list[dict[str, Any]], test_provider: ExtendedMockConfigProvider
+):
+    """Test flyout preview returns every record value as data, next to the HTML"""
+    row = {
+        "ID": 806,
+        "Place Name": "Uppsala",
+        "Latitude": Decimal("59.8586000000"),
+        "Longitude": None,
+        "Location Type": "Parish",
+        "Description": "A description that is longer than sixty characters, so the HTML cuts it.",
+    }
+    test_provider.create_connection_mock(fetchone=row, execute=None)
+
+    async with AsyncClient(transport=ASGITransport(app=test_app), base_url="http://test") as client:
+        response: Response = await client.get("/flyout/entity?id=https://w3id.org/sead/id/location/806")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["json"] == {**row, "Latitude": 59.8586}
+        assert "html" in data
 
 
 @pytest.mark.asyncio

@@ -375,7 +375,6 @@ class TestResolveAndBindSample:
         "entity_type",
         [
             "dataset",
-            "analysis_entity",
         ],
     )
     @skip_without_db

@@ -246,6 +246,7 @@ Loguru throughout. All modules use `from loguru import logger`. No `print()` for
 ## Related Documents
 
 - [DEVELOPMENT.md](DEVELOPMENT.md) — local setup, contributor workflow, and common commands
+- [RECONCILIATION_MATCHING_RULES.md](RECONCILIATION_MATCHING_RULES.md) — per-type matching and scoring rules, written for users and domain experts
 - [TESTING.md](TESTING.md) — test strategy, levels, and repository-specific testing guidance
 - [OPERATIONS.md](OPERATIONS.md) — environments, deployment, CI/CD, rollback, and observability
 - [SIMS documentation](SIMS/) — REQUIREMENTS, CONCEPTUAL_MODEL, DESIGN, DIAGRAMS, OPERATIONS, SHAPE_SHIFTER_TARGET_MODEL_ENTITY_REPORT

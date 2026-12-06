@@ -108,13 +108,13 @@ class TestRegisterScopeContracts:
         assert result.scope_uuid == SCOPE_UUID
         assert [state.state for state in result.entities] == ["created"]
         assert result.entities[0].business_keys == ["site_name", "country"]
-        service.contract_repo.create.assert_awaited_once_with( # type: ignore
+        service.contract_repo.create.assert_awaited_once_with(  # type: ignore
             scope_uuid=SCOPE_UUID,
             entity_type="site",
             business_keys=["site_name", "country"],
             created_by="shape-shifter",
         )
-        service.contract_repo.lock_scope.assert_awaited_once_with(SCOPE_UUID) # type: ignore
+        service.contract_repo.lock_scope.assert_awaited_once_with(SCOPE_UUID)  # type: ignore
 
     @pytest.mark.asyncio
     async def test_repeated_identical_registration_is_idempotent(self) -> None:
@@ -124,8 +124,8 @@ class TestRegisterScopeContracts:
             result = await service.register_scope_contracts(PROVIDER_SCOPE, [_declaration("site", ["site_name", "country"])])
 
         assert [state.state for state in result.entities] == ["existing"]
-        service.contract_repo.create.assert_not_awaited() # type: ignore
-        service.scope_repo.create.assert_not_awaited() # type: ignore
+        service.contract_repo.create.assert_not_awaited()  # type: ignore
+        service.scope_repo.create.assert_not_awaited()  # type: ignore
 
     @pytest.mark.asyncio
     async def test_different_key_order_is_a_conflict_without_writes(self) -> None:
@@ -138,7 +138,7 @@ class TestRegisterScopeContracts:
         assert excinfo.value.conflicts[0].entity_type == "site"
         assert excinfo.value.conflicts[0].registered == ["site_name", "country"]
         assert excinfo.value.conflicts[0].submitted == ["country", "site_name"]
-        service.contract_repo.create.assert_not_awaited() # type: ignore
+        service.contract_repo.create.assert_not_awaited()  # type: ignore
 
     @pytest.mark.asyncio
     async def test_one_conflict_blocks_creation_of_other_entities(self) -> None:
@@ -151,7 +151,7 @@ class TestRegisterScopeContracts:
                 [_declaration("site", ["site_name", "country"]), _declaration("sample_group", ["sample_group_name"])],
             )
 
-        service.contract_repo.create.assert_not_awaited() # type: ignore
+        service.contract_repo.create.assert_not_awaited()  # type: ignore
 
     @pytest.mark.asyncio
     async def test_missing_entities_are_created_next_to_existing_ones(self) -> None:
@@ -168,7 +168,7 @@ class TestRegisterScopeContracts:
             ("site", "existing"),
             ("sample_group", "created"),
         ]
-        service.contract_repo.create.assert_awaited_once() # type: ignore
+        service.contract_repo.create.assert_awaited_once()  # type: ignore
 
     @pytest.mark.asyncio
     async def test_internal_scope_registration_is_rejected(self) -> None:
@@ -177,7 +177,7 @@ class TestRegisterScopeContracts:
         with _patch_connection(), pytest.raises(ValueError, match="provider scopes only"):
             await service.register_scope_contracts(INTERNAL_SCOPE, [_declaration("site", ["site_name"])])
 
-        service.contract_repo.lock_scope.assert_not_awaited() # type: ignore
+        service.contract_repo.lock_scope.assert_not_awaited()  # type: ignore
 
     @pytest.mark.asyncio
     async def test_repeated_entity_type_in_request_is_rejected(self) -> None:
@@ -189,7 +189,7 @@ class TestRegisterScopeContracts:
                 [_declaration("site", ["site_name"]), _declaration("site", ["other_key"])],
             )
 
-        service.scope_repo.get_by_name.assert_not_awaited() # type: ignore
+        service.scope_repo.get_by_name.assert_not_awaited()  # type: ignore
 
 
 # ---------------------------------------------------------------------------
@@ -204,7 +204,7 @@ class TestRequireRegisteredContracts:
 
         await service.require_registered_contracts(INTERNAL_SCOPE, ["site"])
 
-        service.contract_repo.list_by_scope_name.assert_not_awaited() # type: ignore
+        service.contract_repo.list_by_scope_name.assert_not_awaited()  # type: ignore
 
     @pytest.mark.asyncio
     async def test_provider_scope_with_complete_contracts_passes(self) -> None:
@@ -212,7 +212,7 @@ class TestRequireRegisteredContracts:
 
         await service.require_registered_contracts(PROVIDER_SCOPE, ["site", "sample_group", "site"])
 
-        service.contract_repo.list_by_scope_name.assert_awaited_once_with(PROVIDER_SCOPE) # type: ignore
+        service.contract_repo.list_by_scope_name.assert_awaited_once_with(PROVIDER_SCOPE)  # type: ignore
 
     @pytest.mark.asyncio
     async def test_provider_scope_without_contract_is_rejected(self) -> None:
@@ -253,15 +253,15 @@ class TestResolveBatchContractEnforcement:
         with _patch_connection(), pytest.raises(IdentityContractRequired):
             await service.resolve_batch(PROVIDER_SCOPE, "batch", "run-1", [self._request()])
 
-        service.resolve_batch_repo.find.assert_not_awaited() # pyright: ignore[reportAttributeAccessIssue]
-        service.submission_repo.create.assert_not_awaited() # type: ignore
-        service.source_identity_repo.create_or_get.assert_not_awaited() # type: ignore
-        service.binding_set_repo.create.assert_not_awaited() # type: ignore
+        service.resolve_batch_repo.find.assert_not_awaited()  # pyright: ignore[reportAttributeAccessIssue]
+        service.submission_repo.create.assert_not_awaited()  # type: ignore
+        service.source_identity_repo.create_or_get.assert_not_awaited()  # type: ignore
+        service.binding_set_repo.create.assert_not_awaited()  # type: ignore
 
     @pytest.mark.asyncio
     async def test_padded_provider_scope_is_normalized_before_lookup_and_write(self) -> None:
         service = _make_service([_make_contract("site", ["site_name"])])
-        service.resolve_batch_repo.find.return_value = None # type: ignore
+        service.resolve_batch_repo.find.return_value = None  # type: ignore
         service.get_or_create_scope = AsyncMock(return_value=SourceScope(scope_uuid=SCOPE_UUID, scope_name=PROVIDER_SCOPE, created_at=NOW))
         service.create_submission = AsyncMock(return_value=MagicMock(submission_uuid=SCOPE_UUID))
         service.resolve_identity = AsyncMock(
@@ -281,8 +281,8 @@ class TestResolveBatchContractEnforcement:
         with _patch_connection():
             await service.resolve_batch(f" {PROVIDER_SCOPE} ", "batch", "run-1", [self._request()])
 
-        service.resolve_batch_repo.acquire_run_lock.assert_awaited_once_with(PROVIDER_SCOPE, "run-1") # type: ignore
-        service.contract_repo.list_by_scope_name.assert_awaited_once_with(PROVIDER_SCOPE) # type: ignore
-        service.resolve_batch_repo.find.assert_awaited_once_with(PROVIDER_SCOPE, "run-1") # type: ignore
+        service.resolve_batch_repo.acquire_run_lock.assert_awaited_once_with(PROVIDER_SCOPE, "run-1")  # type: ignore
+        service.contract_repo.list_by_scope_name.assert_awaited_once_with(PROVIDER_SCOPE)  # type: ignore
+        service.resolve_batch_repo.find.assert_awaited_once_with(PROVIDER_SCOPE, "run-1")  # type: ignore
         service.get_or_create_scope.assert_awaited_once_with(PROVIDER_SCOPE, created_by=None)
-        assert service.resolve_batch_repo.create.await_args.args[0] == PROVIDER_SCOPE # type: ignore
+        assert service.resolve_batch_repo.create.await_args.args[0] == PROVIDER_SCOPE  # type: ignore
