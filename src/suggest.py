@@ -9,6 +9,7 @@ This module provides the Suggest API endpoints that enable:
 
 from typing import Any, Type
 
+from fastapi.encoders import jsonable_encoder
 from loguru import logger
 
 from src.configuration import ConfigValue
@@ -20,7 +21,7 @@ async def render_flyout_preview(uri: str) -> dict[str, Any]:
     """
     Generate compact HTML preview for OpenRefine flyout/tooltip.
 
-    Returns JSON with 'id' and 'html' fields for inline preview display.
+    Returns 'id', 'html' for inline preview display, and 'json' with every record value in full.
     """
     logger.info(f"Rendering flyout preview for URI: {uri}")
     id_base: str = ConfigValue("options:id_base").resolve() or ""
@@ -85,7 +86,7 @@ async def render_flyout_preview(uri: str) -> dict[str, Any]:
 
     html += "</div>"
 
-    return {"id": uri, "html": html}
+    return {"id": uri, "html": html, "json": jsonable_encoder(details)}
 
 
 async def suggest_entities(prefix: str, entity_type: str = "", limit: int = 10) -> dict[str, Any]:

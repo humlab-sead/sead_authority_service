@@ -652,7 +652,8 @@ async def flyout_entity(id: str = "", config: Config = Depends(get_config_depend
         JSON response with entity details:
         {
             "id": "https://w3id.org/sead/id/site/123",
-            "html": "<div>...formatted HTML preview...</div>"
+            "html": "<div>...formatted HTML preview...</div>",
+            "json": {"ID": 123, "Name": "...", ...}  // every record value, in full
         }
     """
     try:
