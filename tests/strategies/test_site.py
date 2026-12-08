@@ -200,9 +200,8 @@ class TestSiteRepository:
         proxy = SiteRepository("site")
         test_provider.cursor_mock.execute.side_effect = psycopg.Error("Database error")
 
-        result: dict[str, Any] | None = await proxy.get_details("123")
-
-        assert result is None
+        with pytest.raises(psycopg.Error):
+            await proxy.get_details("123")
 
     @pytest.mark.asyncio
     @with_test_config

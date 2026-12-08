@@ -21,6 +21,13 @@
 
 grant usage on schema authority to public;
 
+-- The service also needs USAGE on `public`, which holds the SEAD tables and the
+-- `unaccent` and `pg_trgm` functions. PostgreSQL grants it to everyone by
+-- default, but a database built with `deploy-staging --source-type empty` drops
+-- and recreates `public` without that grant. Gives no access to tables.
+
+grant usage on schema public to public;
+
 grant select on all tables in schema authority to public;
 grant execute on all routines in schema authority to public;
 

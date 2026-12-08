@@ -34,6 +34,7 @@ SCHEMA_FILES=(
     010_aggregate_identity_value.sql
     011_resolve_batch_idempotency.sql
     012_scope_entity_contracts.sql
+    013_service_grants.sql
 )
 
 fail() {

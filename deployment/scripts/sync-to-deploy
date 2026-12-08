@@ -198,6 +198,8 @@ if [[ "$g_remote_dir" != "container" ]]; then
   cp -- "$g_container_dir/.env.dev.example" "$stage_dir/.env.dev.example"
   setup_env_template="$stage_dir/.env.dev.example"
 fi
+mkdir -p "$stage_dir/bin"
+cp -p -- "$g_repository_dir/scripts/backup_identity_schema.sh" "$stage_dir/bin/"
 chmod -R a+rX "$stage_dir"
 
 target_rsync_args=(

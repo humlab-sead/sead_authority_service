@@ -256,10 +256,11 @@ Changing a capability is configuration-only: set its switch to `false` to disabl
 
 `extend.property_settings` lists each property with the `entity_types` it serves. A supported type with no property entries, such as `feature_type`, is valid and matches by label only.
 
-`schema/sql/grants.sql` gives every database role `USAGE` on `authority`, `SELECT` on its tables and views, and `EXECUTE` on its routines. The generator writes it after the schema objects, because the schema is recreated on deployment. Check the deployed privileges as the service role named by `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`:
+`schema/sql/grants.sql` gives every database role `USAGE` on `authority`, `SELECT` on its tables and views, and `EXECUTE` on its routines. It also gives every role `USAGE` on `public`, which a database built from empty does not have. The generator writes it after the schema objects, because the schema is recreated on deployment. Check the deployed privileges as the service role named by `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`:
 
 ```sql
 select has_schema_privilege(current_user, 'authority', 'usage');
+select has_schema_privilege(current_user, 'public', 'usage');
 select has_function_privilege(current_user, 'authority.fuzzy_feature_type(text,integer)', 'execute');
 select has_function_privilege(current_user, 'authority.fuzzy_country(text,integer,double precision,double precision)', 'execute');
 select has_table_privilege(current_user, 'authority.feature_type', 'select');
@@ -268,7 +269,7 @@ select has_table_privilege(current_user, 'authority.location', 'select');
 
 A `false` result or `permission denied for schema authority` means the grants are missing. Regenerate and redeploy the schema through the approved database process.
 
-`authority.fuzzy_location` is `SECURITY INVOKER` and also reads `public.tbl_location_types` to filter by location type. A role that has only the `authority` grants can execute the function but receives `permission denied for table tbl_location_types`. Grant `SELECT` on that table through the database's normal role policy; `schema/sql/grants.sql` covers the `authority` schema only. `authority.fuzzy_feature_type` and `authority.fuzzy_country` read only `authority` objects.
+`authority.fuzzy_location` is `SECURITY INVOKER` and also reads `public.tbl_location_types` to filter by location type. A role that has only the `authority` grants can execute the function but receives `permission denied for table tbl_location_types`. Grant `SELECT` on that table through the database's normal role policy; `schema/sql/grants.sql` grants no access to `public` tables. `authority.fuzzy_feature_type` and `authority.fuzzy_country` read only `authority` objects.
 
 ### Classifier schema, configuration, and code release order
 
