@@ -129,7 +129,7 @@ No current schema holds identities that must be kept, so the identity database i
 - Instances can run different versions and different `identity_policy.yml` files against the same data.
 - Checks that compare SIMS with SEAD can no longer be one SQL query.
 - One more database must be backed up and monitored, and both staging and production depend on it.
-- `scripts/backup_identity_schema.sh` can take the dumps, but nothing schedules it or copies the dumps to another machine. The dump before a change request is added is a manual step; if it is skipped, IDs can reach SEAD without being in a backup.
+- The container deployment already takes a daily dump and keeps it for 30 days. It does not keep monthly copies, copy dumps to another machine or report a failed run to a person. The dump before a change request is added is a manual step; if it is skipped, IDs can reach SEAD without being in a backup.
 
 ## Testing And Validation
 
