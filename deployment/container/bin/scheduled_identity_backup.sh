@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backs up sead_identity using the deployment .env, then deletes old backups.
+# Backs up sead_identity from the identity database named in the deployment .env, then deletes old backups.
 # Run by sead-identity-backup.timer. Only reads from the database.
 #
 # Optional settings in .env:
@@ -16,17 +16,17 @@ set -a
 source "$deploy_dir/.env"
 set +a
 
-database="${SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME:?is not set in .env}"
-port="${SEAD_AUTHORITY_OPTIONS_DATABASE_PORT:-5432}"
-host="${SEAD_IDENTITY_BACKUP_HOST:-${SEAD_AUTHORITY_OPTIONS_DATABASE_HOST:?is not set in .env}}"
+database="${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_DBNAME:?is not set in .env}"
+port="${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PORT:-5432}"
+host="${SEAD_IDENTITY_BACKUP_HOST:-${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_HOST:?is not set in .env}}"
 # These names only resolve inside a container; this script runs on the host.
 if [[ "$host" == "host.docker.internal" || "$host" == "host.containers.internal" ]]; then
     host="localhost"
 fi
 
-user="${SEAD_IDENTITY_BACKUP_USER:-${SEAD_AUTHORITY_OPTIONS_DATABASE_USER:?is not set in .env}}"
-if [[ "$user" == "${SEAD_AUTHORITY_OPTIONS_DATABASE_USER:-}" && -n "${SEAD_AUTHORITY_OPTIONS_DATABASE_PASSWORD:-}" ]]; then
-    export PGPASSWORD="$SEAD_AUTHORITY_OPTIONS_DATABASE_PASSWORD"
+user="${SEAD_IDENTITY_BACKUP_USER:-${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER:?is not set in .env}}"
+if [[ "$user" == "${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER:-}" && -n "${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PASSWORD:-}" ]]; then
+    export PGPASSWORD="$SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PASSWORD"
 fi
 
 backup_dir="${SEAD_IDENTITY_BACKUP_DIR:-$HOME/backups/sead_identity}"

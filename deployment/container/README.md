@@ -216,7 +216,9 @@ Makefile controls.
 
 ## Daily `sead_identity` backup
 
-After syncing the bundle, run as the deployment user:
+The backup reads the identity database named by `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*`
+in `.env`. Sync the bundle after every upgrade, so that `bin/` holds the current scripts.
+After syncing, run as the deployment user:
 
 ```bash
 cd ~/container
@@ -225,16 +227,20 @@ make backup-enable   # daily at 02:30
 ```
 
 Backups go to `~/backups/sead_identity/` and are deleted after 30 days, but only
-after a newer backup has succeeded. The database, host and port come from
-`.env`. The backup role needs `USAGE` on `sead_identity` and `SELECT` on its
-tables. To use another role than the service's, set `SEAD_IDENTITY_BACKUP_USER`
-in `.env` and put its password in `~/.pgpass`. Other settings are listed in
-`bin/scheduled_identity_backup.sh`.
+after a newer backup has succeeded. The backup role needs `USAGE` on
+`sead_identity` and `SELECT` on its tables. To use another role than the
+service's, set `SEAD_IDENTITY_BACKUP_USER` in `.env` and put its password in
+`~/.pgpass`. Other settings are listed in `bin/scheduled_identity_backup.sh`.
 
 The host needs `pg_dump` of the same or a newer major version than the database.
-Restore with `scripts/restore_identity_schema.sh` from a checkout (see
-`docs/SIMS/OPERATIONS.md`). Check the runs with
-`journalctl --user -u sead-identity-backup`.
+Check the runs with `journalctl --user -u sead-identity-backup`.
+
+This daily dump covers only part of the
+[backup recommendations](../../docs/SIMS/OPERATIONS.md#backing-up-the-identity-database):
+monthly copies, copies on another machine, dumps before changes, restore tries
+and failure alerts are left to those who run the deployment. To restore, use
+`scripts/restore_identity_schema.sh` from a checkout and follow
+[Restoring an older backup](../../docs/SIMS/OPERATIONS.md#restoring-an-older-backup).
 
 ## GitHub Actions image publication
 
