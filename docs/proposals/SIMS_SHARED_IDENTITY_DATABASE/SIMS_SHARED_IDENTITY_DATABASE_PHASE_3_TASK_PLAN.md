@@ -1,0 +1,218 @@
+# Task Plan: Create And Switch (Phase 3)
+
+## Phase Summary
+
+**Goal:** The running instance uses the identity database before any real identity is written, and the staging instance joins it when it is installed.
+
+**Readiness:** Blocked. No `main` release contains Phase 1 or Phase 2: the latest release is `v1.7.0`, and neither `main` nor `staging` has their commits. The identity database must be installed from a `main` release, and the running instance needs the Phase 1 configuration. `T1.2`, `T1.3` and `T3.2` can be done before the release. Everything else starts after it, and no other decision is open.
+
+**Sources:** [proposal](./SIMS_SHARED_IDENTITY_DATABASE.md), [phase plan, Phase 3](./SIMS_SHARED_IDENTITY_DATABASE_PHASE_PLAN.md#phase-3-create-and-switch)
+
+**Constraints**
+
+- No real identity is written before this phase is complete. The checks here write no identities.
+- The identity database is installed empty. Nothing is moved from the old schema.
+- Do not write server addresses, ports, database names, versions or backup settings of the real servers into the repository. Record real values outside it, and only dates and pass or fail here.
+- Most tasks run on the SEAD servers and need an operator with a database administrator role and the deployment account.
+- Phase 3 does not wait for the staging instance.
+
+**Acceptance criteria**
+
+- [ ] `PH3-AC-1` (from `P-AC-6`) Operations has the backup recommendations and restore steps before the first real write.
+- [ ] `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup, and the settings and checks for the staging instance are recorded.
+- [ ] `PH3-AC-3` (from `P-AC-1`) No SEAD database has a `sead_identity` schema.
+
+If the repository or a server does not match a finding below, stop and report it. Do not design a replacement or widen the scope.
+
+## Repository Findings
+
+**Repository basis:** branch `dev`, commit `7e83486`, 2026-12-08, no uncommitted changes. No database server was queried during planning.
+
+| Evidence | Finding | Planning implication |
+|---|---|---|
+| `git merge-base --is-ancestor` for `f241a11` and `92dc649`; `gh release list` | `origin/main` and `origin/staging` contain neither Phase 1 nor Phase 2. The latest release is `v1.7.0`. | Promote and release first. |
+| `.releaserc.json` | A `main` release attaches `sead_identity.sql` and `authority.sql`. | Install from the release assets, not from a checkout. |
+| [SIMS operations guide](../../SIMS/OPERATIONS.md#installing-the-identity-database) | Install, backup, copy and restore are documented. | Follow the guide; do not repeat its commands here. |
+| `schema/sql/identity/009_site_id_allocator.sql`; `src/identity/repository.py` | A new installation has no allocator rows, and allocation fails until a row is added. | Expected. The backfill initializes the allocators; this phase does not. |
+| `schema/sql/identity/008_seed_scopes.sql`, `001_source_scopes.sql` | Installation adds three internal scopes with random `scope_uuid` values. | The UUIDs differ between databases, so comparing them shows whether two instances see the same data without writing. |
+| `schema/sql/identity/013_service_grants.sql` | `sead_authority` gets `SELECT`, `INSERT` and `UPDATE` on the identity tables; grants are skipped when the role is missing. | Create the role before installing. The same role is enough for backups. |
+| `src/configuration/setup.py` | Startup logs `Connected to identity database <target> as user '<user>'`. It checks the connection, not the schema. | Check both the log line and the installed schema. |
+| `deployment/container/Makefile::setup` | Setup keeps an existing mounted `config.yml`. | The `options:identity_database` block must be added by hand. |
+| `deployment/container/bin/scheduled_identity_backup.sh`, `deployment/scripts/sync-to-deploy` | The current script reads the identity variables; an older bundle backs up the SEAD database. | Sync the bundle before changing `.env`. |
+| `deployment/container/README.md`, "Separate staging instance on the same host" | It says nothing about the identity database. | Record the staging settings and checks there. |
+| `schema/create_schema.sh` | `--schema` defaults to `both`. | The staging install uses `authority.sql` or `--schema authority`. |
+
+## Scope
+
+**In scope:** releasing Phase 1 and 2; handing the recommendations to operations; creating and installing the identity database; switching the running instance and its daily backup; removing the old `sead_identity` schema; recording the staging instance settings and checks.
+
+**Out of scope:** installing the staging instance; initializing allocators and the identity backfill; backup measures that operations decides (monthly and off-machine copies, alerts, point-in-time recovery); code, schema and API changes.
+
+## Work Breakdown
+
+### Area 1: Release and hand over
+
+**Objective:** A `main` release contains Phase 1 and 2, and operations has the recommendations.
+
+**Affected code:** none changes.
+
+**Dependencies:** None.
+
+**Tasks:**
+
+* [ ] `T1.1` **Change:** Release Phase 1 and 2.
+  * **Target:** `dev` → `staging` → `main`.
+  * **Implementation:** Promote with `scripts/workflow/promote_dev_to_staging.sh` and `.github/promotion_pr_template.md`, then promote `staging` to `main`. State in both pull requests that `options:identity_database` is now required.
+  * **Constraints:** The promotions also release all other work waiting on `dev` and `staging`.
+  * **Validation:** `V-1`.
+* [ ] `T1.2` **Change:** Give operations the backup recommendations and restore steps.
+  * **Target:** [Backing up](../../SIMS/OPERATIONS.md#backing-up-the-identity-database) and [Restoring an older backup](../../SIMS/OPERATIONS.md#restoring-an-older-backup).
+  * **Implementation:** Send both sections, and say that the daily dump of the container deployment covers only part of the recommendations. Record the date in the Implementation Record.
+  * **Validation:** `V-2`.
+* [ ] `T1.3` **Change:** Note the starting state of the servers, outside the repository.
+  * **Implementation:** On both SEAD database servers, list the databases that have a `sead_identity` schema, using the `V-7` loop. Expected: one database, on one server. Note whether the running instance uses it, how many rows its tables hold, the server's connection limit and connections in use, and whether `sead-identity-backup.timer` is enabled.
+  * **Constraints:** Read-only. Stop if there is more than one such database, or if it holds identities that someone needs. Each instance can open up to 10 identity connections, so leave room for 20.
+  * **Validation:** `V-3`.
+
+**Completion evidence:** `V-1` to `V-3` pass.
+
+### Area 2: Create the identity database
+
+**Objective:** An empty, installed identity database that the service role can use.
+
+**Dependencies:** `T1.1`, `T1.3`.
+
+**Tasks:**
+
+* [ ] `T2.1` **Change:** Create and install the database.
+  * **Target:** the PostgreSQL server chosen in the proposal.
+  * **Implementation:** Follow [Installing the identity database](../../SIMS/OPERATIONS.md#installing-the-identity-database) with `sead_identity.sql` from the release of `T1.1`. Create the `sead_authority` role first if it is missing. Install with an administrator role that later upgrades will also use.
+  * **Constraints:** A new database for `sead_identity` alone. Do not copy the old schema into it.
+  * **Validation:** `V-4`.
+
+**Completion evidence:** `V-4` passes.
+
+### Area 3: Switch the running instance and prepare staging
+
+**Objective:** The running instance and its daily backup use the identity database.
+
+**Affected code:** `deployment/container/README.md`.
+
+**Dependencies:** Area 2. `T3.2` has none.
+
+**Tasks:**
+
+* [ ] `T3.1` **Change:** Switch the running instance and its backup.
+  * **Target:** the deployment account's `~/container`.
+  * **Implementation:**
+    1. Check out the released revision and run `deployment/scripts/sync-to-deploy <account>`.
+    2. Follow the [release checklist](../../RELEASE_CHECKLIST.md) for the SEAD schema, mounted configuration and image. Add the `options:identity_database` block to the mounted `config.yml`.
+    3. Set `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` in `.env` to the identity database, with user `sead_authority`. Set the image tag to the release.
+    4. Run `make restart`, then `make backup`, then `make backup-enable`.
+  * **Constraints:** Sync before editing `.env`. Do not send requests to `/identity/resolve`.
+  * **Validation:** `V-5`, `V-6`.
+* [ ] `T3.2` **Change:** Record the staging instance settings and checks.
+  * **Target:** `deployment/container/README.md`, "Separate staging instance on the same host".
+  * **Current → required:** No mention of the identity database → the staging instance uses the shared identity database from its first start.
+  * **Implementation:** State that:
+    * `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` name the same identity database as the other instance, not a copy, because staging does real work. Tests and experiments still use a copy.
+    * Its SEAD database gets `authority.sql` only. Do not run `sead_identity.sql` there or `create_schema.sh` without `--schema authority`.
+    * The identity database is not installed or upgraded from a `staging` build.
+    * After the first start: both instances log the same identity database; `GET /identity/scopes` returns the same `scope_uuid` values on both; the staging SEAD database has no `sead_identity` schema.
+  * **Constraints:** No server details. Link to the SIMS guide instead of repeating it.
+  * **Validation:** `V-8`.
+
+**Completion evidence:** `V-5`, `V-6` and `V-8` pass.
+
+### Area 4: Remove the old schema
+
+**Objective:** No SEAD database has a `sead_identity` schema.
+
+**Dependencies:** `T3.1`.
+
+**Tasks:**
+
+* [ ] `T4.1` **Change:** Drop `sead_identity` from the SEAD database found in `T1.3`.
+  * **Target:** that SEAD database. The identity database is on the same server and has a schema with the same name.
+  * **Implementation:**
+    1. Check that no instance or local setup still names this database as its identity database.
+    2. Take a dump with `scripts/backup_identity_schema.sh --database <sead-db> ...` and keep it outside the repository.
+    3. Run the statement below first with `rollback;` in place of `commit;`. Check that every object in the `drop cascades to` notice is in `sead_identity`, then run it with `commit;`.
+
+       ```sql
+       begin;
+       do $$
+       begin
+           if to_regclass('public.tbl_sites') is null then
+               raise exception '% is not a SEAD database', current_database();
+           end if;
+       end
+       $$;
+       drop schema sead_identity cascade;
+       commit;
+       ```
+
+       Run it with `psql -X -v ON_ERROR_STOP=1`.
+  * **Constraints:** The check refuses the identity database, which has no SEAD tables. Leave the `pgcrypto` extension and the `sead_authority` role in place.
+  * **Validation:** `V-7`, `V-5`.
+
+**Completion evidence:** `V-7` passes and `V-5` still passes.
+
+## Acceptance-Criteria Coverage
+
+| Criterion | Milestone | Task IDs | Validation IDs | Expected evidence |
+|---|---|---|---|---|
+| `PH3-AC-1` | `VM-6` | `T1.2` | `V-2` | The date operations received both sections, before any real write. |
+| `PH3-AC-2` | `VM-7` | `T1.1`, `T2.1`, `T3.1`, `T3.2` | `V-1`, `V-4`, `V-5`, `V-6`, `V-8` | The running instance logs the identity database; the staging settings are documented. |
+| `PH3-AC-3` | `VM-7` | `T1.3`, `T4.1` | `V-3`, `V-7` | Only the identity database has the schema. |
+
+## Validation And Testing
+
+| ID | Check and target | Command or method | Covers | Expected result | Baseline |
+|---|---|---|---|---|---|
+| `V-1` | Release content | `git fetch --tags && git merge-base --is-ancestor 92dc649 <release tag>`; `gh release view <release tag>` | `PH3-AC-2` | Exit code 0; both SQL files attached | Fail: `main` lacks the commits |
+| `V-2` | Hand-over | Record of what was sent to operations, and when | `PH3-AC-1` | Date recorded | Not run: not sent |
+| `V-3` | Starting state | The `V-7` loop and the notes of `T1.3` | `PH3-AC-3` | One database with the schema | Not run: needs server access; stated by the user on 2026-12-08 |
+| `V-4` | Installed identity database | The identity queries under [Verify After Deployment](../../SIMS/OPERATIONS.md#verify-after-deployment); run `sead_identity.sql` again; count rows in `submissions`, `tracked_identities`, `internal_id_allocators`; `has_table_privilege('sead_authority', 'sead_identity.bindings', 'insert')` | `PH3-AC-2` | Tables and three scopes exist; the second run applies no script; counts are 0; privilege is true | Not run: no database yet |
+| `V-5` | Running instance | `make healthcheck`; search the log for `Connected to identity database`; `GET /identity/capabilities`; compare `scope_uuid` from `GET /identity/scopes` with `sead_identity.source_scopes` in the identity database | `PH3-AC-2`, `VM-7` | Alive; the log names the identity database; UUIDs match | Not run: not switched |
+| `V-6` | Daily backup | `make backup`; `systemctl --user list-timers sead-identity-backup.timer` | `PH3-AC-2` | A dump named after the identity database; the timer is scheduled | Not run: not switched |
+| `V-7` | Remaining schemas, on both SEAD database servers | `for db in $(psql -d postgres -Atc "select datname from pg_database where datallowconn and not datistemplate"); do psql -d "$db" -Atc "select current_database() from pg_namespace where nspname = 'sead_identity'"; done`, with the server's connection options on both `psql` calls and no connection errors | `PH3-AC-3`, `VM-7` | Only the identity database is printed | Not run: needs server access |
+| `V-8` | Staging documentation | Compare the README text with `T3.2`, the scripts and the SIMS guide; read the diff for server details | `PH3-AC-2` | All four statements present; no server details | Not run: not written |
+
+## Deliverables
+
+| Deliverable | Target | Task IDs | Completion evidence |
+|---|---|---|---|
+| Release | `main` release `NEW` | `T1.1` | `V-1` |
+| Identity database | SEAD PostgreSQL server `NEW` | `T2.1` | `V-4` |
+| Switched instance and backup | deployment account `~/container` | `T3.1` | `V-5`, `V-6` |
+| Staging settings and checks | `deployment/container/README.md` | `T3.2` | `V-8` |
+| Old schema removed | SEAD database | `T4.1` | `V-7` |
+| Record of results | this file, `NEW` section "Implementation Record" | all | Dates and pass or fail for `V-1` to `V-8` |
+
+## Progress Tracker
+
+| Area | Status | Dependencies | Notes |
+|---|---|---|---|
+| 1. Release and hand over | Not started | None | |
+| 2. Identity database | Blocked | `T1.1`, `T1.3` | Needs a `main` release |
+| 3. Switch and staging record | Blocked | Area 2 | `T3.2` can start now |
+| 4. Remove the old schema | Blocked | `T3.1` | |
+
+## Definition Of Done
+
+- [ ] `PH3-AC-1` to `PH3-AC-3` have recorded results from `V-1` to `V-8`.
+- [ ] All areas and deliverables are complete.
+- [ ] The running instance passes the release checklist's post-deployment checks.
+- [ ] No identity was written during the phase.
+- [ ] The staging instance check is noted as follow-up work.
+- [ ] No server details were committed.
+
+## Risks And Open Questions
+
+- **Allocation fails until the backfill.** The new database has no allocator rows, so a request that needs a new ID returns an error. This is intended; do not add rows by hand to silence it.
+- **Dropping the wrong schema.** The old and new schemas share a name and a server. The check in `T4.1` and the rollback run guard against this.
+- **Other users of the old schema.** A developer setup or tool that names the old database for identity data will start but fail on identity requests after `T4.1`.
+- **Follow-up.** When the staging instance is installed, run the checks recorded by `T3.2` and note the date here.
+
+No open question changes the implementation.
