@@ -41,7 +41,7 @@ async def _fake_get_connection():
 
 def _patch_connection():
     return patch(
-        "src.identity.service.get_connection",
+        "src.identity.service.get_identity_connection",
         side_effect=lambda: _fake_get_connection(),  # pylint: disable=unnecessary-lambda
     )
 

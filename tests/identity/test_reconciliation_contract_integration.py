@@ -14,7 +14,7 @@ from main import app
 from src.api.candidate_verification import _configured_id_base, get_reconciliation_readiness, verify_candidate_batch
 from src.api.identity_router import get_identity_service
 from src.api.model import CandidateVerificationItem
-from src.configuration import get_config_provider, get_connection
+from src.configuration import get_config_provider, get_connection, get_identity_connection
 from src.identity.models import IdentitySignal, ResolutionRequest, TrackedIdentity
 from src.identity.repository import ResolveBatchRepository
 from src.identity.service import IdentityBindingConflict, IdentityService
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.integration
 
 
 async def _sims_row_counts() -> tuple[int, int, int, int, int]:
-    async with get_connection() as connection, connection.cursor() as cursor:
+    async with get_identity_connection() as connection, connection.cursor() as cursor:
         await cursor.execute(
             """
             SELECT
@@ -195,7 +195,7 @@ async def test_approved_id_states_replay_and_confirmed_binding() -> None:
         assert await _sims_row_counts() == before_counts
         assert await ResolveBatchRepository().find(scope_name, run_id) is None
 
-    async with get_connection() as connection, connection.cursor() as cursor:
+    async with get_identity_connection() as connection, connection.cursor() as cursor:
         await cursor.execute(
             "SELECT COALESCE(MAX(aggregate_id), 0) + 1 FROM sead_identity.tracked_identities WHERE entity_type = %s",
             ("site",),

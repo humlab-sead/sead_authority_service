@@ -12,7 +12,7 @@ The SEAD Identity Management System (SIMS) implemented as a FastAPI sub-module o
 |---|---|
 | `types.py` | Enums: `IdentityType`, `SubmissionStatus`, `TrackedIdentityState`, `BindingSetState`, `BindingMethod`, `ChangeOutcome` |
 | `models.py` | Pydantic domain models (`SourceScope`, `Submission`, `SourceIdentity`, `TrackedIdentity`, `BindingSet`, `Binding`) and request/response DTOs (`ResolutionRequest`, `ResolutionOutcome`, `BindingSetResponse`, `ChangeDetectionRequest`, `ChangeDetectionResult`) |
-| `repository.py` | Async DB repositories — one per table, using `get_connection()` from `src.configuration`. All are injectable for testing. |
+| `repository.py` | Async DB repositories — one per table, using `get_identity_connection()` from `src.configuration`, the pool for `options:identity_database`. All are injectable for testing. |
 | `contracts.py` | Provider-scope business-key contracts: scope rules, caller authorization, and the conflict/required error types |
 | `policy.py` | `IdentityPolicy` — loads `config/identity_policy.yml` at startup, returns per-entity `EntityPolicy` snapshots, and publishes per-entity `EntityCapability` snapshots for `GET /identity/capabilities` |
 | `service.py` | `IdentityService` — core operations: `get_or_create_scope`, `create_submission`, `resolve_identity`, `bind`, `resolve_batch`, `resolve_and_bind`, `confirm_binding_set`, `associate_change_request`, `detect_change`, `get_binding_set`, `list_scopes`, `register_scope_contracts`, `list_scope_contracts`, `require_registered_contracts` |

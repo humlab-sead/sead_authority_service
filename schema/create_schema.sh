@@ -23,10 +23,11 @@ if [[ -f .env ]]; then
     set +a
 fi
 
-g_user="${SEAD_AUTHORITY_OPTIONS_DATABASE_USER:-}"
-g_host="${SEAD_AUTHORITY_OPTIONS_DATABASE_HOST:-}"
-g_port="${SEAD_AUTHORITY_OPTIONS_DATABASE_PORT:-5432}"
-g_db="${SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME:-}"
+# Connection options from the command line. They apply to every selected schema.
+g_user=""
+g_host=""
+g_port=""
+g_db=""
 
 g_generate_deploy_sql="YES"
 g_bundle_only="NO"
@@ -36,13 +37,15 @@ g_schema_folder="schema/generated"
 g_deploy_semantic="NO"
 g_schema="both"
 
-if [[ -z "$g_host" ]] && [[ -f ~/vault/.default.sead.server ]]; then
-    g_host=$(cat ~/vault/.default.sead.server)
-    g_host=${g_host:-$(dnsdomainname -A)}
+g_vault_host=""
+g_vault_user=""
+if [[ -f ~/vault/.default.sead.server ]]; then
+    g_vault_host=$(cat ~/vault/.default.sead.server)
+    g_vault_host=${g_vault_host:-$(dnsdomainname -A)}
 fi
 
-if [[ -z "$g_user" ]] && [[ -f ~/vault/.default.sead.username ]]; then
-    g_user=$(cat ~/vault/.default.sead.username)
+if [[ -f ~/vault/.default.sead.username ]]; then
+    g_vault_user=$(cat ~/vault/.default.sead.username)
 fi
 
 readonly g_deploy_sql_filename="schema/__deploy__.sql"
@@ -71,11 +74,15 @@ Usage: $0 [OPTIONS]
 This script generates and optionally deploys the complete database schema 
 for the SEAD Authority Service.
 
+Each schema has its own default target: authority is installed into the SEAD database
+and sead_identity into the identity database (see Environment Variables). A connection
+option overrides the default for every selected schema.
+
 Options:
-  --database, -d DB_NAME   Target database name (overrides SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME)
-  --port, -p PORT          Database port (default: 5432, overrides SEAD_AUTHORITY_OPTIONS_DATABASE_PORT)
-  --user, -U USERNAME      Database user (overrides SEAD_AUTHORITY_OPTIONS_DATABASE_USER)
-  --host, -h HOSTNAME      Database host (overrides SEAD_AUTHORITY_OPTIONS_DATABASE_HOST)
+  --database, -d DB_NAME   Target database name
+  --port, -p PORT          Database port (default: 5432)
+  --user, -U USERNAME      Database user
+  --host, -h HOSTNAME      Database host
   --schema-folder FOLDER   Directory to store generated SQL files (default: ${g_schema_folder})
   --schema SCHEMA          Schemas to install: authority, sead_identity, or both (default: both)
   --single-sql             Output single combined SQL file instead of multiple files with \i commands (default)
@@ -88,10 +95,11 @@ Options:
   --help                   Show this help message and exit
 
 Environment Variables:
-  SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME    Target database name
-  SEAD_AUTHORITY_OPTIONS_DATABASE_HOST      Database host
-  SEAD_AUTHORITY_OPTIONS_DATABASE_PORT      Database port (default: 5432)
-  SEAD_AUTHORITY_OPTIONS_DATABASE_USER      Database user
+  SEAD_AUTHORITY_OPTIONS_DATABASE_{DBNAME,HOST,PORT,USER}
+                           SEAD database, for authority
+  SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_{DBNAME,HOST,PORT,USER}
+                           Identity database, for sead_identity
+  Without a host or user, the files in ~/vault are used.
 
 Examples:
   # Generate schema files only (default)
@@ -190,19 +198,35 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# Target of each schema: the command-line option, else that database's variable, else the vault file.
+readonly g_authority_host="${g_host:-${SEAD_AUTHORITY_OPTIONS_DATABASE_HOST:-$g_vault_host}}"
+readonly g_authority_port="${g_port:-${SEAD_AUTHORITY_OPTIONS_DATABASE_PORT:-5432}}"
+readonly g_authority_user="${g_user:-${SEAD_AUTHORITY_OPTIONS_DATABASE_USER:-$g_vault_user}}"
+readonly g_authority_db="${g_db:-${SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME:-}}"
+readonly g_identity_host="${g_host:-${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_HOST:-$g_vault_host}}"
+readonly g_identity_port="${g_port:-${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PORT:-5432}}"
+readonly g_identity_user="${g_user:-${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER:-$g_vault_user}}"
+readonly g_identity_db="${g_db:-${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_DBNAME:-}}"
+
+# Every selected schema needs a complete target before any of them is deployed.
 if [[ "$g_deploy" == "YES" ]]; then
-    if [[ -z "$g_db" ]] || [[ -z "$g_user" ]] || [[ -z "$g_host" ]]; then
-        print_usage "Database connection parameters (--database, --user, --host) are required for deployment"
+    if [[ "$g_schema" != "sead_identity" ]] && [[ -z "$g_authority_db" || -z "$g_authority_user" || -z "$g_authority_host" ]]; then
+        print_usage "Deploying authority needs --database, --user and --host, or SEAD_AUTHORITY_OPTIONS_DATABASE_*"
+    fi
+    if [[ "$g_schema" != "authority" ]] && [[ -z "$g_identity_db" || -z "$g_identity_user" || -z "$g_identity_host" ]]; then
+        print_usage "Deploying sead_identity needs --database, --user and --host, or SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*"
     fi
 fi
 if [[ "$g_bundle_only" == "YES" ]] && [[ "$g_schema" == "sead_identity" ]]; then
     print_usage "--bundle-only has no effect with --schema sead_identity: that schema has no generated files"
 fi
-log_info "g_host=$g_host"
-log_info "g_user=$g_user"
-log_info "g_port=$g_port"
-log_info "g_db=$g_db"
 log_info "g_schema=$g_schema"
+if [[ "$g_deploy" == "YES" ]]; then
+    [[ "$g_schema" == "sead_identity" ]] ||
+        log_info "authority target: ${g_authority_user}@${g_authority_host}:${g_authority_port}/${g_authority_db}"
+    [[ "$g_schema" == "authority" ]] ||
+        log_info "sead_identity target: ${g_identity_user}@${g_identity_host}:${g_identity_port}/${g_identity_db}"
+fi
 cleanup() {
     log_info "Cleaning up generated schema files"
     rm -rf schema/generated
@@ -326,15 +350,11 @@ deploy_schema() {
         return 1
     fi
 
-    log_info "Deploying schema to database: ${g_user}@${g_host}:${g_port}/${g_db}"
+    log_info "Deploying schema to database: ${g_authority_user}@${g_authority_host}:${g_authority_port}/${g_authority_db}"
     log_warn "This will modify the database schema. Press Ctrl+C to cancel..."
     sleep 2
 
-    # log_info "psql cmd: psql -h '${g_host}' -p '${g_port}' -U '${g_user}' -d '${g_db}' -f '${g_deploy_sql_filename}'"
-    # command -v psql
-    # psql --version
-
-    if psql -h "$g_host" -p "$g_port" -U "$g_user" -d "$g_db" \
+    if psql -h "$g_authority_host" -p "$g_authority_port" -U "$g_authority_user" -d "$g_authority_db" \
             -v ON_ERROR_STOP=1 -q -t -A -f "${g_deploy_sql_filename}"; then
         log_info "Authority schema deployment completed successfully!"
         return 0
@@ -351,7 +371,7 @@ deploy_identity_schema() {
     # The same file that releases publish: it applies only the scripts not yet recorded.
     log_info "Installing or upgrading sead_identity"
     if schema/build_identity_sql.sh >"$bundle" \
-        && psql -X -h "$g_host" -p "$g_port" -U "$g_user" -d "$g_db" -v ON_ERROR_STOP=1 -q -t -A -f "$bundle"; then
+        && psql -X -h "$g_identity_host" -p "$g_identity_port" -U "$g_identity_user" -d "$g_identity_db" -v ON_ERROR_STOP=1 -q -t -A -f "$bundle"; then
         rm -f "$bundle"
         log_info "Identity schema deployment completed successfully"
         return 0

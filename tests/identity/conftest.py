@@ -11,8 +11,7 @@ import os
 
 import pytest
 
-from src.configuration import get_config_provider
-from src.configuration.setup import setup_config_store
+from src.configuration.setup import setup_config_store, shutdown_connection_pool
 
 _RUN_INTEGRATION = os.environ.get("SIMS_INTEGRATION_DB", "0") == "1"
 
@@ -26,24 +25,24 @@ async def setup_identity_config():
     When ``SIMS_INTEGRATION_DB`` is not set the fixture is a quick no-op so
     unit tests continue to work without a database.
 
-    Integration tests run only against the helper-owned loopback database, so
-    the suite never connects to an intended deployment. Environment variables
-    expected:
+    Integration tests run only against the helper-owned loopback database, for
+    both the SEAD and the identity setting, so the suite never connects to an
+    intended deployment. Environment variables expected:
       SEAD_AUTHORITY_OPTIONS_DATABASE_HOST     → 127.0.0.1
       SEAD_AUTHORITY_OPTIONS_DATABASE_PORT     → 55432
       SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME   → sead_staging
       SEAD_AUTHORITY_OPTIONS_DATABASE_USER     → postgres
       SEAD_AUTHORITY_OPTIONS_DATABASE_PASSWORD → DB password
+    and the same five values as SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*.
     """
     if not _RUN_INTEGRATION:
         yield
         return
 
-    database_host = os.environ.get("SEAD_AUTHORITY_OPTIONS_DATABASE_HOST")
-    database_port = os.environ.get("SEAD_AUTHORITY_OPTIONS_DATABASE_PORT")
-    database_name = os.environ.get("SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME")
-    if (database_host, database_port, database_name) != _DISPOSABLE_DB:
-        pytest.skip("Integration tests require the helper-owned 127.0.0.1:55432/sead_staging database")
+    for prefix in ("SEAD_AUTHORITY_OPTIONS_DATABASE", "SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE"):
+        target = tuple(os.environ.get(f"{prefix}_{field}") for field in ("HOST", "PORT", "DBNAME"))
+        if target != _DISPOSABLE_DB:
+            pytest.skip("Integration tests require the helper-owned 127.0.0.1:55432/sead_staging database for both settings")
 
     await setup_config_store(
         filename="config/config.yml",
@@ -53,6 +52,4 @@ async def setup_identity_config():
     )
     yield
 
-    pool = get_config_provider().get_config().get("runtime:connection_pool")
-    if pool is not None:
-        await pool.close()
+    await shutdown_connection_pool()

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Seed / verify the SIMS well-known source scopes in a target PostgreSQL database.
+"""Seed / verify the SIMS well-known source scopes in the identity database.
 
 Usage (from repo root)::
 
     # Dry-run: show what would be inserted
     uv run python scripts/seed_identity_scopes.py --dry-run
 
-    # Apply to staging (uses connection from config/config.yml)
+    # Apply (uses options:identity_database from the configuration file)
     uv run python scripts/seed_identity_scopes.py
 
     # Verify only: exit code 0 if all scopes present, 1 if any are missing
@@ -49,12 +49,15 @@ WELL_KNOWN_SCOPES: list[dict] = [
 
 
 async def _seed(dry_run: bool, verify: bool) -> int:
-    """Return exit code: 0 = OK, 1 = error or missing scopes (verify mode)."""
-    from src.configuration import get_connection, setup_config_store
+    """Reads, and unless verify or dry_run is set inserts, the scopes in the identity database.
+
+    Return exit code: 0 = OK, 1 = error or missing scopes (verify mode).
+    """
+    from src.configuration import get_identity_connection, setup_config_store
 
     await setup_config_store()
 
-    async with get_connection() as conn:
+    async with get_identity_connection() as conn:
         async with conn.cursor() as cur:
 
             # ------------------------------------------------------------------

@@ -96,12 +96,12 @@ Each strategy encapsulates entity-specific matching logic, property parsing (e.g
 
 Abstracts PostgreSQL queries from strategy logic. `BaseRepository` implements trigram-based fuzzy search, alternate-identity exact matching, and single-entity detail retrieval against generated `authority.*` views. Specialized subclasses (e.g., `SiteRepository`) add entity-specific queries such as geographic proximity search.
 
-All repositories use `get_connection()` — the singleton connection pool — and parameterized SQL. No raw string interpolation.
+These repositories use `get_connection()` — the SEAD database pool — and parameterized SQL. No raw string interpolation.
 
 ### Configuration System (`src/configuration/`)
 
 - **`ConfigValue`**: lazy resolver supporting colon-separated paths (`options:database:host`) and comma-separated fallback paths (`llm.ollama.model,llm.model`). All config lookups use `ConfigValue`.
-- **Connection singleton**: created once at startup in `setup.py` and stored in runtime config. Retrieved via `get_connection()`. Never instantiate connections directly.
+- **Connection pools**: two pools, created once at startup in `setup.py` and stored in runtime config. Identity code (`src/identity/`) uses `get_identity_connection()`, configured by `options:identity_database`; all other code uses `get_connection()`, configured by `options:database`. The two settings may name the same database. The identity setting is required and never falls back to the SEAD setting. A nested call reuses the active connection of its own pool only, and no transaction spans both. Never instantiate connections directly.
 - **Config files**: `config.yml` (base), `entities.yml` (entity schemas, included via `@include`), `prompts.yml` (LLM prompt templates), `identity_policy.yml` (current legacy SIMS policy; the target design uses generic allocation driven by validated SIMS configuration).
 - **Environment variables**: `${VAR_NAME}` placeholders in YAML are substituted from `.env` at startup.
 
@@ -182,7 +182,7 @@ ResolutionOutcome → JSON
 
 **Configuration files**: `config/*.yml` are the source of truth for entity schema definitions and identity policy. They are read-only at runtime.
 
-**No in-process cache**: there is no Redis, no session store, and no in-memory entity cache. Stateless across requests except for the connection pool singleton.
+**No in-process cache**: there is no Redis, no session store, and no in-memory entity cache. Stateless across requests except for the two connection pools.
 
 ---
 
@@ -194,8 +194,8 @@ All config access goes through `ConfigValue`. The config provider is initialized
 ### Import-time registration
 Strategies register at import time. A strategy file that is never imported is never registered. Import errors during startup are logged but do not halt startup — the strategy is silently absent. This is a known risk for new strategies.
 
-### Async and the connection pool
-All database I/O and LLM calls are async. The connection pool is async (psycopg3 `AsyncConnectionPool`). Never call `asyncio.run()` inside a request handler or loader. The service can run with multiple Uvicorn workers because there is no in-process shared state beyond the connection pool.
+### Async and the connection pools
+All database I/O and LLM calls are async. The connection pools are async (psycopg3 `AsyncConnectionPool`). Never call `asyncio.run()` inside a request handler or loader. The service can run with multiple Uvicorn workers because there is no in-process shared state beyond the connection pools.
 
 ### Logging
 Loguru throughout. All modules use `from loguru import logger`. No `print()` for diagnostic output.
@@ -225,10 +225,10 @@ Loguru throughout. All modules use `from loguru import logger`. No `print()` for
 |---|---|---|
 | Strategy auto-registration via decorator | Zero boilerplate to add a new entity type | Silent failure if strategy file is not imported |
 | `ConfigValue` lazy resolution | Enables mocking in tests without patching env | All callers must use `ConfigValue`; direct dict access is a violation |
-| Connection pool as runtime config value | Keeps initialization in one place (`setup.py`) | Indirect access pattern; pool must be initialized before first use |
+| Connection pools as runtime config values | Keeps initialization in one place (`setup.py`) | Indirect access pattern; pool must be initialized before first use |
 | Generated entity views | Single source of truth in `entities.yml`; schema consistent with config | Schema changes require a separate deployment step |
 | Embedded MCP server | No separate process; simpler deployment | MCP server shares the FastAPI process; cannot scale independently |
-| SIMS co-located with reconciliation | Shared PostgreSQL connection and config; single container | Both functions scale together; cannot deploy separately |
+| SIMS co-located with reconciliation | Shared config; single container; separate database connection pools | Both functions scale together; cannot deploy separately |
 | No in-process cache | Stateless; supports multiple workers | Repeated identical queries hit the database each time |
 
 ---

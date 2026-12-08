@@ -70,8 +70,13 @@ Key `.env` settings:
 | `SEAD_AUTHORITY_IMAGE_TAG` | Published image tag to pull and run | `staging` |
 | `SEAD_AUTHORITY_PORT` | Host port published to container port 8000 | `8024` |
 | `SEAD_AUTHORITY_CONTAINER_UID` / `SEAD_AUTHORITY_CONTAINER_GID` | Numeric user and group for the container process; set these to the deployment account's `id -u` and `id -g` so it can read private config files and write logs | `1000` / `1000` |
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_*` | Database connection | — |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_*` | SEAD database connection | — |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` | Connection to the database that holds `sead_identity`; required, and may be the same database | — |
 | `LLM_PROVIDER`, `OPENAI_*`, `OLLAMA_*` | LLM provider selection and keys | — |
+
+The service does not start without the identity database settings. An existing
+`~/container/config/config.yml` is not replaced by setup, so add the
+`options:identity_database` block from the repository's `config/config.yml` to it.
 
 The sample settings use the published `staging` tag. Set
 `SEAD_AUTHORITY_IMAGE_TAG` to the published tag you intend to deploy. For
@@ -211,7 +216,9 @@ Makefile controls.
 
 ## Daily `sead_identity` backup
 
-After syncing the bundle, run as the deployment user:
+The backup reads the identity database named by `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*`
+in `.env`. Sync the bundle after every upgrade, so that `bin/` holds the current scripts.
+After syncing, run as the deployment user:
 
 ```bash
 cd ~/container
@@ -220,16 +227,20 @@ make backup-enable   # daily at 02:30
 ```
 
 Backups go to `~/backups/sead_identity/` and are deleted after 30 days, but only
-after a newer backup has succeeded. The database, host and port come from
-`.env`. The backup role needs `USAGE` on `sead_identity` and `SELECT` on its
-tables. To use another role than the service's, set `SEAD_IDENTITY_BACKUP_USER`
-in `.env` and put its password in `~/.pgpass`. Other settings are listed in
-`bin/scheduled_identity_backup.sh`.
+after a newer backup has succeeded. The backup role needs `USAGE` on
+`sead_identity` and `SELECT` on its tables. To use another role than the
+service's, set `SEAD_IDENTITY_BACKUP_USER` in `.env` and put its password in
+`~/.pgpass`. Other settings are listed in `bin/scheduled_identity_backup.sh`.
 
 The host needs `pg_dump` of the same or a newer major version than the database.
-Restore with `scripts/restore_identity_schema.sh` from a checkout (see
-`docs/SIMS/OPERATIONS.md`). Check the runs with
-`journalctl --user -u sead-identity-backup`.
+Check the runs with `journalctl --user -u sead-identity-backup`.
+
+This daily dump covers only part of the
+[backup recommendations](../../docs/SIMS/OPERATIONS.md#backing-up-the-identity-database):
+monthly copies, copies on another machine, dumps before changes, restore tries
+and failure alerts are left to those who run the deployment. To restore, use
+`scripts/restore_identity_schema.sh` from a checkout and follow
+[Restoring an older backup](../../docs/SIMS/OPERATIONS.md#restoring-an-older-backup).
 
 ## GitHub Actions image publication
 
