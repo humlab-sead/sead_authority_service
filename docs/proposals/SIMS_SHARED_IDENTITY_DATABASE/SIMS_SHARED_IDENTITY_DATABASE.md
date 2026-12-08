@@ -45,7 +45,7 @@ Do this before the [identity backfill](https://github.com/humlab-sead/sead_shape
 
 ### One identity database
 
-The identity database holds only the `sead_identity` schema. The schema name is unchanged, so the identity queries do not change.
+The identity database holds only the `sead_identity` schema. The schema name is unchanged, so the identity queries do not change. It runs on the existing PostgreSQL server: the host named by `SEAD_HOST` in `.env`, port 9023.
 
 Every instance used for real work connects to it. Each instance keeps its own SEAD database for `authority` and reconciliation. Shape Shifter keeps calling the instance it is paired with.
 
@@ -64,7 +64,30 @@ Add `options:identity_database`, with the same fields as `options:database`. Ide
 - `sead_identity.sql` is run against the identity database. It is no longer part of rebuilding a SEAD database.
 - The identity database is upgraded only with the file from a `main` release. A new identity script must leave the previously released service working, because instances are not restarted at the same moment.
 - A new identity script is tested on a copy. A staging build that needs it cannot do real work until it is released.
-- Backups on their own schedule, and a tested restore, must be in place before the first real write. This includes the backfill and any preparation on staging, because both create identities that cannot be regenerated.
+- The minimum backup below must be in place before the first real write. This includes the backfill and any preparation on staging, because both create identities that cannot be regenerated.
+
+### Backup requirements
+
+For SEAD deployment and operations. The server on port 9023 had WAL archiving off (`archive_mode=off`, PostgreSQL 18.6) on 2026-12-08, so it offers no point-in-time recovery through archiving. Other backups of the server were not checked.
+
+**Minimum, required.** Works on the server as it is.
+
+- A dump of the identity database at least once a day.
+- A dump before a generated change request is added to `sead_change_control`, before the backfill and before an identity upgrade. Every ID that reaches a shared SEAD database is then in a backup.
+- Dumps are stored on another machine than the database server.
+- Daily dumps are kept for 30 days, and one a month for a year.
+- A restore is tested before the first real write, and then once a year.
+- A failed or missing dump is noticed by a named person.
+
+Accepted loss: up to one day of identity work that is not yet in a change request. That work is redone, with new IDs.
+
+**Recommended, point-in-time recovery.**
+
+- Continuous WAL archiving to another machine, with `archive_timeout` of 5 minutes, and a weekly base backup, for example with pgBackRest.
+- Base backups and WAL kept for 30 days.
+- The daily dumps stay, because copies for experiments are made from them.
+
+This limits the loss to about 5 minutes. Turning archiving on needs a server restart. Recovery works on the whole server, so the identity database is restored by recovering to a separate instance and copying that database back.
 
 ### Restoring an older backup
 
@@ -80,14 +103,15 @@ A restore loses everything written after the backup: identities and their UUIDs,
 
 Experiments, tests and trial imports use a copy of the identity database, made with the existing backup and restore scripts. An unused ID only leaves a gap, but a wrong binding stays until someone invalidates it. A change request generated against a copy must not be released, because its IDs can collide with real ones.
 
-### Moving the existing data
+### Existing `sead_identity` schemas
 
-Pick one current `sead_identity` schema as the source and restore it into the identity database. Allocators and bindings from two schemas cannot be merged. Remove the other copies, so that no instance can keep writing to them.
+No current schema holds identities that must be kept, so the identity database is installed empty. Remove the existing schemas from the SEAD databases, so that no instance can keep writing to them. Existing SEAD rows still get their identities from the backfill.
 
 ### Changes in related documents
 
 - The [backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) assumes one shared database. It writes only SIMS, so it can read SEAD on one connection, holding the table locks, and write all identities in one transaction on another. The all-or-nothing rule still holds.
-- The coverage check and the reconcile command in [identity lifecycle after cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md) need both connections.
+- The coverage check in [identity lifecycle after cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md) needs both connections.
+- SIMS no longer requires a `materialized` identity for an approved ID, as defined in the [reconciliation contract](../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md). One state could not say whether a row is in staging or in production.
 - [Existing `site` adoption](../SIMS_EXISTING_SITE_ADOPTION.md) asks whether the two share a database. Under this proposal they do not.
 
 ## Alternatives Considered
@@ -105,6 +129,7 @@ Pick one current `sead_identity` schema as the source and restore it into the id
 - Instances can run different versions and different `identity_policy.yml` files against the same data.
 - Checks that compare SIMS with SEAD can no longer be one SQL query.
 - One more database must be backed up and monitored, and both staging and production depend on it.
+- `scripts/backup_identity_schema.sh` can take the dumps, but nothing schedules it or copies the dumps to another machine. The dump before a change request is added is a manual step; if it is skipped, IDs can reach SEAD without being in a backup.
 
 ## Testing And Validation
 
@@ -124,13 +149,17 @@ Using two disposable databases:
 - `P-AC-3` Concurrent allocations from two instances never return the same ID for an entity type.
 - `P-AC-4` The service does not start when `options:identity_database` is missing or unreachable.
 - `P-AC-5` Operations documentation states how to install, upgrade, back up, restore and copy the identity database, including the restore steps above.
-- `P-AC-6` A backup has been taken and restored successfully before the first real write.
+- `P-AC-6` The minimum backup is running, and a restore has succeeded, before the first real write.
 
 ## Planning Handoff
 
 **Confirmed decisions**
 
 - IDs issued during staging work reach production, so there is one real SIMS.
+- The identity database runs on the existing PostgreSQL server (`SEAD_HOST`, port 9023).
+- No existing identity data is moved into it.
+- The current server is used. Point-in-time recovery is recommended, not required.
+- SIMS does not require or track that an identity's row has been deployed to SEAD.
 
 **Proposed here, to confirm at approval**
 
@@ -144,14 +173,12 @@ Using two disposable databases:
 
 **Open questions by phase**
 
-- The first two questions below before implementation; the third before real work starts on staging.
+- The question below does not block implementation. It must be answered before the first real write.
 
 ## Open Questions
 
-- **Host:** On which PostgreSQL server does the identity database run, and who backs it up? Recommended: a server that supports point-in-time recovery, so that a restore loses little or nothing.
-- **Source data:** Which current `sead_identity` schema, if any, holds identities that must be kept?
-- **Meaning of `materialized`:** SIMS binds an accepted link only to a `materialized` identity. With one store, does that mean deployed to production or to staging? Recommended: the change request is merged into `sead_change_control` and has deployed on a database built from that plan. This avoids waiting for a release and ignores local experiments. SIMS checks only this one state, not whether the row exists in a particular SEAD database. The rule must therefore also say how production receives the earlier change request before a later one that links to its rows, and what happens to the later one if the earlier one is withdrawn. Decide this in the identity lifecycle proposal.
+- **Backup owner:** Who runs and checks the backups of the identity database?
 
 ## Final Recommendation
 
-Give `sead_identity` its own database, shared by staging and production and never rebuilt, and add a second connection pool to the service. Do it before the backfill, while there is little identity data to move.
+Give `sead_identity` its own database, shared by staging and production and never rebuilt, and add a second connection pool to the service. Do it before the backfill.

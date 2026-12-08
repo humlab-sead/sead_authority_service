@@ -4,13 +4,14 @@
 
 - Proposed change request — draft for review, revised after the [Shape Shifter reconciliation review](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/RECONCILIATION_MVP/RECONCILIATION_MVP_REVIEW.md)
 - Scope: Authority Service contracts for read-only checking of reconciliation candidates, database-backed match readiness, and a SIMS state rule for approved IDs.
+- Changed: the SIMS state rule no longer requires `materialized`. The service still enforces the earlier rule until the code is changed.
 - Goal: Let a consumer check that a candidate identifies an existing SEAD row before it commits a link, without creating any binding during review.
 
 ## Summary
 
 This proposal is the **single normative definition** of the candidate check. The companion [Shape Shifter proposal](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/RECONCILIATION_MVP/RECONCILIATION_MVP.md) links here and does not restate these rules.
 
-Add a read-only operation next to `/reconcile` that accepts a batch of OpenRefine candidates (candidate `id` plus the strategy that produced it), validates the candidate URI itself, and reports whether the SEAD row exists. The service returns the canonical `(entity_type, aggregate_id)` so the consumer does no URI parsing. Add a type-specific readiness check that exercises the database-backed match path. Separately, make SIMS reject non-`materialized` identities when it resolves and binds an approved ID.
+Add a read-only operation next to `/reconcile` that accepts a batch of OpenRefine candidates (candidate `id` plus the strategy that produced it), validates the candidate URI itself, and reports whether the SEAD row exists. The service returns the canonical `(entity_type, aggregate_id)` so the consumer does no URI parsing. Add a type-specific readiness check that exercises the database-backed match path. Separately, make SIMS reject `invalidated` identities when it resolves and binds an approved ID.
 
 The candidate check does not look at SIMS. Existing SEAD rows are not adopted into SIMS and no adoption work is planned, so a SIMS-gated check would reject every candidate. SIMS keeps enforcing its own rules at binding time.
 
@@ -25,7 +26,7 @@ Separately, SIMS rejects an `approved_aggregate_id` with no tracked identity but
 - A read-only, batch candidate check for the entity types in the reconciliation MVP (`site` first).
 - Candidate URI validation inside the service, with a closed set of outcome codes.
 - A database-backed readiness check per reconciliation type.
-- A SIMS rule: approved-ID resolution and binding require a `materialized` identity.
+- A SIMS rule: approved-ID resolution and binding require an identity that is not `invalidated`.
 - Small OpenRefine compatibility fixes, kept as a separate item (see below).
 
 ## Non-Goals
@@ -99,7 +100,9 @@ Add `GET /reconcile/readiness?type=<type>`. It runs the configured strategy's da
 
 ### SIMS state rule for approved IDs
 
-`POST /identity/resolve` must reject an approved aggregate ID whose identity is not `materialized`, including when the ID is reached through an existing confirmed binding. The state is checked inside the same database transaction that creates or reuses the binding (for example with a row lock on the identity), so a state change between lookup and binding cannot slip through. This change is independent of the candidate check and can ship separately. It does not make SIMS query SEAD.
+`POST /identity/resolve` must reject an approved aggregate ID that has no tracked identity of its entity type, or whose identity is `invalidated`, including when the ID is reached through an existing confirmed binding. The state is checked inside the same database transaction that creates or reuses the binding (for example with a row lock on the identity), so a state change between lookup and binding cannot slip through. This change is independent of the candidate check and can ship separately. It does not make SIMS query SEAD.
+
+The rule does not require `materialized`. SIMS is not told when rows reach SEAD, and one state could not say which SEAD database holds a row. An `allocated` identity can therefore be bound before its row is deployed. A missing row is caught in SEAD at deployment; see [identity lifecycle after cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md).
 
 ### Independent OpenRefine fixes
 
@@ -114,7 +117,8 @@ Existing form-encoded and JSON query formats and the response shape do not chang
 
 - **Use `POST /identity/resolve` as a review-time lookup:** Rejected; it writes identity and binding state.
 - **Trust the candidate URI or `match` flag:** Rejected; neither shows that the SEAD row exists.
-- **Check SIMS `materialized` state in the candidate check:** Deferred; with no planned adoption of existing rows, all candidates would be rejected. The SIMS state rule at binding still applies.
+- **Check SIMS state in the candidate check:** Deferred; with no planned adoption of existing rows, all candidates would be rejected. The SIMS state rule at binding still applies.
+- **Require `materialized` at binding:** Rejected. Something outside SIMS would have to read SEAD after each deployment and set the state.
 - **Consumer parses the URI and sends a typed pair:** Rejected; it copies URI and type rules into every consumer. The service owns the format.
 - **Place the endpoint under `/identity/*`:** Rejected; the check is read-only and carries no binding meaning, so it sits beside `/reconcile`.
 - **Rely on the manifest as a readiness check:** Rejected; the manifest succeeded while `site` matching failed.
@@ -124,12 +128,12 @@ Existing form-encoded and JSON query formats and the response shape do not chang
 - A SEAD row can be removed after a check. The consumer must repeat the check when it matters; SIMS cannot detect this.
 - Row existence depends on the strategy's backing data. Adding a type needs an explicit strategy-to-entity mapping.
 - A read-only lookup reveals whether an ID exists. The batch limit, the type gate, and the minimal response limit this. The endpoints have the same exposure as `/reconcile`; the service has no application-level authentication, and `main.py` allows all CORS origins. Neither is changed here.
-- Rejecting non-`materialized` identities at binding can exclude IDs accepted before. Review existing data before enabling the rule.
+- SIMS accepts an identity whose row was never deployed. SEAD constraints and guards in the change request must stop such a link at deployment.
 - Without adoption of existing SEAD rows into SIMS, change requests that bind existing `site` IDs fail at SIMS even when the candidate check passes. This proposal does not fix that.
 
 ## Testing And Validation
 
-Use unit and API tests for outcome classification, URI validation (wrong origin, type, path, query, fragment, malformed ID), unsupported types, database outage, absence of writes, per-query limit, and OpenRefine compatibility. In a disposable environment with SEAD and SIMS data, verify an existing `site`, a missing row, a wrong-type candidate, a missing `id_base`, and a missing database function for readiness. Separately test that `POST /identity/resolve` binds a `materialized` identity, rejects each non-`materialized` state including through an existing binding, and rejects a state change made between lookup and binding.
+Use unit and API tests for outcome classification, URI validation (wrong origin, type, path, query, fragment, malformed ID), unsupported types, database outage, absence of writes, per-query limit, and OpenRefine compatibility. In a disposable environment with SEAD and SIMS data, verify an existing `site`, a missing row, a wrong-type candidate, a missing `id_base`, and a missing database function for readiness. Separately test that `POST /identity/resolve` binds an identity in any state but `invalidated`, rejects an `invalidated` or missing one including through an existing binding, and rejects a state change made between lookup and binding.
 
 ## Acceptance Criteria
 
@@ -137,7 +141,7 @@ Use unit and API tests for outcome classification, URI validation (wrong origin,
 - `AS-AC-2` The service rejects wrong-origin, wrong-type, malformed, query-or-fragment, and strategy-mismatch candidates as `invalid_candidate` without a lookup, and returns the canonical `entity_type` and `aggregate_id` for valid ones.
 - `AS-AC-3` A SEAD database failure fails the operation instead of returning `exists` or `not_found`. The check performs no identity or binding writes.
 - `AS-AC-4` `GET /reconcile/readiness` fails with a reason when a required match dependency is missing for the type, while `GET /reconcile` keeps serving metadata.
-- `AS-AC-5` `POST /identity/resolve` rejects non-`materialized` approved identities, including through an existing binding, and checks state in the same transaction as the binding.
+- `AS-AC-5` `POST /identity/resolve` rejects approved IDs that are missing or `invalidated`, and accepts the other states, including through an existing binding, and checks state in the same transaction as the binding.
 - `AS-AC-6` Disposable database-backed tests for `site` cover the check, readiness, and approved binding, including absent-row, mismatch, invalid-state, and state-change cases.
 - `AS-AC-7` (independent item) A validated per-query `limit` is honored and an unsupported type returns a client error, with existing request and response formats unchanged.
 
@@ -172,4 +176,4 @@ Use unit and API tests for outcome classification, URI validation (wrong origin,
 
 ## Final Recommendation
 
-Add a read-only candidate check that owns URI validation and SEAD row existence, a real match-readiness check, and a `materialized` rule at SIMS binding. Leave operator approval to Shape Shifter and binding to SIMS.
+Add a read-only candidate check that owns URI validation and SEAD row existence, a real match-readiness check, and a rule at SIMS binding that rejects missing and `invalidated` identities. Leave operator approval to Shape Shifter and binding to SIMS.
