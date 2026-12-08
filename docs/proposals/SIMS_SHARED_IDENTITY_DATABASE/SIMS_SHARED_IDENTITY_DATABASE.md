@@ -45,7 +45,7 @@ Do this before the [identity backfill](https://github.com/humlab-sead/sead_shape
 
 ### One identity database
 
-The identity database holds only the `sead_identity` schema. The schema name is unchanged, so the identity queries do not change. It runs on the existing PostgreSQL server: the host named by `SEAD_HOST` in `.env`, port 9023.
+The identity database holds only the `sead_identity` schema. The schema name is unchanged, so the identity queries do not change. It runs on the existing SEAD PostgreSQL server.
 
 Every instance used for real work connects to it. Each instance keeps its own SEAD database for `authority` and reconciliation. Shape Shifter keeps calling the instance it is paired with.
 
@@ -68,7 +68,7 @@ Add `options:identity_database`, with the same fields as `options:database`. Ide
 
 ### Backup requirements
 
-For SEAD deployment and operations. The server on port 9023 had WAL archiving off (`archive_mode=off`, PostgreSQL 18.6) on 2026-12-08, so it offers no point-in-time recovery through archiving. Other backups of the server were not checked.
+For SEAD deployment and operations. Do not assume that the server offers point-in-time recovery; operations confirms what it backs up today.
 
 **Minimum, required.** Works on the server as it is.
 
@@ -87,7 +87,7 @@ Accepted loss: up to one day of identity work that is not yet in a change reques
 - Base backups and WAL kept for 30 days.
 - The daily dumps stay, because copies for experiments are made from them.
 
-This limits the loss to about 5 minutes. Turning archiving on needs a server restart. Recovery works on the whole server, so the identity database is restored by recovering to a separate instance and copying that database back.
+This limits the loss to about 5 minutes. Turning WAL archiving on needs a server restart. Recovery works on the whole server, so the identity database is restored by recovering to a separate instance and copying that database back.
 
 ### Restoring an older backup
 
@@ -156,7 +156,7 @@ Using two disposable databases:
 **Confirmed decisions**
 
 - IDs issued during staging work reach production, so there is one real SIMS.
-- The identity database runs on the existing PostgreSQL server (`SEAD_HOST`, port 9023).
+- The identity database runs on the existing SEAD PostgreSQL server.
 - No existing identity data is moved into it.
 - The current server is used. Point-in-time recovery is recommended, not required.
 - SIMS does not require or track that an identity's row has been deployed to SEAD.
