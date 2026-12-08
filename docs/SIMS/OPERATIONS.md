@@ -56,6 +56,12 @@ rows before that change, so no backfill is needed. Existing internal scopes
 (`sead://admin`, `sead://migration`, `sead://reconciliation`) stay valid without
 contracts.
 
+`013_service_grants.sql` gives the `sead_authority` role `SELECT`, `INSERT` and
+`UPDATE` on the identity tables. It does nothing when the role does not exist.
+Create the role before installing, with membership in `sead_read` so it can read
+the SEAD tables, and use it as `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`. On a
+database that already has `sead_identity`, run this file alone with `psql`.
+
 ### Backing Up and Restoring `sead_identity`
 
 `sead_identity` stores issued identities that cannot be regenerated, so back it
