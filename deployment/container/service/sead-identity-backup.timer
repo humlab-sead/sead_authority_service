@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily backup of the SEAD identity schema
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# Run a missed backup after the host has been off.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

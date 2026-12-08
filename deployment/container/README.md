@@ -28,6 +28,7 @@ The deployment runtime lives in `~/container` for the deployment user:
 ├── podman-compose.yml    # service definition
 ├── Makefile              # runtime and lifecycle commands
 ├── service/              # systemd user unit source
+├── bin/                  # sead_identity backup scripts
 ├── config/               # mounted read-only at /app/config
 └── logs/                 # mounted read-write at /app/logs
 ```
@@ -207,6 +208,28 @@ journalctl --user -u sead-authority-service
 
 The unit runs `podman-compose up -d` from `~/container`, the same project the
 Makefile controls.
+
+## Daily `sead_identity` backup
+
+After syncing the bundle, run as the deployment user:
+
+```bash
+cd ~/container
+make backup          # one backup now, to check the settings
+make backup-enable   # daily at 02:30
+```
+
+Backups go to `~/backups/sead_identity/` and are deleted after 30 days, but only
+after a newer backup has succeeded. The database, host and port come from
+`.env`. The backup role needs `USAGE` on `sead_identity` and `SELECT` on its
+tables. To use another role than the service's, set `SEAD_IDENTITY_BACKUP_USER`
+in `.env` and put its password in `~/.pgpass`. Other settings are listed in
+`bin/scheduled_identity_backup.sh`.
+
+The host needs `pg_dump` of the same or a newer major version than the database.
+Restore with `scripts/restore_identity_schema.sh` from a checkout (see
+`docs/SIMS/OPERATIONS.md`). Check the runs with
+`journalctl --user -u sead-identity-backup`.
 
 ## GitHub Actions image publication
 

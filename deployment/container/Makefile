@@ -21,7 +21,10 @@ COMPOSE := podman-compose -f $(COMPOSE_FILE)
 SERVICE_NAME := sead-authority-service
 SERVICE_UNIT := service/$(SERVICE_NAME).service
 SERVICE_DIR := $(HOME)/.config/systemd/user
-RUNTIME_FILES := podman-compose.yml Makefile .env.example $(SERVICE_UNIT)
+BACKUP_UNITS := service/sead-identity-backup.service service/sead-identity-backup.timer
+RUNTIME_FILES := podman-compose.yml Makefile .env.example $(SERVICE_UNIT) $(BACKUP_UNITS) bin/scheduled_identity_backup.sh
+# The backup script lives in the checkout's scripts/; the synced bundle has a copy in bin/.
+BACKUP_SCRIPT := $(firstword $(wildcard $(BUNDLE_DIR)bin/backup_identity_schema.sh $(BUNDLE_DIR)../../scripts/backup_identity_schema.sh))
 IMAGE_REF := ghcr.io/humlab-sead/sead_authority_service
 
 # Runtime values come from the deployment .env when present.
@@ -45,6 +48,8 @@ help:
 	@echo "  make config            Render the resolved compose configuration"
 	@echo "  make service-install   Install the systemd user unit"
 	@echo "  make service-enable    Enable and start the user unit at boot (enables linger)"
+	@echo "  make backup            Back up sead_identity now"
+	@echo "  make backup-enable     Back up sead_identity daily (installs and enables the timer)"
 
 # ---------------------------------------------------------------------------
 # First-time setup
@@ -59,6 +64,9 @@ setup:
 			cp "$(BUNDLE_DIR)$$f" "$(DEPLOY_DIR)/$$f"; \
 		fi; \
 	done
+	@if ! cmp -s "$(BACKUP_SCRIPT)" "$(DEPLOY_DIR)/bin/backup_identity_schema.sh"; then \
+		install -m 755 "$(BACKUP_SCRIPT)" "$(DEPLOY_DIR)/bin/backup_identity_schema.sh"; \
+	fi
 	@if [ ! -f "$(ENV_FILE)" ]; then \
 		cp "$(ENV_TEMPLATE)" "$(ENV_FILE)"; \
 		chmod 600 "$(ENV_FILE)"; \
@@ -161,3 +169,20 @@ service-enable:
 	loginctl enable-linger $$USER
 	systemctl --user enable --now $(SERVICE_NAME).service
 	@echo "Enabled $(SERVICE_NAME).service with lingering. Check: systemctl --user status $(SERVICE_NAME)"
+
+# ---------------------------------------------------------------------------
+# sead_identity backups (settings: see bin/scheduled_identity_backup.sh)
+# ---------------------------------------------------------------------------
+
+.PHONY: backup
+backup:
+	@$(DEPLOY_DIR)/bin/scheduled_identity_backup.sh
+
+.PHONY: backup-enable
+backup-enable:
+	mkdir -p $(SERVICE_DIR)
+	cp $(addprefix $(BUNDLE_DIR),$(BACKUP_UNITS)) $(SERVICE_DIR)/
+	loginctl enable-linger $$USER
+	systemctl --user daemon-reload
+	systemctl --user enable --now sead-identity-backup.timer
+	systemctl --user list-timers sead-identity-backup.timer

@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up the SEAD identity schema (sead_identity)
+Documentation=https://github.com/humlab-sead/sead_authority_service
+
+[Service]
+Type=oneshot
+ExecStart=%h/container/bin/scheduled_identity_backup.sh
+SyslogIdentifier=sead-identity-backup

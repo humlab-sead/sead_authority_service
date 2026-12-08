@@ -130,3 +130,9 @@ graphify-out/
 /.chats/
 
 secrets
+
+# Database backups
+/backups/
+
+# Backup scripts shipped in the deployment bundle (overrides the `bin` rule above)
+!/deployment/container/bin/

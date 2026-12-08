@@ -117,11 +117,15 @@ class BaseRepository(AbstractRepository):
         return self.get_sql_query("details_sql")
 
     async def get_details(self, entity_id: str, **kwargs) -> dict[str, Any] | None:  # pylint: disable=unused-argument
-        """Fetch details for a specific location."""
+        """Fetch the details of one entity.
+
+        Returns None when the ID is not a number or no row has it. Database errors are raised,
+        so callers do not report a failed query as a missing record.
+        """
         try:
             return await self.fetch_one(self.get_details_sql(), {"id": int(entity_id)})
-        except (ValueError, psycopg.Error) as e:
-            logger.exception(f"Error fetching details for entity_id {entity_id}: {e}")
+        except ValueError as e:
+            logger.warning(f"Invalid entity_id {entity_id}: {e}")
             return None
 
     async def find(self, name: str, limit: int = 10, **kwargs) -> list[dict[str, Any]]:
