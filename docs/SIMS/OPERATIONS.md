@@ -56,6 +56,24 @@ rows before that change, so no backfill is needed. Existing internal scopes
 (`sead://admin`, `sead://migration`, `sead://reconciliation`) stay valid without
 contracts.
 
+### Backing Up and Restoring `sead_identity`
+
+`sead_identity` stores issued identities that cannot be regenerated, so back it
+up before replacing or dropping the database. `authority` needs no backup: it is
+rebuilt from SEAD data by the commands above.
+
+```bash
+scripts/backup_identity_schema.sh --database "$DB_NAME" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER"
+
+scripts/restore_identity_schema.sh --file backups/<file>.dump \
+  --database "$DB_NAME" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER"
+```
+
+The backup includes data, owners and grants, and is written to `backups/` unless
+`--output` is given. The restore runs in one transaction. It stops if
+`sead_identity` already exists, unless `--replace` is given, which drops the
+schema and everything in it first.
+
 ### Verify After Deployment
 
 ```sql
