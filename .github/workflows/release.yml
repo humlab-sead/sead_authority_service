@@ -39,6 +39,12 @@ jobs:
             @semantic-release/git \
             @semantic-release/github \
             @semantic-release/exec
+      - uses: astral-sh/setup-uv@v4
+
+      # semantic-release attaches these to the release (see .releaserc.json).
+      - name: Build schema files
+        run: schema/build_release_files.sh dist
+
       - name: Run semantic-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -38,15 +38,22 @@ target database. Store credentials in `~/.pgpass` or `PGPASSFILE`, not in
 command arguments.
 
 Use `--schema authority` to install only the authority schema or
-`--schema sead_identity` to apply only the identity migrations. The script
-does not track applied identity migrations and runs every numbered migration
-whenever `sead_identity` is selected. Use `both` only when those migrations
-have not already been applied. To refresh `authority` after SIMS has been
-installed, select `--schema authority` so the identity migrations are not
-replayed.
+`--schema sead_identity` to install or upgrade only the identity schema. The
+identity step runs the file written by `schema/build_identity_sql.sh`. It records
+each applied script in `sead_identity.schema_migrations`, runs only the missing
+ones in one transaction, and is safe to run again. The grants in
+`013_service_grants.sql` run every time.
 
-The current sequence ends with `011_resolve_batch_idempotency.sql` and
-`012_scope_entity_contracts.sql`. These migrations rename `sead_internal_id` to
+A database installed through `012` before that table existed is adopted: the
+existing scripts are recorded without being run. An older installation is
+refused; apply its missing scripts by hand first.
+
+A new identity script must have a higher number than the existing ones. Do not
+change a script that has been released, because it is not run again.
+
+`011_resolve_batch_idempotency.sql` and
+`012_scope_entity_contracts.sql` are the latest table changes. Together with
+`010` they rename `sead_internal_id` to
 `aggregate_id`, add the `resolve_batches` table, and add the
 `scope_entity_contracts` table.
 
@@ -60,7 +67,24 @@ contracts.
 `UPDATE` on the identity tables. It does nothing when the role does not exist.
 Create the role before installing, with membership in `sead_read` so it can read
 the SEAD tables, and use it as `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`. On a
-database that already has `sead_identity`, run this file alone with `psql`.
+database that already has `sead_identity`, run the identity step again.
+
+### Installing from a release
+
+Releases from `main`, and the `schema-staging` pre-release built from `staging`,
+carry `authority.sql` and `sead_identity.sql`:
+
+```
+https://github.com/humlab-sead/sead_authority_service/releases/latest/download/authority.sql
+https://github.com/humlab-sead/sead_authority_service/releases/download/schema-staging/authority.sql
+```
+
+On a rebuilt database, run them in this order:
+
+1. Create the `sead_authority` role if it is missing.
+2. `psql -f authority.sql` (drops and recreates `authority`).
+3. Restore the `sead_identity` backup, if there is one (see below).
+4. `psql -f sead_identity.sql` (installs the schema, or applies changes newer than the backup).
 
 ### Backing Up and Restoring `sead_identity`
 
@@ -76,7 +100,8 @@ scripts/restore_identity_schema.sh --file backups/<file>.dump \
 ```
 
 The backup includes data, owners and grants, and is written to `backups/` unless
-`--output` is given. The restore runs in one transaction. It stops if
+`--output` is given. The restore runs in one transaction. Afterwards, run the
+identity step to apply scripts newer than the backup. The restore stops if
 `sead_identity` already exists, unless `--replace` is given, which drops the
 schema and everything in it first.
 
