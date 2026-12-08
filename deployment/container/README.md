@@ -70,8 +70,13 @@ Key `.env` settings:
 | `SEAD_AUTHORITY_IMAGE_TAG` | Published image tag to pull and run | `staging` |
 | `SEAD_AUTHORITY_PORT` | Host port published to container port 8000 | `8024` |
 | `SEAD_AUTHORITY_CONTAINER_UID` / `SEAD_AUTHORITY_CONTAINER_GID` | Numeric user and group for the container process; set these to the deployment account's `id -u` and `id -g` so it can read private config files and write logs | `1000` / `1000` |
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_*` | Database connection | — |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_*` | SEAD database connection | — |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` | Connection to the database that holds `sead_identity`; required, and may be the same database | — |
 | `LLM_PROVIDER`, `OPENAI_*`, `OLLAMA_*` | LLM provider selection and keys | — |
+
+The service does not start without the identity database settings. An existing
+`~/container/config/config.yml` is not replaced by setup, so add the
+`options:identity_database` block from the repository's `config/config.yml` to it.
 
 The sample settings use the published `staging` tag. Set
 `SEAD_AUTHORITY_IMAGE_TAG` to the published tag you intend to deploy. For

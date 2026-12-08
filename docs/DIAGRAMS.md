@@ -79,7 +79,8 @@ flowchart TB
     subgraph "Cross-Cutting"
         CFG[Configuration<br/>ConfigValue · ConfigStore]
         LLM[LLM Providers<br/>OpenAI · Anthropic · Ollama]
-        POOL[Connection Pool<br/>get_connection]
+        POOL[SEAD Connection Pool<br/>get_connection]
+        ID_POOL[Identity Connection Pool<br/>get_identity_connection]
     end
 
     RR --> RC
@@ -93,7 +94,7 @@ flowchart TB
     IS --> ID_R
     BR --> POOL
     SR --> POOL
-    ID_R --> POOL
+    ID_R --> ID_POOL
     RH --> LLM
     RC --> CFG
     IS --> CFG
@@ -108,7 +109,7 @@ flowchart TB
     class RC,IS orch;
     class REG,BS,RH,ES registry;
     class BR,SR,ID_R data;
-    class CFG,LLM,POOL cross;
+    class CFG,LLM,POOL,ID_POOL cross;
 ```
 
 ---
@@ -209,19 +210,20 @@ flowchart TB
     LIFESPAN --> ENV[Load .env file]
     ENV --> YAML[Parse config/config.yml\n+ @include entities.yml\n+ @include prompts.yml\n+ identity_policy.yml]
     YAML --> STORE[Initialize ConfigStore]
-    STORE --> POOL[Create async connection pool\nget_connection singleton]
-    POOL --> IMPORT[Import src.strategies\nauto-register all strategies]
+    STORE --> POOL[Create SEAD connection pool\noptions:database]
+    POOL --> ID_POOL[Create identity connection pool\noptions:identity_database, required]
+    ID_POOL --> IMPORT[Import src.strategies\nauto-register all strategies]
     IMPORT --> READY([Service ready :8000])
 
     READY --> REQ[Incoming request]
     REQ --> CV[ConfigValue.resolve\nreads from ConfigStore]
-    REQ --> CONN[get_connection\nreturns pool reference]
+    REQ --> CONN[get_connection or\nget_identity_connection]
 
     classDef boot fill:#dff7e8,stroke:#2e9f5b,color:#1d3a29;
     classDef ready fill:#e8f4fd,stroke:#4a90d9,color:#1a3a5c;
     classDef runtime fill:#f5f5f5,stroke:#aaaaaa,color:#333333;
 
-    class START,LIFESPAN,ENV,YAML,STORE,POOL,IMPORT boot;
+    class START,LIFESPAN,ENV,YAML,STORE,POOL,ID_POOL,IMPORT boot;
     class READY ready;
     class REQ,CV,CONN runtime;
 ```

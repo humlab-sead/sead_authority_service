@@ -499,7 +499,7 @@ class TestSharedIdentityReferenceValidation:
         async def no_database_transaction():
             yield None
 
-        monkeypatch.setattr("src.identity.service.get_connection", no_database_transaction)
+        monkeypatch.setattr("src.identity.service.get_identity_connection", no_database_transaction)
         service = _make_service()
         service.resolve_identity = AsyncMock()
 
@@ -534,7 +534,7 @@ class TestResolveBatch:
         async def no_database_transaction():
             yield None
 
-        monkeypatch.setattr("src.identity.service.get_connection", no_database_transaction)
+        monkeypatch.setattr("src.identity.service.get_identity_connection", no_database_transaction)
 
     def _requests(self) -> list[ResolutionRequest]:
         return [
@@ -779,7 +779,7 @@ class TestBind:
         async def no_database_transaction():
             yield None
 
-        monkeypatch.setattr("src.identity.service.get_connection", no_database_transaction)
+        monkeypatch.setattr("src.identity.service.get_identity_connection", no_database_transaction)
 
     def _new_outcome(self) -> ResolutionOutcome:
         return ResolutionOutcome(
@@ -1161,7 +1161,7 @@ class TestSharedIdentityGroups:
         async def no_database_transaction():
             yield None
 
-        monkeypatch.setattr("src.identity.service.get_connection", no_database_transaction)
+        monkeypatch.setattr("src.identity.service.get_identity_connection", no_database_transaction)
 
     def _outcome(
         self,

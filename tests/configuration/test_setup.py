@@ -114,6 +114,176 @@ async def test_get_connection_missing_pool_raises(provider_with_config: Config) 
             pass
 
 
+def _mock_pool() -> tuple[MagicMock, AsyncMock]:
+    """Builds a pool whose connection() always yields the same mock connection."""
+    connection = AsyncMock()
+    pool = MagicMock()
+
+    @asynccontextmanager
+    async def connection_context():
+        yield connection
+
+    pool.connection = MagicMock(side_effect=connection_context)
+    pool.close = AsyncMock()
+    return pool, connection
+
+
+@pytest.mark.asyncio
+async def test_each_connection_function_uses_its_own_pool_and_reuses_only_its_own_connection(provider_with_config: Config) -> None:
+    sead_pool, sead_connection = _mock_pool()
+    identity_pool, identity_connection = _mock_pool()
+    provider_with_config.update({"runtime:connection_pool": sead_pool, "runtime:identity_connection_pool": identity_pool})
+
+    async with setup.get_connection() as outer:
+        async with setup.get_identity_connection() as inner:
+            async with setup.get_identity_connection() as nested_identity, setup.get_connection() as nested_sead:
+                assert (outer, nested_sead) == (sead_connection, sead_connection)
+                assert (inner, nested_identity) == (identity_connection, identity_connection)
+
+    async with setup.get_identity_connection() as outer:
+        async with setup.get_connection() as inner:
+            assert (outer, inner) == (identity_connection, sead_connection)
+
+    assert sead_pool.connection.call_count == 2
+    assert identity_pool.connection.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_error_in_identity_transaction_rolls_back_only_the_identity_connection(provider_with_config: Config) -> None:
+    sead_pool, sead_connection = _mock_pool()
+    identity_pool, identity_connection = _mock_pool()
+    provider_with_config.update({"runtime:connection_pool": sead_pool, "runtime:identity_connection_pool": identity_pool})
+
+    with pytest.raises(RuntimeError, match="boom"):
+        async with setup.get_identity_connection():
+            async with setup.get_connection():
+                pass
+            raise RuntimeError("boom")
+
+    identity_connection.rollback.assert_awaited_once()
+    identity_connection.commit.assert_not_awaited()
+    sead_connection.commit.assert_awaited_once()
+    sead_connection.rollback.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_get_identity_connection_never_uses_the_sead_pool(provider_with_config: Config) -> None:
+    sead_pool, _ = _mock_pool()
+    provider_with_config.update({"runtime:connection_pool": sead_pool})
+
+    with pytest.raises(ValueError, match="Identity connection pool not initialized"):
+        async with setup.get_identity_connection():
+            pass
+
+    sead_pool.connection.assert_not_called()
+
+
+SEAD_OPTIONS: dict[str, Any] = {"host": "sead-host", "port": 5432, "dbname": "sead", "user": "reader", "password": "sead-secret"}
+IDENTITY_OPTIONS: dict[str, Any] = {"host": "id-host", "port": 5433, "dbname": "identities", "user": "writer", "password": "id-secret"}
+
+
+async def _setup_from_file(tmp_path: Path, options: dict[str, Any]) -> None:
+    """Runs setup_config_store on a configuration file holding the given options."""
+    config_file = tmp_path / "config.yml"
+    config_file.write_text(yaml.safe_dump({"options": options, "logging": {"folder": str(tmp_path / "logs")}}), encoding="utf-8")
+    await setup.setup_config_store(str(config_file), force=True, env_filename="", env_prefix="SEAD_TEST_UNUSED")
+
+
+@pytest.fixture()
+def constructed_pools(monkeypatch: pytest.MonkeyPatch, reset_store_and_provider) -> list[AsyncMock]:  # pylint: disable=unused-argument
+    """Replaces the pool class with mocks and records every pool that is constructed."""
+    pools: list[AsyncMock] = []
+
+    def create_pool(**kwargs) -> AsyncMock:
+        pool = AsyncMock()
+        pool.kwargs = kwargs
+        pools.append(pool)
+        return pool
+
+    monkeypatch.setattr(setup, "AsyncConnectionPool", create_pool)
+    return pools
+
+
+@pytest.mark.asyncio
+async def test_setup_fails_without_identity_block_and_opens_no_pool(tmp_path: Path, constructed_pools: list[AsyncMock]) -> None:
+    with pytest.raises(ValueError, match="options:identity_database"):
+        await _setup_from_file(tmp_path, {"database": SEAD_OPTIONS})
+
+    assert not constructed_pools
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["host", "port", "dbname", "user"])
+async def test_setup_fails_on_empty_identity_field(tmp_path: Path, constructed_pools: list[AsyncMock], field: str) -> None:
+    options = {"database": SEAD_OPTIONS, "identity_database": {**IDENTITY_OPTIONS, field: ""}}
+
+    with pytest.raises(ValueError, match=f"options:identity_database.*{field}"):
+        await _setup_from_file(tmp_path, options)
+
+    assert not constructed_pools
+
+
+@pytest.mark.asyncio
+async def test_setup_opens_both_pools_and_logs_the_identity_database(
+    tmp_path: Path, constructed_pools: list[AsyncMock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    messages: list[str] = []
+    monkeypatch.setattr(setup.logger, "info", messages.append)
+
+    await _setup_from_file(tmp_path, {"database": SEAD_OPTIONS, "identity_database": {**IDENTITY_OPTIONS, "pool_timeout": 3.0}})
+
+    cfg = setup.get_config_provider().get_config()
+    sead_pool, identity_pool = constructed_pools
+    assert cfg.get("runtime:connection_pool") is sead_pool
+    assert cfg.get("runtime:identity_connection_pool") is identity_pool
+    assert "sead-host" in cfg.get("runtime:dsn")
+    identity_pool.wait.assert_awaited_once_with(timeout=3.0)
+    assert [m for m in messages if "identities" in m] == ["Connected to identity database 'identities' at id-host:5433 as user 'writer'"]
+    assert not [m for m in messages if "secret" in m]
+
+
+@pytest.mark.asyncio
+async def test_setup_closes_both_pools_when_the_identity_database_is_unreachable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reset_store_and_provider  # pylint: disable=unused-argument
+) -> None:
+    sead_pool = AsyncMock()
+    real_pool_class = setup.AsyncConnectionPool
+    identity_pools: list[Any] = []
+
+    def create_pool(**kwargs):
+        if "sead-host" in kwargs["conninfo"]:
+            return sead_pool
+        identity_pools.append(real_pool_class(**kwargs))
+        return identity_pools[-1]
+
+    monkeypatch.setattr(setup, "AsyncConnectionPool", create_pool)
+    unreachable = {**IDENTITY_OPTIONS, "host": "127.0.0.1", "port": 1, "pool_timeout": 1}
+
+    with pytest.raises(RuntimeError, match="identity database 'identities' at 127.0.0.1:1") as error:
+        await _setup_from_file(tmp_path, {"database": SEAD_OPTIONS, "identity_database": unreachable})
+
+    assert "secret" not in str(error.value)
+    sead_pool.close.assert_awaited_once()
+    assert identity_pools[0].closed
+
+
+@pytest.mark.asyncio
+async def test_shutdown_closes_both_pools(provider_with_config: Config) -> None:
+    sead_pool, _ = _mock_pool()
+    identity_pool, _ = _mock_pool()
+    provider_with_config.update({"runtime:connection_pool": sead_pool, "runtime:identity_connection_pool": identity_pool})
+
+    await setup.shutdown_connection_pool()
+
+    sead_pool.close.assert_awaited_once()
+    identity_pool.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_shutdown_without_pools_returns(provider_with_config: Config) -> None:  # pylint: disable=unused-argument
+    await setup.shutdown_connection_pool()
+
+
 def _classifier_config() -> dict[str, Any]:
     """Builds a classifier validation payload from the inline test table specifications.
 

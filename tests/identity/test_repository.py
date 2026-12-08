@@ -5,7 +5,7 @@ These tests verify:
 2. Returned rows are mapped to the correct domain model.
 3. Idempotent upsert paths pass ON CONFLICT to psycopg.
 
-We mock get_connection() with a lightweight async context manager. The mock
+We mock get_identity_connection() with a lightweight async context manager. The mock
 records every `execute(sql, params)` call so assertions can be made without
 needing a live PostgreSQL instance.
 
@@ -87,9 +87,9 @@ async def _fake_get_connection(conn: MagicMock):
 
 
 def _patch_connection(conn: MagicMock):
-    """Return a patch context for src.identity.repository.get_connection."""
+    """Return a patch context for src.identity.repository.get_identity_connection."""
     return patch(
-        "src.identity.repository.get_connection",
+        "src.identity.repository.get_identity_connection",
         side_effect=lambda: _fake_get_connection(conn),
     )
 
