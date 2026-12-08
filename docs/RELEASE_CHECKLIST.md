@@ -55,6 +55,7 @@ Edit `~/container/.env` and keep mode `0600`.
 - [ ] `SEAD_AUTHORITY_IMAGE_TAG` set to the tag being deployed.
 - [ ] `SEAD_AUTHORITY_CONTAINER_UID` and `SEAD_AUTHORITY_CONTAINER_GID` set to `id -u` and `id -g` of the deployment account.
 - [ ] `SEAD_AUTHORITY_OPTIONS_DATABASE_*` set for the target database.
+- [ ] `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` set for the database that holds `sead_identity`. The service does not start without them. The identity backup scripts read the SEAD variables, so both must name the same database for now.
 - [ ] `LLM_PROVIDER` and that provider's settings set when LLM-backed strategies are enabled.
 - [ ] `GEONAMES_USERNAME` set when GeoNames lookups are used.
 - [ ] No credentials committed to the repository.
@@ -66,6 +67,7 @@ Edit `~/container/.env` and keep mode `0600`.
 `~/container/config/` is mounted read-only at `/app/config/`. Verify it before pulling the new image.
 
 - [ ] `config.yml`, `entities.yml`, and `prompts.yml` are present.
+- [ ] `config.yml` has the `options:identity_database` block.
 - [ ] `identity_policy.yml` is present. `GET /identity/capabilities` and `POST /identity/resolve` fail with `FileNotFoundError` when it is missing.
 - [ ] The mounted `entities.yml` sets `reconciliation: simple` for every classifier registered by the image tag being deployed. The current inventory is 45 entries.
 - [ ] `options:reconciliation:label_threshold` and `options:reconciliation:description_threshold` in `config.yml` are numbers greater than 0 and at most 1.

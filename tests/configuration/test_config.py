@@ -151,3 +151,16 @@ def test_repository_config_resolves_supported_environment_placeholders(monkeypat
     assert config.get("llm.anthropic.model") == "test-anthropic-model"
     assert config.get("geonames.options.username") == "test-geonames-user"
     assert config.get("geonames.options.lang") == "en"
+
+
+def test_shipped_config_reads_the_identity_database_from_its_own_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    """config/config.yml takes all five identity values, including the password, from the identity variables."""
+    values: dict[str, str] = {"dbname": "identities", "host": "id-host", "port": "5433", "user": "writer", "password": "id-secret"}
+    for field, value in values.items():
+        monkeypatch.setenv(f"SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_{field.upper()}", value)
+        monkeypatch.setenv(f"SEAD_AUTHORITY_OPTIONS_DATABASE_{field.upper()}", f"sead-{field}")
+
+    cfg: ConfigLike = ConfigFactory().load(source=str(REPOSITORY_ROOT / "config/config.yml"), env_prefix="SEAD_AUTHORITY")
+
+    for field, value in values.items():
+        assert cfg.get(f"options:identity_database:{field}") == value

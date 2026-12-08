@@ -66,8 +66,9 @@ contracts.
 `013_service_grants.sql` gives the `sead_authority` role `SELECT`, `INSERT` and
 `UPDATE` on the identity tables. It does nothing when the role does not exist.
 Create the role before installing, with membership in `sead_read` so it can read
-the SEAD tables, and use it as `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`. On a
-database that already has `sead_identity`, run the identity step again.
+the SEAD tables, and use it as `SEAD_AUTHORITY_OPTIONS_DATABASE_USER` and
+`SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER`. On a database that already has
+`sead_identity`, run the identity step again.
 
 ### Installing from a release
 
@@ -155,14 +156,20 @@ Set these in `.env` (root) or via environment before starting the service:
 
 | Variable                                 | Example                     | Purpose          |
 |------------------------------------------|-----------------------------|------------------|
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_HOST`   | `database_server.domain.xx` | DB host          |
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME` | `database_name`             | DB name          |
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`   | `database_user`             | DB user          |
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_PORT`   | `nnnn`                      | DB port          |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_HOST`   | `database_server.domain.xx` | SEAD DB host     |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME` | `database_name`             | SEAD DB name     |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`   | `database_user`             | SEAD DB user     |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_PORT`   | `nnnn`                      | SEAD DB port     |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_PASSWORD` | (secret)                  | SEAD DB password |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_HOST`     | `database_server.domain.xx` | Identity DB host     |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_DBNAME`   | `database_name`             | Identity DB name     |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER`     | `database_user`             | Identity DB user     |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PORT`     | `nnnn`                      | Identity DB port     |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PASSWORD` | (secret)                    | Identity DB password |
 | `CONFIG_FILE`                            | `./config/config.yml`       | Config file path |
 | `SIMS_CONTRACT_REGISTRATION_TOKEN`       | (secret)                    | Token that a caller sends in `X-SIMS-Caller-Token` when it registers provider-scope contracts. The matching caller entry lives under `identity.contract_registration.callers` in `config/config.yml`. An unset token keeps the caller disabled and registration closed. |
 
-The identity module uses the shared connection pool set up by `setup_config_store()` at startup — no separate identity-specific connection configuration is needed.
+The identity module has its own connection pool, opened by `setup_config_store()` from `options:identity_database` and used through `get_identity_connection()`. The setting is required, and the service does not start without a reachable identity database. It may name the same database as `options:database`. The identity backup and restore scripts still read `SEAD_AUTHORITY_OPTIONS_DATABASE_*`, so keep both settings on one database until those scripts use the identity setting.
 
 ### Running Integration Tests
 

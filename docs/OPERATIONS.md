@@ -37,9 +37,12 @@ The Compose service reads runtime variables from `~/container/.env`. `make setup
 | `SEAD_AUTHORITY_IMAGE_TAG`                                      | GHCR image tag pulled and run by this deployment                         |
 | `SEAD_AUTHORITY_PORT`                                           | Host port mapped to container port `8000` (default `8024`)               |
 | `SEAD_AUTHORITY_CONTAINER_UID` / `SEAD_AUTHORITY_CONTAINER_GID` | Deployment account IDs used by the container process                     |
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_*`                             | PostgreSQL database name, host, port, user, and password                 |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_*`                             | SEAD database name, host, port, user, and password                       |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*`                    | The same five values for the database that holds `sead_identity`         |
 | `LLM_PROVIDER`, `OPENAI_*`, `ANTHROPIC_*`, `OLLAMA_*`           | LLM provider selection and settings                                      |
 | `GEONAMES_USERNAME`                                             | GeoNames service account, when used                                      |
+
+The service connects to two databases. Identity requests use the one in `options:identity_database`; reconciliation and record lookups use the one in `options:database`. Both may name the same database. The identity setting is required: the service does not start when its `host`, `port`, `dbname` or `user` is empty or the database cannot be reached, and it never uses the SEAD setting instead. An empty password lets libpq use its password file. The startup log names the identity database, host, port and user. A mounted `config.yml` must contain the `options:identity_database` block.
 
 The `config/` directory is mounted read-only at `/app/config/`. `config.yml` includes the entity and prompt configuration files, and `identity_policy.yml` supplies the SIMS identity policy read by `/identity/capabilities` and `/identity/resolve`; keep these files together or preserve their configured paths. Compose maps `host.docker.internal` to the host gateway. Use that database hostname when PostgreSQL runs on the deployment host; use the database's normal network hostname when it runs elsewhere.
 

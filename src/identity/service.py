@@ -40,7 +40,7 @@ from uuid import UUID
 
 from loguru import logger
 
-from src.configuration import get_connection
+from src.configuration import get_identity_connection
 from src.identity.contracts import (
     IdentityContractConflict,
     IdentityContractRequired,
@@ -256,7 +256,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
         normalized_scope_name: str = require_provider_scope(scope_name)
         declarations: list[EntityContractDeclaration] = _unique_declarations(entities)
 
-        async with get_connection():
+        async with get_identity_connection():
             scope: SourceScope = await self.get_or_create_scope(normalized_scope_name, created_by=created_by)
             await self.contract_repo.lock_scope(scope.scope_uuid)
 
@@ -494,7 +494,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
                 ),
             )
 
-        async with get_connection():
+        async with get_identity_connection():
             source_ids = [outcome.source_identity_uuid for outcome in outcomes]
             await self.source_identity_repo.lock_for_binding(source_ids)
             if approved_aggregate_ids is not None:
@@ -758,7 +758,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
         normalized_scope_name = scope_name.strip()
         fingerprint = _request_fingerprint(submission_name, requests)
 
-        async with get_connection():
+        async with get_identity_connection():
             await self.resolve_batch_repo.acquire_run_lock(normalized_scope_name, run_id)
             await self.require_registered_contracts(normalized_scope_name, [request.entity_type for request in requests])
             existing: ResolveBatchRecord | None = await self.resolve_batch_repo.find(normalized_scope_name, run_id)
@@ -841,7 +841,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
                     "resolve_and_bind does not support same-batch identity references",
                 )
 
-        async with get_connection():
+        async with get_identity_connection():
             outcomes: list[ResolutionOutcome] = []
             for req in requests:
                 outcome: ResolutionOutcome = await self.resolve_identity(

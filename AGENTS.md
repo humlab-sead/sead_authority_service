@@ -36,18 +36,21 @@ model = ConfigValue("llm.ollama.model,llm.model", default="llama3").resolve()
 
 **Location**: [src/configuration/resolve.py](src/configuration/resolve.py). Supports colon-separated paths (`options:database:dbname`) and comma-separated fallbacks.
 
-### 3. Database Connection Singleton
-**Never** create database connections directly. Use the config provider pattern:
+### 3. Database Connections
+**Never** create database connections directly. There are two pools:
+
+- `get_identity_connection()` for identity code (the `sead_identity` schema), configured by `options:identity_database`
+- `get_connection()` for all other code, configured by `options:database`
 
 ```python
 from src.configuration import get_connection
 
-async with await get_connection() as conn:
+async with get_connection() as conn:
     async with conn.cursor() as cur:
         await cur.execute(query, params)
 ```
 
-Connection is created once at startup via [src/configuration/setup.py](src/configuration/setup.py#L50) and stored in runtime config.
+Both pools are created once at startup by [src/configuration/setup.py](src/configuration/setup.py) and stored in runtime config. The two settings may name the same database, but both must be set; the identity setting never falls back to the SEAD setting.
 
 ### 4. Schema Generation from Templates
 Entity schemas are **generated**, not hand-written. To add a new entity:
@@ -119,7 +122,7 @@ The SEAD Identity Management System (SIMS) is **fully implemented** and live. It
 - `src/identity/types.py` — `StrEnum` types: `IdentityType`, `SubmissionStatus`, `TrackedIdentityState`, `BindingSetState`, `BindingMethod`, `ChangeOutcome`
 - `src/identity/models.py` — Pydantic domain models and DTOs: `SourceScope`, `Submission`, `SourceIdentity`, `TrackedIdentity`, `BindingSet`, `Binding`, `ResolutionRequest`, `ResolutionOutcome`, `BindingSetResponse`, `ChangeDetectionRequest`, `ChangeDetectionResult`
 - `src/identity/policy.py` — `IdentityPolicy` loads `config/identity_policy.yml`; exposes `get_entity_policy(entity_type)` driving resolve/allocate/auto-confirm behaviour
-- `src/identity/repository.py` — Async repositories for all six identity tables, using `get_connection()`
+- `src/identity/repository.py` — Async repositories for all six identity tables, using `get_identity_connection()`
 - `src/identity/service.py` — `IdentityService` orchestrates: `get_or_create_scope`, `create_submission`, `resolve_identity`, `bind`, `confirm_binding_set`, `associate_change_request`, `detect_change`, `get_binding_set`, `list_scopes`
 
 **HTTP endpoints** (registered in `main.py` under prefix `/identity`):

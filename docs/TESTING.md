@@ -42,7 +42,15 @@ Currently covers:
 - `tests/identity/test_service_integration.py` — SIMS service against a live database
 - `tests/identity/test_reconciliation_contract_integration.py` — site match/readiness, candidate verification, and approved-ID binding lifecycle checks
 
-Run database integration tests only against the helper-owned disposable database. The identity test fixture rejects any target other than `127.0.0.1:55432/sead_staging`; never point these tests at staging or production. The reconciliation contract tests check the installed `authority.fuzzy_site(text,integer)` function and use a transaction savepoint to test readiness when that function is temporarily renamed.
+Run database integration tests only against the helper-owned disposable database. The identity test fixture requires both the SEAD and the identity database settings to be `127.0.0.1:55432/sead_staging` and skips otherwise; never point these tests at staging or production. The reconciliation contract tests check the installed `authority.fuzzy_site(text,integer)` function and use a transaction savepoint to test readiness when that function is temporarily renamed.
+
+`tests/identity/test_two_instances_integration.py` runs two service processes with separate SEAD databases and one identity database. It creates and drops its own databases, so it needs an empty disposable server, not the helper database:
+
+```bash
+podman run --rm -d --name sead-identity-two-db -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55440:5432 docker.io/postgis/postgis:18-3.6
+IDENTITY_SQL_INTEGRATION=1 PGHOST=127.0.0.1 PGPORT=55440 PGUSER=postgres uv run pytest tests/identity/test_two_instances_integration.py -v
+podman stop sead-identity-two-db
+```
 
 Create the source dump and local Podman database with the procedure in [DEVELOPMENT.md](DEVELOPMENT.md#disposable-database-for-integration-tests).
 
@@ -57,7 +65,7 @@ Tests requiring specific external setup (OpenRefine running, specific seed data)
 - Python tests: run via `uv run` to use the project `.venv/`. No database needed unless the test is marked `integration`.
 - `asyncio_mode = "auto"` is set in `pyproject.toml` — `@pytest.mark.asyncio` is accepted but not required on individual async tests.
 - The directories `tests/integration/` and `tests/manual/` are excluded from pytest's default discovery via `norecursedirs` in `pyproject.toml`. Integration tests must be invoked explicitly.
-- For integration tests: set `SIMS_INTEGRATION_DB=1`, configure the database variables for the fixture's loopback target, and provide credentials through the local environment. The helper database must have the SIMS schema, `pg_trgm`, and the generated `authority.fuzzy_site(text,integer)` function installed.
+- For integration tests: set `SIMS_INTEGRATION_DB=1`, configure the SEAD and identity database variables for the fixture's loopback target, and provide credentials through the local environment. The helper database must have the SIMS schema, `pg_trgm`, and the generated `authority.fuzzy_site(text,integer)` function installed.
 
 ### pytest markers
 
