@@ -86,6 +86,22 @@ On a rebuilt database, run them in this order:
 3. Restore the `sead_identity` backup, if there is one (see below).
 4. `psql -f sead_identity.sql` (installs the schema, or applies changes newer than the backup).
 
+### Rebuilding a database
+
+`scripts/rebuild_database_with_identity.sh` runs the whole sequence: back up
+`sead_identity`, check the `sead_authority` role, run your rebuild command,
+install `authority.sql`, restore the backup, run `sead_identity.sql` and check
+the row counts and access grants. Stop the Authority Service first, because
+identities issued after the backup are lost.
+
+```bash
+scripts/rebuild_database_with_identity.sh --database "$DB_NAME" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER" \
+  --rebuild-dir ../sead_change_control -- ./bin/deploy-staging <its options>
+```
+
+It asks for the database name before changing anything. If a step fails after the
+backup, run it again with the `--backup-file` it prints. `--help` lists the rest.
+
 ### Backing Up and Restoring `sead_identity`
 
 `sead_identity` stores issued identities that cannot be regenerated, so back it
