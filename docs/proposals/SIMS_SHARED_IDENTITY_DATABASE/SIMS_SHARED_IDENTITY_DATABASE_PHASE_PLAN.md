@@ -29,6 +29,9 @@ Out of scope:
 - The identity backup, restore, schema and rebuild scripts take their connection defaults from the same `SEAD_AUTHORITY_OPTIONS_DATABASE_*` variables as the service.
 - The container deployment already has a daily identity backup: a timer runs at 02:30, writes to the deployment user's home directory and deletes dumps after 30 days.
 - No existing identity data has to be moved.
+- One Authority Service instance is running. It is not in production use yet.
+- The test instance is not running. It will be installed fresh and serves as the staging instance.
+- Only one SEAD database server has a `sead_identity` schema.
 
 ## Phase Plan
 
@@ -122,40 +125,44 @@ Ready for a task plan.
 
 **Goal**
 
-Staging and production use one identity database before any real identity is written.
+The running instance uses the identity database before any real identity is written, and the staging instance joins it when it is installed.
 
 **Focus**
 
 - create the database on the existing SEAD server and install it from a `main` release
 - give operations the backup recommendations and restore steps
 - point the existing daily backup at the identity database
-- point both instances at the database
-- remove the old `sead_identity` schemas from the SEAD databases
+- point the running instance at the database
+- remove the one existing `sead_identity` schema; the other SEAD databases have none
+- record what the fresh install of the staging instance must do: use the same identity database from its first start, and install only `authority` in its SEAD database
 
 **Depends On**
 
-- Phase 1 released to both instances
+- Phase 1 released to the running instance
 - Phase 2 tools and documentation
 
 **Outputs**
 
 - the identity database the backfill writes to
+- the settings and checks for installing the staging instance
 
 **Acceptance Criteria**
 
 - `PH3-AC-1` (from `P-AC-6`) Operations has the backup recommendations and restore steps before the first real write.
-- `PH3-AC-2` (from `P-AC-2`) Both instances report the same identity database at startup and see the same data.
-- `PH3-AC-3` (from `P-AC-1`) No SEAD database used by an instance still has a `sead_identity` schema.
+- `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup, and the settings and checks for the staging instance are recorded.
+- `PH3-AC-3` (from `P-AC-1`) No SEAD database has a `sead_identity` schema.
 
 **Validation Milestones**
 
 - `VM-6` A record of what was handed to operations, and when (`PH3-AC-1`).
-- `VM-7` A recorded check of both instances and their SEAD databases, without writing test identities (`PH3-AC-2`, `PH3-AC-3`).
+- `VM-7` A recorded check of the running instance and the SEAD databases, without writing test identities (`PH3-AC-2`, `PH3-AC-3`).
 
 **Task-Plan Handoff**
 
 - The database is installed empty.
-- Instances used for tests or experiments connect to a copy, not to this database.
+- Phase 3 does not wait for the staging instance. When that instance is installed, record that both instances report the same identity database and see the same data, and that its SEAD database has no `sead_identity` schema.
+- The staging instance does real work, so it uses this database although it runs on the test deployment. Other instances used for tests or experiments connect to a copy.
+- `schema/create_schema.sh` installs both schemas unless `--schema authority` is given.
 
 **Readiness**
 
@@ -169,7 +176,7 @@ Ready for a task plan.
 
 ## Validation Strategy
 
-Phases 1 and 2 are validated on disposable databases. Phase 3 is validated by recorded checks on the real servers that do not create identities; the shared-binding and concurrency criteria are proven in Phase 1.
+Phases 1 and 2 are validated on disposable databases. Phase 3 is validated by recorded checks on the real servers that do not create identities, with the two-instance check made when the staging instance is installed; the shared-binding and concurrency criteria are proven in Phase 1.
 
 ## Final Recommendation
 
