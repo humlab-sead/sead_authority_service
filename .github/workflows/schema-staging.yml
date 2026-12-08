@@ -28,6 +28,9 @@ jobs:
       - uses: astral-sh/setup-uv@v4
 
       - name: Build schema files
+        env:
+          # Same version as build.yml. Some dependencies cannot be built for newer releases.
+          UV_PYTHON: "3.13"
         run: schema/build_release_files.sh dist
 
       - name: Publish pre-release
