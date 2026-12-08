@@ -1,0 +1,44 @@
+name: Publish staging schema files
+
+# Keeps one pre-release, `schema-staging`, with the SQL files built from the latest staging commit.
+# Releases from main get their files from release.yml.
+
+on:
+  push:
+    branches:
+      - staging
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: schema-staging
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v4
+
+      - name: Build schema files
+        run: schema/build_release_files.sh dist
+
+      - name: Publish pre-release
+        run: |
+          tag=schema-staging
+          notes="SQL files built from staging commit ${GITHUB_SHA}. Replaced on every push to staging."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${tag}" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release edit "$tag" --notes "$notes"
+            gh release upload "$tag" dist/authority.sql dist/sead_identity.sql --clobber
+          else
+            gh release create "$tag" dist/authority.sql dist/sead_identity.sql \
+              --target "$GITHUB_SHA" --title "Staging schema files" --notes "$notes" --prerelease --latest=false
+          fi

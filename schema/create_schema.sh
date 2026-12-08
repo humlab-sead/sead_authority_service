@@ -78,8 +78,8 @@ Options:
   --host, -h HOSTNAME      Database host (overrides SEAD_AUTHORITY_OPTIONS_DATABASE_HOST)
   --schema-folder FOLDER   Directory to store generated SQL files (default: ${g_schema_folder})
   --schema SCHEMA          Schemas to install: authority, sead_identity, or both (default: both)
-  --single-sql             Output single combined SQL file instead of multiple files with \i commands
-  --no-single-sql          Output multiple SQL files with \i commands (default)
+  --single-sql             Output single combined SQL file instead of multiple files with \i commands (default)
+  --no-single-sql          Output multiple SQL files with \i commands
   --deploy, -D             Deploy the selected schema(s) to the target database
   --no-generate            Skip authority schema generation and deploy existing files
   --bundle-only            Rebuild the deployment SQL file from existing generated
@@ -345,29 +345,20 @@ deploy_schema() {
 }
 
 deploy_identity_schema() {
-    local LC_ALL=C
-    local schema_file
-    local migration_count=0
+    local bundle
+    bundle="$(mktemp)"
 
-    for schema_file in schema/sql/identity/[0-9]*.sql; do
-        [[ -f "$schema_file" ]] || continue
-
-        log_info "Applying identity migration: $schema_file"
-        if ! psql -X -h "$g_host" -p "$g_port" -U "$g_user" -d "$g_db" \
-                -v ON_ERROR_STOP=1 -q -t -A -f "$schema_file"; then
-            log_error "Identity schema deployment failed at migration: $schema_file"
-            return 1
-        fi
-        migration_count=$((migration_count + 1))
-    done
-
-    if [[ "$migration_count" -eq 0 ]]; then
-        log_error "No numbered identity migrations found in schema/sql/identity"
-        return 1
+    # The same file that releases publish: it applies only the scripts not yet recorded.
+    log_info "Installing or upgrading sead_identity"
+    if schema/build_identity_sql.sh >"$bundle" \
+        && psql -X -h "$g_host" -p "$g_port" -U "$g_user" -d "$g_db" -v ON_ERROR_STOP=1 -q -t -A -f "$bundle"; then
+        rm -f "$bundle"
+        log_info "Identity schema deployment completed successfully"
+        return 0
     fi
-
-    log_info "Identity schema deployment completed successfully ($migration_count migrations)"
-    return 0
+    rm -f "$bundle"
+    log_error "Identity schema deployment failed; no changes were made"
+    return 1
 }
 
 main() {

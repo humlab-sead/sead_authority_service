@@ -19,3 +19,14 @@ begin
     alter default privileges in schema sead_identity grant select, insert, update on tables to sead_authority;
 end
 $$;
+
+-- The record of applied scripts is written only by the install file, never by the service.
+do $$
+begin
+    if to_regclass('sead_identity.schema_migrations') is not null
+        and exists (select 1 from pg_roles where rolname = 'sead_authority')
+    then
+        revoke insert, update on sead_identity.schema_migrations from sead_authority;
+    end if;
+end
+$$;

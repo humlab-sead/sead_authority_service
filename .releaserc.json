@@ -52,10 +52,8 @@
       "@semantic-release/github",
       {
         "assets": [
-          {
-            "path": "dist/**",
-            "label": "Distribution files"
-          }
+          {"path": "dist/authority.sql", "label": "authority schema (SQL)"},
+          {"path": "dist/sead_identity.sql", "label": "sead_identity schema (SQL)"}
         ]
       }
     ]
