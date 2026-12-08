@@ -35,10 +35,10 @@ Do this before the [identity backfill](https://github.com/humlab-sead/sead_shape
 
 ## Current Behavior
 
-- The service has one connection pool, configured by `options:database`. Reconciliation and identity code both use it through [`get_connection()`](../../src/configuration/setup.py). A nested call reuses the active connection.
-- [`create_schema.sh`](../../schema/create_schema.sh) installs `authority` and `sead_identity` into the same database. Releases publish `authority.sql` and `sead_identity.sql` as separate files, and `sead_identity.sql` applies only missing scripts.
+- The service has one connection pool, configured by `options:database`. Reconciliation and identity code both use it through [`get_connection()`](../../../src/configuration/setup.py). A nested call reuses the active connection.
+- [`create_schema.sh`](../../../schema/create_schema.sh) installs `authority` and `sead_identity` into the same database. Releases publish `authority.sql` and `sead_identity.sql` as separate files, and `sead_identity.sql` applies only missing scripts.
 - The identity SQL creates the `pgcrypto` extension and grants access to the `sead_authority` role. No foreign key to SEAD tables and no query on them was found in `schema/sql/identity/` or `src/identity/`.
-- [Operations](../SIMS/OPERATIONS.md) describes backup and restore of the schema around a rebuild.
+- [Operations](../../SIMS/OPERATIONS.md) describes backup and restore of the schema around a rebuild.
 - Shape Shifter reaches SIMS through one setting, `SHAPE_SHIFTER_SIMS_SERVICE_URL`.
 
 ## Proposed Design
@@ -88,7 +88,7 @@ Pick one current `sead_identity` schema as the source and restore it into the id
 
 - The [backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) assumes one shared database. It writes only SIMS, so it can read SEAD on one connection, holding the table locks, and write all identities in one transaction on another. The all-or-nothing rule still holds.
 - The coverage check and the reconcile command in [identity lifecycle after cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md) need both connections.
-- [Existing `site` adoption](./SIMS_EXISTING_SITE_ADOPTION.md) asks whether the two share a database. Under this proposal they do not.
+- [Existing `site` adoption](../SIMS_EXISTING_SITE_ADOPTION.md) asks whether the two share a database. Under this proposal they do not.
 
 ## Alternatives Considered
 
