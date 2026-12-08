@@ -54,7 +54,8 @@ Every instance used for real work connects to it. Each instance keeps its own SE
 Add `options:identity_database`, with the same fields as `options:database`. Identity code uses a pool for that database, and everything else keeps the existing one.
 
 - Active connections are tracked per pool, so a nested call cannot receive a connection to the wrong database.
-- When `options:identity_database` is not set, identity code uses `options:database`. Local development and the disposable test database then work as today.
+- `options:identity_database` is required, and the service does not start without it. It never falls back to `options:database`, because an instance with an old `sead_identity` schema in its SEAD database would then issue identities on its own. Local development and the disposable test database set both to the same database.
+- The service does not start when the identity database cannot be reached.
 - No transaction spans both databases.
 - The service logs which identity database it connected to at startup.
 
@@ -63,8 +64,17 @@ Add `options:identity_database`, with the same fields as `options:database`. Ide
 - `sead_identity.sql` is run against the identity database. It is no longer part of rebuilding a SEAD database.
 - The identity database is upgraded only with the file from a `main` release. A new identity script must leave the previously released service working, because instances are not restarted at the same moment.
 - A new identity script is tested on a copy. A staging build that needs it cannot do real work until it is released.
-- The identity database is backed up on its own schedule from the first real delivery.
-- Restoring an older backup also moves the allocators back. Before the service starts again, each allocator must be raised above every ID already issued, including IDs found only in SEAD or in generated change requests.
+- Backups on their own schedule, and a tested restore, must be in place before the first real write. This includes the backfill and any preparation on staging, because both create identities that cannot be regenerated.
+
+### Restoring an older backup
+
+A restore loses everything written after the backup: identities and their UUIDs, source identities, bindings, contract registrations and replay records. A source processed in that period would get a new identity if submitted again.
+
+1. Stop every writer: all service instances and any command that writes the identity database.
+2. Restore the backup.
+3. Recover the missing records, or list the affected submissions and generated change requests and decide what happens to each. A listed change request is not released before that decision.
+4. Raise each allocator above every ID already issued, including IDs found only in SEAD or in generated change requests. This only prevents an ID from being issued twice; it recovers nothing.
+5. Start the writers.
 
 ### Experiments and tests
 
@@ -103,15 +113,18 @@ Using two disposable databases:
 - identity requests write only the identity database, and reconciliation reads only the SEAD database
 - an identity request still succeeds after the SEAD database is rebuilt, with earlier bindings intact
 - two instances with different SEAD databases see the same bindings and never receive the same new ID
-- without `options:identity_database`, the existing tests pass
+- the service does not start when `options:identity_database` is missing or unreachable
+- with both settings pointing at one database, the existing tests pass
+- in a restore drill, a source processed after the backup is resubmitted only after step 3, and then either returns its earlier identity or is on the list of affected submissions
 
 ## Acceptance Criteria
 
 - `P-AC-1` Rebuilding a SEAD database changes nothing in the identity database and needs no identity backup or restore.
 - `P-AC-2` A binding created through the staging instance is returned by the production instance.
 - `P-AC-3` Concurrent allocations from two instances never return the same ID for an entity type.
-- `P-AC-4` Without `options:identity_database`, the service behaves as before.
-- `P-AC-5` Operations documentation states how to install, upgrade, back up, restore and copy the identity database, including raising allocators after a restore.
+- `P-AC-4` The service does not start when `options:identity_database` is missing or unreachable.
+- `P-AC-5` Operations documentation states how to install, upgrade, back up, restore and copy the identity database, including the restore steps above.
+- `P-AC-6` A backup has been taken and restored successfully before the first real write.
 
 ## Planning Handoff
 
@@ -122,6 +135,7 @@ Using two disposable databases:
 **Proposed here, to confirm at approval**
 
 - A separate database rather than copying the schema, and upgrades only from `main` releases.
+- A required `options:identity_database`, with no fallback.
 
 **Preserve**
 
@@ -130,13 +144,13 @@ Using two disposable databases:
 
 **Open questions by phase**
 
-- The first two questions below before implementation; the third before the first real delivery.
+- The first two questions below before implementation; the third before real work starts on staging.
 
 ## Open Questions
 
-- **Host:** On which PostgreSQL server does the identity database run, and who backs it up?
+- **Host:** On which PostgreSQL server does the identity database run, and who backs it up? Recommended: a server that supports point-in-time recovery, so that a restore loses little or nothing.
 - **Source data:** Which current `sead_identity` schema, if any, holds identities that must be kept?
-- **Meaning of `materialized`:** SIMS binds an accepted link only to a `materialized` identity. With one store, does that mean deployed to production or to staging? Recommended: the change request is merged into `sead_change_control` and has deployed on a database built from that plan. This avoids waiting for a release and ignores local experiments. A change request withdrawn after a later one has linked to its rows would leave that later one broken. This can be decided together with the identity lifecycle proposal.
+- **Meaning of `materialized`:** SIMS binds an accepted link only to a `materialized` identity. With one store, does that mean deployed to production or to staging? Recommended: the change request is merged into `sead_change_control` and has deployed on a database built from that plan. This avoids waiting for a release and ignores local experiments. SIMS checks only this one state, not whether the row exists in a particular SEAD database. The rule must therefore also say how production receives the earlier change request before a later one that links to its rows, and what happens to the later one if the earlier one is withdrawn. Decide this in the identity lifecycle proposal.
 
 ## Final Recommendation
 
