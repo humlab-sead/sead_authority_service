@@ -17,8 +17,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  # The same checks as the test job in build.yml; keep the two in step.
+  test:
     if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        run: uv sync --dev
+
+      - name: Run tests
+        run: uv run pytest --verbose
+
+      - name: Run linter
+        run: uv run ruff check src/ tests/
+
+  # Skipped when the tests fail, so the previously published files stay in place.
+  publish:
+    needs: test
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
