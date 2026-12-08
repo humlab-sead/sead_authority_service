@@ -322,6 +322,8 @@ If the health check fails, review `make logs` and the systemd user journal befor
 
 The service stores application data in PostgreSQL; the database operations team owns database backup and recovery. Back up the runtime `config/` and `.env` files through the host's approved backup process. The `.env` file contains credentials and must remain protected during backup and restore. Reapply the deployment user's ownership and restrictive permissions before restarting the service.
 
+The identity database, which holds the `sead_identity` schema, contains issued IDs and bindings that cannot be regenerated. The `authority` schema can be recreated from SEAD data. See the [SIMS Operations Guide](SIMS/OPERATIONS.md#backing-up-the-identity-database) for backup recommendations, [restore steps](SIMS/OPERATIONS.md#restoring-an-older-backup) and how to copy the database.
+
 ---
 
 ## References

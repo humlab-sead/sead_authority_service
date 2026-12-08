@@ -12,8 +12,8 @@ usage() {
     cat <<EOF
 Usage: $0 [--database NAME] [--host HOST] [--port PORT] [--user USER] [--output FILE]
 
-Connection options default to SEAD_AUTHORITY_OPTIONS_DATABASE_* in $root_dir/.env,
-then to the files in ~/vault.
+Connection options default to SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_* in $root_dir/.env,
+then to the files in ~/vault (host and user).
 The default output file is backups/sead_identity_<database>_<timestamp>.dump.
 An existing file is never overwritten.
 EOF
@@ -30,10 +30,10 @@ if [[ -f "$root_dir/.env" ]]; then
     set +a
 fi
 
-host="${SEAD_AUTHORITY_OPTIONS_DATABASE_HOST:-}"
-port="${SEAD_AUTHORITY_OPTIONS_DATABASE_PORT:-5432}"
-user="${SEAD_AUTHORITY_OPTIONS_DATABASE_USER:-}"
-database="${SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME:-}"
+host="${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_HOST:-}"
+port="${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PORT:-5432}"
+user="${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER:-}"
+database="${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_DBNAME:-}"
 output=""
 
 # Same fallbacks as schema/create_schema.sh.

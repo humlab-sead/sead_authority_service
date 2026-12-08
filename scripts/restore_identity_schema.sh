@@ -13,12 +13,14 @@ usage() {
 Usage: $0 --file FILE --database NAME [--host HOST] [--port PORT] [--user USER] [--replace]
 
 --database is always required. Other connection options default to
-SEAD_AUTHORITY_OPTIONS_DATABASE_* in $root_dir/.env, then to the files in ~/vault.
+SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_* in $root_dir/.env, then to the files in ~/vault.
 
 --replace  Drop an existing sead_identity schema, with everything in it, before restoring.
            Without it the script stops if the schema exists.
 
-The database roles that own or were granted access to the backed-up objects must exist.
+The restore creates the pgcrypto extension if it is missing, so the restoring role needs
+CREATE on the database. The roles that own or were granted access to the backed-up objects
+must exist.
 EOF
 }
 
@@ -33,9 +35,9 @@ if [[ -f "$root_dir/.env" ]]; then
     set +a
 fi
 
-host="${SEAD_AUTHORITY_OPTIONS_DATABASE_HOST:-}"
-port="${SEAD_AUTHORITY_OPTIONS_DATABASE_PORT:-5432}"
-user="${SEAD_AUTHORITY_OPTIONS_DATABASE_USER:-}"
+host="${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_HOST:-}"
+port="${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PORT:-5432}"
+user="${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER:-}"
 database=""
 file=""
 replace="no"
@@ -75,10 +77,11 @@ run_psql() {
 }
 
 exists="$(run_psql -tA -c "select count(*) from pg_namespace where nspname = 'sead_identity'")"
-prepare=()
+# The backup holds only the schema, so it cannot bring the extension that the identity scripts use.
+prepare=(-c "create extension if not exists pgcrypto")
 if [[ "$exists" != "0" ]]; then
     [[ "$replace" == "yes" ]] || fail "sead_identity already exists in $database. Use --replace to drop it first."
-    prepare=(-c "drop schema sead_identity cascade")
+    prepare+=(-c "drop schema sead_identity cascade")
 fi
 
 # Convert to SQL first, so a damaged backup file stops the script before the database is touched.
