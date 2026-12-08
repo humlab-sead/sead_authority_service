@@ -22,7 +22,7 @@ Do this before the [identity backfill](https://github.com/humlab-sead/sead_shape
 
 - the identity database and which instances use it
 - how the service connects to it
-- installing, upgrading, backing up and copying it
+- installing, upgrading, restoring and copying it, and backup recommendations
 - the rule for experiments and tests
 - changes needed in related proposals
 
@@ -32,6 +32,7 @@ Do this before the [identity backfill](https://github.com/humlab-sead/sead_shape
 - changing the identity tables, allocation rules or HTTP API
 - running more than one identity database for real work, or synchronizing identity databases
 - deciding the cutover order
+- who runs the backups, where copies are kept and how failures are reported; operations decides this
 
 ## Current Behavior
 
@@ -64,34 +65,24 @@ Add `options:identity_database`, with the same fields as `options:database`. Ide
 - `sead_identity.sql` is run against the identity database. It is no longer part of rebuilding a SEAD database.
 - The identity database is upgraded only with the file from a `main` release. A new identity script must leave the previously released service working, because instances are not restarted at the same moment.
 - A new identity script is tested on a copy. A staging build that needs it cannot do real work until it is released.
-- The minimum backup below must be in place before the first real write. This includes the backfill and any preparation on staging, because both create identities that cannot be regenerated.
+- Operations gets the backup recommendations and restore steps below before the first real write. Identities cannot be regenerated, and the backfill and any preparation on staging already create them.
 
-### Backup requirements
+### Backup recommendations
 
-For SEAD deployment and operations. Do not assume that the server offers point-in-time recovery; operations confirms what it backs up today.
+For SEAD deployment and operations, which runs the backups. The identity database holds issued IDs and bindings that cannot be regenerated. Do not assume that the server offers point-in-time recovery.
 
-**Minimum, required.** Works on the server as it is.
+At least:
 
-- A dump of the identity database at least once a day.
-- A dump before a generated change request is added to `sead_change_control`, before the backfill and before an identity upgrade. Every ID that reaches a shared SEAD database is then in a backup.
-- Dumps are stored on another machine than the database server.
-- Daily dumps are kept for 30 days, and one a month for a year.
-- A restore is tested before the first real write, and then once a year.
-- A failed or missing dump is noticed by a named person.
+- a dump of the identity database once a day, kept for 30 days, and one a month for a year
+- a dump before a generated change request is added to `sead_change_control`, before the backfill and before an identity upgrade; this reduces the work lost in a restore
+- dumps stored on another machine than the database server
+- a restore tried now and then, and a failed or missing dump noticed by someone
 
-Accepted loss: up to one day of identity work that is not yet in a change request. That work is redone, with new IDs.
-
-**Recommended, point-in-time recovery.**
-
-- Continuous WAL archiving to another machine, with `archive_timeout` of 5 minutes, and a weekly base backup, for example with pgBackRest.
-- Base backups and WAL kept for 30 days.
-- The daily dumps stay, because copies for experiments are made from them.
-
-This limits the loss to about 5 minutes. Turning WAL archiving on needs a server restart. Recovery works on the whole server, so the identity database is restored by recovering to a separate instance and copying that database back.
+Preferably, point-in-time recovery as well: continuous WAL archiving to another machine, with `archive_timeout` of 5 minutes, and a weekly base backup, for example with pgBackRest, kept for 30 days. This limits the loss to about 5 minutes. Turning WAL archiving on needs a server restart. Recovery works on the whole server, so the identity database is restored by recovering to a separate instance and copying that database back.
 
 ### Restoring an older backup
 
-A restore loses everything written after the backup: identities and their UUIDs, source identities, bindings, contract registrations and replay records. A source processed in that period would get a new identity if submitted again.
+A correctly performed database restore is not enough. It loses everything written after the backup: identities and their UUIDs, source identities, bindings, contract registrations and replay records. A source processed in that period would get a new identity if submitted again. It also sets the ID allocators back, so SIMS could issue an ID a second time.
 
 1. Stop every writer: all service instances and any command that writes the identity database.
 2. Restore the backup.
@@ -129,7 +120,7 @@ No current schema holds identities that must be kept, so the identity database i
 - Instances can run different versions and different `identity_policy.yml` files against the same data.
 - Checks that compare SIMS with SEAD can no longer be one SQL query.
 - One more database must be backed up and monitored, and both staging and production depend on it.
-- The container deployment already takes a daily dump and keeps it for 30 days. It does not keep monthly copies, copy dumps to another machine or report a failed run to a person. The dump before a change request is added is a manual step; if it is skipped, IDs can reach SEAD without being in a backup.
+- The project does not verify that backups work. The container deployment takes a daily dump and keeps it for 30 days; the rest of the recommendations is up to operations. If the database is lost without a usable backup, bindings are gone and that identity work is redone.
 
 ## Testing And Validation
 
@@ -149,7 +140,7 @@ Using two disposable databases:
 - `P-AC-3` Concurrent allocations from two instances never return the same ID for an entity type.
 - `P-AC-4` The service does not start when `options:identity_database` is missing or unreachable.
 - `P-AC-5` Operations documentation states how to install, upgrade, back up, restore and copy the identity database, including the restore steps above.
-- `P-AC-6` The minimum backup is running, and a restore has succeeded, before the first real write.
+- `P-AC-6` Operations has the backup recommendations and restore steps before the first real write.
 
 ## Planning Handoff
 
@@ -158,7 +149,7 @@ Using two disposable databases:
 - IDs issued during staging work reach production, so there is one real SIMS.
 - The identity database runs on the existing SEAD PostgreSQL server.
 - No existing identity data is moved into it.
-- The current server is used. Point-in-time recovery is recommended, not required.
+- The current server is used. Operations runs the backups; this proposal only recommends how.
 - SIMS does not require or track that an identity's row has been deployed to SEAD.
 
 **Proposed here, to confirm at approval**
@@ -170,14 +161,6 @@ Using two disposable databases:
 
 - SIMS does not read SEAD tables at runtime.
 - The identity HTTP API and the `sead_identity` schema name.
-
-**Open questions by phase**
-
-- The question below does not block implementation. It must be answered before the first real write.
-
-## Open Questions
-
-- **Backup owner:** Who runs and checks the backups of the identity database?
 
 ## Final Recommendation
 

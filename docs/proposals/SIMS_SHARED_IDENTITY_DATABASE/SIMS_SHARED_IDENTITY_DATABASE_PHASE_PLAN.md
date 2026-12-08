@@ -20,7 +20,7 @@ Out of scope:
 
 - the change to the SIMS rule for approved IDs, defined in the [reconciliation contract](../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md)
 - the [identity backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) and the coverage check
-- point-in-time recovery, which the proposal recommends to operations but does not require
+- running and checking the backups, which operations does; the proposal only recommends how
 
 ## Current Position
 
@@ -28,7 +28,6 @@ Out of scope:
 - A missing database configuration logs a warning; it does not stop startup.
 - The identity backup, restore, schema and rebuild scripts take their connection defaults from the same `SEAD_AUTHORITY_OPTIONS_DATABASE_*` variables as the service.
 - The container deployment already has a daily identity backup: a timer runs at 02:30, writes to the deployment user's home directory and deletes dumps after 30 days.
-- That backup keeps no monthly copies. Nothing found copies the dumps elsewhere or reports a failed run to a person.
 - No existing identity data has to be moved.
 
 ## Phase Plan
@@ -87,9 +86,8 @@ Install, upgrade, backup, restore and copy work against the identity database, a
 
 - connection settings of the identity schema, backup, restore and scheduled backup scripts
 - installing and restoring into an empty database, including the extension and role it needs
-- keeping one dump a month for a year
 - removing identity backup and restore from the SEAD rebuild procedure
-- operations documentation: install, upgrade from `main` releases, backup, copy, restore steps and raising the allocators, and the dump before a change request is added, the backfill or an upgrade
+- operations documentation: install, upgrade from `main` releases, backup, copy, restore steps and raising the allocators, and the backup recommendations
 
 **Depends On**
 
@@ -101,16 +99,14 @@ Install, upgrade, backup, restore and copy work against the identity database, a
 
 **Acceptance Criteria**
 
-- `PH2-AC-1` (from `P-AC-5`) Operations documentation covers install, upgrade, backup, restore and copy, including the proposal's five restore steps.
+- `PH2-AC-1` (from `P-AC-5`) Operations documentation covers install, upgrade, backup, restore and copy, including the proposal's five restore steps and backup recommendations.
 - `PH2-AC-2` (from `P-AC-1`) The SEAD rebuild procedure neither backs up nor restores identity data, and does not change the identity database.
 - `PH2-AC-3` (from `P-AC-6`) The backup and restore tools back up the identity database and restore it into an empty one, with the same data and access rights.
-- `PH2-AC-4` (from `P-AC-6`) The scheduled backup keeps daily dumps for 30 days and one dump a month for a year.
 
 **Validation Milestones**
 
 - `VM-4` A restore drill on disposable databases follows the documented steps; a source processed after the backup returns its earlier identity or is on the list of affected submissions (`PH2-AC-1`, `PH2-AC-3`).
 - `VM-5` A SEAD rebuild leaves the identity database unchanged (`PH2-AC-2`).
-- `VM-6` Retention is checked against dumps of different ages (`PH2-AC-4`).
 
 **Task-Plan Handoff**
 
@@ -126,13 +122,13 @@ Ready for a task plan.
 
 **Goal**
 
-Staging and production use one identity database that is backed up, before any real identity is written.
+Staging and production use one identity database before any real identity is written.
 
 **Focus**
 
 - create the database on the existing SEAD server and install it from a `main` release
-- start the scheduled backup, copy dumps to another machine and make failed runs visible to the backup owner
-- test a restore
+- give operations the backup recommendations and restore steps
+- point the existing daily backup at the identity database
 - point both instances at the database
 - remove the old `sead_identity` schemas from the SEAD databases
 
@@ -140,7 +136,6 @@ Staging and production use one identity database that is backed up, before any r
 
 - Phase 1 released to both instances
 - Phase 2 tools and documentation
-- a named backup owner
 
 **Outputs**
 
@@ -148,24 +143,23 @@ Staging and production use one identity database that is backed up, before any r
 
 **Acceptance Criteria**
 
-- `PH3-AC-1` (from `P-AC-6`) Daily dumps run, reach another machine, and a failed or missing run reaches the backup owner.
-- `PH3-AC-2` (from `P-AC-6`) A restore of a real dump has succeeded before the first real write.
-- `PH3-AC-3` (from `P-AC-2`) Both instances report the same identity database at startup and see the same data.
-- `PH3-AC-4` (from `P-AC-1`) No SEAD database used by an instance still has a `sead_identity` schema.
+- `PH3-AC-1` (from `P-AC-6`) Operations has the backup recommendations and restore steps before the first real write.
+- `PH3-AC-2` (from `P-AC-2`) Both instances report the same identity database at startup and see the same data.
+- `PH3-AC-3` (from `P-AC-1`) No SEAD database used by an instance still has a `sead_identity` schema.
 
 **Validation Milestones**
 
-- `VM-7` A recorded restore drill, and a deliberately failed backup run that the owner is told about (`PH3-AC-1`, `PH3-AC-2`).
-- `VM-8` A recorded check of both instances and their SEAD databases, without writing test identities (`PH3-AC-3`, `PH3-AC-4`).
+- `VM-6` A record of what was handed to operations, and when (`PH3-AC-1`).
+- `VM-7` A recorded check of both instances and their SEAD databases, without writing test identities (`PH3-AC-2`, `PH3-AC-3`).
 
 **Task-Plan Handoff**
 
 - The database is installed empty.
-- Blocking questions: Who owns the backups? Which machine receives the dumps? How is a failed or missing dump reported? Is the test instance part of this switch?
+- Instances used for tests or experiments connect to a copy, not to this database.
 
 **Readiness**
 
-Requires a named backup owner, a destination for the dumps and a way to report failures.
+Ready for a task plan.
 
 ## Cross-Phase Rules
 
@@ -179,4 +173,4 @@ Phases 1 and 2 are validated on disposable databases. Phase 3 is validated by re
 
 ## Final Recommendation
 
-Start task planning with Phase 1. Name the backup owner early, since that is what holds Phase 3.
+Start task planning with Phase 1.
