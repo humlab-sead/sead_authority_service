@@ -43,6 +43,9 @@ jobs:
 
       # semantic-release attaches these to the release (see .releaserc.json).
       - name: Build schema files
+        env:
+          # Same version as build.yml. Some dependencies cannot be built for newer releases.
+          UV_PYTHON: "3.13"
         run: schema/build_release_files.sh dist
 
       - name: Run semantic-release
