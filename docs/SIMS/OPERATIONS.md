@@ -15,55 +15,201 @@ For design context see the system reference docs in `docs/SIMS/` (reflect Phases
 | `sead_authority_service` running | Module wires in at startup via `main.py`                     |
 | Python deps                      | `psycopg`, `psycopg-pool` — already in `pyproject.toml`      |
 
-### Applying Both Schemas
+The Authority Service uses two database settings:
 
-Start with a SEAD database that contains the public tables used by the
-reconciliation strategies. From the Authority Service repository, generate
-and apply both schemas:
+| Setting | Schema | Contents |
+|---|---|---|
+| `options:identity_database` | `sead_identity` | Issued identities and bindings. They cannot be regenerated, so this database is never rebuilt. |
+| `options:database` | `authority` | Views and functions built from SEAD data. They are recreated after every SEAD build. |
+
+The database named by the first setting is called the identity database here, and the one named by the second the SEAD database. Every instance used for real work is meant to share one identity database. Local, test and not-yet-switched deployments may [keep both schemas in one database](#one-database-for-both-schemas).
+
+Store credentials in `~/.pgpass` or `PGPASSFILE`, not in command arguments. The identity install, backup and restore tools take their connection defaults from `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` and never fall back to the SEAD database settings. Command-line options override the defaults.
+
+### Installing the identity database
+
+1. Create an empty database for `sead_identity` alone.
+2. Create the `sead_authority` role if it is missing. It needs no `sead_read` membership for this database. Use it as `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER`.
+3. Run `sead_identity.sql` from the latest `main` release:
 
 ```bash
-schema/create_schema.sh --schema both --deploy \
-  --database "$DB_NAME" \
-  --host "$DB_HOST" \
-  --port "$DB_PORT" \
-  --user "$DB_USER"
+curl -fsSLO https://github.com/humlab-sead/sead_authority_service/releases/latest/download/sead_identity.sql
+psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$IDENTITY_DB" -v ON_ERROR_STOP=1 -f sead_identity.sql
 ```
 
-The script generates `schema/__deploy__.sql`, deploys the `authority` schema,
-then applies the numbered `sead_identity` SQL files in lexical order. The
-generated authority SQL drops and recreates `authority` with `CASCADE`, creates
-the required extensions, and builds the configured reconciliation views and
-functions. Use it only when that schema replacement is appropriate for the
-target database. Store credentials in `~/.pgpass` or `PGPASSFILE`, not in
-command arguments.
+The installing role needs `CREATE` on the database, for the `pgcrypto` extension and the schema.
 
-Use `--schema authority` to install only the authority schema or
-`--schema sead_identity` to apply only the identity migrations. The script
-does not track applied identity migrations and runs every numbered migration
-whenever `sead_identity` is selected. Use `both` only when those migrations
-have not already been applied. To refresh `authority` after SIMS has been
-installed, select `--schema authority` so the identity migrations are not
-replayed.
+From a checkout, `schema/create_schema.sh --schema sead_identity --deploy` builds and runs the same file. Use that for local and test databases.
 
-The current sequence ends with `011_resolve_batch_idempotency.sql` and
-`012_scope_entity_contracts.sql`. These migrations rename `sead_internal_id` to
-`aggregate_id`, add the `resolve_batches` table, and add the
-`scope_entity_contracts` table.
+The file records each applied script in `sead_identity.schema_migrations`, runs only the missing ones in one transaction, and is safe to run again. The grants in `013_service_grants.sql` run every time. They do nothing when the `sead_authority` role does not exist, so run the file again after creating it. `013_service_grants.sql` gives the role `SELECT`, `INSERT` and `UPDATE` on the identity tables.
 
-`012_scope_entity_contracts.sql` must be applied before the Shape Shifter client
-starts registering provider-scope contracts. Provider scopes have no contract
-rows before that change, so no backfill is needed. Existing internal scopes
-(`sead://admin`, `sead://migration`, `sead://reconciliation`) stay valid without
-contracts.
+A database installed through `012` before that table existed is adopted: the existing scripts are recorded without being run. An older installation is refused; apply its missing scripts by hand first.
+
+`011_resolve_batch_idempotency.sql` and `012_scope_entity_contracts.sql` are the latest table changes. Together with `010` they rename `sead_internal_id` to `aggregate_id`, add the `resolve_batches` table, and add the `scope_entity_contracts` table. `012_scope_entity_contracts.sql` must be applied before the Shape Shifter client starts registering provider-scope contracts. Provider scopes have no contract rows before that change, so no backfill is needed. Existing internal scopes (`sead://admin`, `sead://migration`, `sead://reconciliation`) stay valid without contracts.
+
+### Upgrading the identity database
+
+- Upgrade only with the `sead_identity.sql` of a `main` release, never with the one from `schema-staging`.
+- Try the upgrade on a [copy](#copying-the-identity-database) first, and take a dump of the identity database before upgrading it.
+- A new identity script must leave the previously released service working, because instances are not restarted at the same moment.
+- A staging build that needs a new script cannot do real work until that script is released.
+
+When writing a new identity script, give it a higher number than the existing ones. Do not change a script that has been released, because it is not run again.
+
+### Backing up the identity database
+
+```bash
+scripts/backup_identity_schema.sh --database "$IDENTITY_DB" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER"
+```
+
+The backup holds the data, owners and grants of `sead_identity`, and is written to `backups/` unless `--output` is given. The container deployment can take one every day: see [Daily `sead_identity` backup](../../deployment/container/README.md#daily-sead_identity-backup).
+
+Recommendations for those who run the backups. Do not assume that the server offers point-in-time recovery.
+
+At least:
+
+- a dump of the identity database once a day, kept for 30 days, and one a month for a year
+- a dump before a generated change request is added to `sead_change_control`, before the identity backfill and before an identity upgrade; this reduces the work lost in a restore
+- dumps stored on another machine than the database server
+- a restore tried now and then, and a failed or missing dump noticed by someone
+
+Preferably, point-in-time recovery as well: continuous WAL archiving to another machine, with `archive_timeout` of 5 minutes, and a weekly base backup, for example with pgBackRest, kept for 30 days. This limits the loss to about 5 minutes. Turning WAL archiving on needs a server restart. Recovery works on the whole server, so the identity database is restored by recovering to a separate instance and copying that database back.
+
+### Copying the identity database
+
+Experiments, tests and trial imports use a copy, never the identity database itself. An unused ID only leaves a gap, but a wrong binding stays until someone invalidates it.
+
+```bash
+scripts/backup_identity_schema.sh --database "$IDENTITY_DB" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER"
+createdb -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" "$COPY_DB"
+scripts/restore_identity_schema.sh --file backups/<file>.dump \
+  --database "$COPY_DB" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER"
+```
+
+Then set the test instance's `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` to the copy. **A change request generated against a copy must not be released**, because its IDs can collide with real ones.
+
+The restore creates the `pgcrypto` extension if it is missing and runs in one transaction. The restoring role needs `CREATE` on the database, and the roles that own or were granted access to the backed-up objects must exist. The restore stops if `sead_identity` already exists, unless `--replace` is given, which drops the schema and everything in it first.
+
+### Restoring an older backup
+
+A correct database restore is not enough. It loses everything written after the backup: identities and their UUIDs, source identities, bindings, contract registrations and replay records. A source processed in that period would get a new identity if submitted again. The restore also sets the ID allocators back, so SIMS could issue an ID a second time. Follow all five steps in this order.
+
+The `psql` commands below also need your connection options (`-h`, `-p`, `-U`). They read the SQL from standard input, because `psql` does not expand `-v` variables in `-c` commands.
+
+**1. Stop every writer:** all service instances and any command that writes the identity database. If the old database is still readable, dump it and save its allocator values before replacing it:
+
+```bash
+scripts/backup_identity_schema.sh --database "$OLD_DB" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER"
+psql -d "$OLD_DB" -c "select entity_type, next_internal_id from sead_identity.internal_id_allocators order by 1" >allocators_before_restore.txt
+```
+
+**2. Restore the backup,** into a new database or into the existing one with `--replace`. Prefer a new database, so that the old one stays readable for steps 3 and 4. With `--replace`, restore the dump from step 1 into a separate database if you need to query the old data. Then run the `sead_identity.sql` of a `main` release, as under [Installing](#installing-the-identity-database).
+
+```bash
+scripts/restore_identity_schema.sh --file backups/<file>.dump \
+  --database "$IDENTITY_DB" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER"
+psql -X -d "$IDENTITY_DB" -v ON_ERROR_STOP=1 -f sead_identity.sql
+```
+
+**3. Recover the missing records, or list the affected submissions** and generated change requests and decide what happens to each. A listed change request is not released before that decision. From a readable old database, list the submissions that are newer than the backup. Give the time the backup started, with a time zone; if unsure, give an earlier time.
+
+```bash
+psql -d "$OLD_DB" -v backup_time='<yyyy-mm-dd hh:mm:ss+zz>' <<'SQL'
+select sc.scope_name, s.submission_name, s.created_at, bs.change_request_name
+from sead_identity.submissions s
+join sead_identity.source_scopes sc using (scope_uuid)
+left join sead_identity.binding_sets bs using (submission_uuid)
+where s.created_at > :'backup_time'
+order by s.created_at;
+SQL
+```
+
+This does not list a change request that was recorded after the backup for an older submission, so also check the change requests generated since the backup. If the old database cannot be read, use records outside the database, such as the generated change requests.
+
+**4. Raise each allocator above every ID already issued.** For each entity type, take the highest ID found in:
+
+- the restored database: `select entity_type, max(aggregate_id) from sead_identity.tracked_identities group by 1`
+- the old allocator values from step 1, where the highest issued ID is `next_internal_id - 1`
+- the matching table in every SEAD database
+- the generated change requests
+
+Then run, once per entity type:
+
+```bash
+psql -d "$IDENTITY_DB" -v ON_ERROR_STOP=1 -v entity_type=site -v highest=<highest ID> <<'SQL'
+insert into sead_identity.internal_id_allocators (entity_type, next_internal_id, initialized_by)
+values (:'entity_type', :highest + 1, 'restore')
+on conflict (entity_type) do update
+set next_internal_id = greatest(internal_id_allocators.next_internal_id, excluded.next_internal_id);
+SQL
+```
+
+This only prevents an ID from being issued twice. It recovers nothing.
+
+**5. Start the writers.** If you restored into a new database, point `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` at it first.
+
+### Installing `authority` in the SEAD database
+
+`authority` is rebuilt from SEAD data, so it needs no backup. The `sead_authority` role needs membership in `sead_read`, so that it can read the SEAD tables. Use it as `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`.
+
+**With SEAD Change Control:** the change request `20261209_DDL_ADD_AUTHORITY_SCHEMA` in the `subsystem` project installs `authority`, and is scheduled in the `@2026.10` release. `bin/deploy-staging` then installs the schema as part of a deployment that includes it, and nothing is run afterwards. The change request holds a copy of `authority.sql`, so a change to the schema in this repository needs a new change request with a new copy. Do not run `authority.sql` from `schema-staging` over such a database: it may differ from the copy and the two would no longer match.
+
+For other databases, such as local and test databases, and for deployments without that change request, install it as follows. Releases from `main`, and the `schema-staging` pre-release built from `staging`, carry `authority.sql`:
+
+```
+https://github.com/humlab-sead/sead_authority_service/releases/latest/download/authority.sql
+https://github.com/humlab-sead/sead_authority_service/releases/download/schema-staging/authority.sql
+```
+
+Run it with `psql -f authority.sql`, or generate and deploy from a checkout:
+
+```bash
+schema/create_schema.sh --schema authority --deploy \
+  --database "$DB_NAME" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER"
+```
+
+Both drop and recreate `authority` with `CASCADE`, create the required extensions, and build the configured reconciliation views and functions. Use them only when that replacement is appropriate for the target database.
+
+### Rebuilding a SEAD database
+
+`scripts/rebuild_sead_database.sh` creates the `sead_authority` role if it is missing, runs your rebuild command, installs `authority.sql` (from `schema-staging` unless `--release` or `--sql-dir` is given) and checks access. It does not back up, restore or change identity data.
+
+```bash
+scripts/rebuild_sead_database.sh --database "$DB_NAME" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER" \
+  --rebuild-dir ../sead_change_control -- ./bin/deploy-staging <its options>
+```
+
+When the rebuild command installs `authority` itself, as SEAD Change Control does for a release that contains the change request above, add `--skip-authority`. The script then neither downloads nor runs `authority.sql`, and the access check still fails if the schema does not exist.
+
+It asks for the database name before changing anything. It stops if the database has a `sead_identity` schema, which the rebuild would destroy. `--help` lists the options.
+
+### One database for both schemas
+
+Local, test and not-yet-switched deployments may set both database settings to the same database. `schema/create_schema.sh --schema both --database <db>` then installs both schemas into it.
+
+Rebuilding such a database destroys its identities, so the rebuild script stops. If there is nothing to keep, run it with `--discard-identity-schema`. To keep them:
+
+1. Stop the service, because identities issued after the backup are lost.
+2. Back up with `scripts/backup_identity_schema.sh --database <db>`.
+3. Rebuild with `scripts/rebuild_sead_database.sh ... --discard-identity-schema`.
+4. Restore with `scripts/restore_identity_schema.sh --file <file> --database <db>`.
+5. Run `sead_identity.sql`, then start the service.
 
 ### Verify After Deployment
 
+In the SEAD database:
+
 ```sql
--- Both schemas and required extensions
-SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'sead_identity';
 SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'authority';
-SELECT extname FROM pg_extension WHERE extname = 'pgcrypto';
 SELECT to_regprocedure('authority.fuzzy_site(text,integer)');
+```
+
+In the identity database:
+
+```sql
+-- Schema and required extension
+SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'sead_identity';
+SELECT extname FROM pg_extension WHERE extname = 'pgcrypto';
 
 -- All ten SIMS tables exist
 SELECT table_name FROM information_schema.tables
@@ -90,14 +236,20 @@ Set these in `.env` (root) or via environment before starting the service:
 
 | Variable                                 | Example                     | Purpose          |
 |------------------------------------------|-----------------------------|------------------|
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_HOST`   | `database_server.domain.xx` | DB host          |
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME` | `database_name`             | DB name          |
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`   | `database_user`             | DB user          |
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_PORT`   | `nnnn`                      | DB port          |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_HOST`   | `database_server.domain.xx` | SEAD DB host     |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME` | `database_name`             | SEAD DB name     |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`   | `database_user`             | SEAD DB user     |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_PORT`   | `nnnn`                      | SEAD DB port     |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_PASSWORD` | (secret)                  | SEAD DB password |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_HOST`     | `database_server.domain.xx` | Identity DB host     |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_DBNAME`   | `database_name`             | Identity DB name     |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER`     | `database_user`             | Identity DB user     |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PORT`     | `nnnn`                      | Identity DB port     |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PASSWORD` | (secret)                    | Identity DB password |
 | `CONFIG_FILE`                            | `./config/config.yml`       | Config file path |
 | `SIMS_CONTRACT_REGISTRATION_TOKEN`       | (secret)                    | Token that a caller sends in `X-SIMS-Caller-Token` when it registers provider-scope contracts. The matching caller entry lives under `identity.contract_registration.callers` in `config/config.yml`. An unset token keeps the caller disabled and registration closed. |
 
-The identity module uses the shared connection pool set up by `setup_config_store()` at startup — no separate identity-specific connection configuration is needed.
+The identity module has its own connection pool, opened by `setup_config_store()` from `options:identity_database` and used through `get_identity_connection()`. The setting is required, and the service does not start without a reachable identity database. It may name the same database as `options:database`.
 
 ### Running Integration Tests
 
@@ -142,7 +294,7 @@ Entities not listed in the file fall back to the `defaults:` block (currently `s
 
 | Entity                                                            | Subtype           | Phase             |
 |-------------------------------------------------------------------|-------------------|-------------------|
-| `site`, `sample_group`, `sample`, `analysis_entity`, `dataset`    | `provider_owned`  | Phase 1–2 (live)  |
+| `site`, `sample_group`, `sample`, `dataset`                       | `provider_owned`  | Phase 1–2 (live)  |
 | `taxa_tree_master`, `feature_type`, `method`, `data_type`, `unit` | `shared_metadata` | Phase 3 (planned) |
 | `sample_dimension`, `abundance`                                   | `relationship`    | Phase 3 (planned) |
 

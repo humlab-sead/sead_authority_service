@@ -207,93 +207,6 @@ create or replace procedure sead_utility.create_full_text_search_materialized_vi
 
   end;
   $udf$ language plpgsql;
-  
-CREATE OR REPLACE FUNCTION sead_utility.singularize_en(
-	word text)
-    RETURNS text
-    LANGUAGE plpgsql
-    COST 100
-    IMMUTABLE STRICT PARALLEL UNSAFE
-AS $BODY$
-declare
-  w text := lower(word);
-begin
-  -- hard exceptions (extend if needed)
-  if w in ('species','series','news') then
-    return w; -- unchanged singular/plural
-  end if;
-  -- don't touch words ending in -us or -ss (status, genus, class)
-  if w ~ '(us|ss)$' then
-    return w;
-  end if;
-  -- families -> family  (consonant + ies)
-  if w ~ '[^aeiou]ies$' then
-    return regexp_replace(w, 'ies$', 'y');
-  end if;
-  -- classes/boxes/churches/dishes/oes -> class/box/church/dish/o
-  if w ~ '(xes|ches|shes|sses|zes|oes)$' then
-    return regexp_replace(w, '(xes|ches|shes|sses|zes|oes)$', 
-      case
-        when w ~ 'xes$'   then 'x'
-        when w ~ 'ches$'  then 'ch'
-        when w ~ 'shes$'  then 'sh'
-        when w ~ 'sses$'  then 'ss'
-        when w ~ 'zes$'   then 'z'
-        when w ~ 'oes$'   then 'o'
-      end);
-  end if;
-  -- knives/leaves -> knife/leaf (common -ves rule)
-  if w ~ '([aeioulf])ves$' then
-    -- crude but useful: shelves -> shelf; leaves -> leaf; knives -> knif(e) → knife
-    if w ~ '(?:[^f])ves$' then
-      return regexp_replace(w, 'ves$', 'f');     -- leaves→leaf, shelves→shelf
-    else
-      return regexp_replace(w, 'ves$', 'fe');    -- knives→knife
-    end if;
-  end if;
-  -- genera -> genus
-  if w = 'genera' then
-    return 'genus';
-  end if;
-  -- generic trailing -s
-  if right(w,1) = 's' then
-    return left(w, length(w)-1);
-  end if;
-  return w;
-end;
-$BODY$;
-
-ALTER FUNCTION sead_utility.singularize_en(word text)
-    OWNER TO humlab_admin;
-
--- MOVE TO SEAD Change Control System (utility project)
-CREATE OR REPLACE FUNCTION sead_utility.table_name_to_entity_name(
-	p_tablename text)
-    RETURNS text
-    LANGUAGE plpgsql
-    COST 100
-    IMMUTABLE STRICT PARALLEL UNSAFE
-AS $BODY$
-declare
-  base   text;         -- without tbl_ prefix
-  parts  text[];       -- split on _
-  last   text;         -- last token to singularize
-  result text;
-begin
-  base  := regexp_replace(lower(p_tablename), '^tbl_', '');
-  parts := string_to_array(base, '_');
-  if parts is null or array_length(parts,1) is null then
-    return base;
-  end if;
-  last := parts[array_length(parts,1)];
-  parts[array_length(parts,1)] := sead_utility.singularize_en(last);
-  result := array_to_string(parts, '_');
-  return result;
-end;
-$BODY$;
-
-ALTER FUNCTION sead_utility.table_name_to_entity_name(p_tablename text)
-    OWNER TO humlab_admin;
 /**********************************************************************************************
 **  Abundance Element - Tri-gram Search Objects
 **  Generated from template by generate_entity_schema.py
@@ -5531,6 +5444,13 @@ $$;
 -- SEAD_AUTHORITY_OPTIONS_DATABASE_USER.
 
 grant usage on schema authority to public;
+
+-- The service also needs USAGE on `public`, which holds the SEAD tables and the
+-- `unaccent` and `pg_trgm` functions. PostgreSQL grants it to everyone by
+-- default, but a database built with `deploy-staging --source-type empty` drops
+-- and recreates `public` without that grant. Gives no access to tables.
+
+grant usage on schema public to public;
 
 grant select on all tables in schema authority to public;
 grant execute on all routines in schema authority to public;

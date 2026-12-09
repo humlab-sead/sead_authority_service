@@ -1,7 +1,8 @@
 """Async database repositories for the SIMS identity module.
 
-Each repository handles one table. All use the existing get_connection()
-context manager from src.configuration — the shared psycopg AsyncConnectionPool.
+Each repository handles one table. All use the get_identity_connection()
+context manager from src.configuration, which takes connections from the
+identity database pool.
 
 Usage:
     repo = SourceScopeRepository()
@@ -21,7 +22,7 @@ from psycopg.sql import SQL
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from src.configuration import get_connection
+from src.configuration import get_identity_connection
 from src.identity.models import (
     Binding,
     BindingSet,
@@ -85,7 +86,7 @@ class BaseRepository(Generic[ModelT]):
         sql: str,
         params: tuple[Any, ...] = (),
     ) -> dict[str, Any] | None:
-        async with get_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        async with get_identity_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(SQL(sql), params)  # type: ignore
             return await cur.fetchone()
 
@@ -94,7 +95,7 @@ class BaseRepository(Generic[ModelT]):
         sql: str,
         params: tuple[Any, ...] = (),
     ) -> list[dict[str, Any]]:
-        async with get_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        async with get_identity_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(SQL(sql), params)  # type: ignore
             return list(await cur.fetchall())
 
@@ -103,7 +104,7 @@ class BaseRepository(Generic[ModelT]):
         sql: str,
         params: tuple[Any, ...] = (),
     ) -> None:
-        async with get_connection() as conn, conn.cursor() as cur:
+        async with get_identity_connection() as conn, conn.cursor() as cur:
             await cur.execute(SQL(sql), params)  # type: ignore
 
     def _to_model(self, row: dict[str, Any] | None) -> ModelT | None:
@@ -356,7 +357,7 @@ class SourceIdentityRepository(BaseRepository[SourceIdentity]):
         created_by: str | None = None,
     ) -> SourceIdentity:
         """Return an existing identity or create one while holding its key locks."""
-        async with get_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        async with get_identity_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             lock_keys = sorted(
                 {json.dumps([str(scope_uuid), entity_type, key_type, key_value], separators=(",", ":")) for key_type, key_value in keys}
             )
@@ -414,7 +415,7 @@ class SourceIdentityRepository(BaseRepository[SourceIdentity]):
 
     async def lock_for_binding(self, source_identity_uuids: list[UUID]) -> None:
         """Lock source identity rows in stable order for one binding transaction."""
-        async with get_connection() as conn, conn.cursor() as cur:
+        async with get_identity_connection() as conn, conn.cursor() as cur:
             for source_identity_uuid in sorted(set(source_identity_uuids)):
                 await cur.execute(
                     """
@@ -683,7 +684,7 @@ class ResolveBatchRepository(BaseRepository[ResolveBatchRecord]):
 
     async def acquire_run_lock(self, scope_name: str, run_id: str) -> None:
         """Serialize concurrent requests for one run key with a transaction advisory lock."""
-        async with get_connection() as conn, conn.cursor() as cur:
+        async with get_identity_connection() as conn, conn.cursor() as cur:
             lock_key = json.dumps([scope_name, run_id], separators=(",", ":"))
             await cur.execute(
                 "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",

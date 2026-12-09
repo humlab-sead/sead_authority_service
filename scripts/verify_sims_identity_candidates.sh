@@ -34,6 +34,7 @@ SCHEMA_FILES=(
     010_aggregate_identity_value.sql
     011_resolve_batch_idempotency.sql
     012_scope_entity_contracts.sql
+    013_service_grants.sql
 )
 
 fail() {
@@ -61,7 +62,7 @@ Commands:
                                 Dump the configured SEAD database to a local archive.
   setup                         Restore the archive into a disposable database and
                                 install the Authority and SIMS identity schemas.
-  bootstrap [site|sample|dataset|analysis_entity|all]
+  bootstrap [site|sample|dataset|all]
                                 Add missing materialized SIMS identities for existing
                                 SEAD rows and initialize the SIMS allocator state.
   sql FILE                      Run a SQL file in sead_staging; use - to read stdin.
@@ -117,10 +118,9 @@ assert_owned_container() {
 wait_for_postgres() {
     local attempt
     for ((attempt = 1; attempt <= 90; attempt++)); do
-        local init_process
-        init_process="$(podman exec "$CONTAINER_NAME" cat /proc/1/comm 2>/dev/null || true)"
-        if [[ "$init_process" == postgres ]] \
-            && podman exec "$CONTAINER_NAME" pg_isready -U postgres -d postgres >/dev/null 2>&1; then
+        # The image's temporary initialization server listens only on the Unix socket,
+        # so a TCP check succeeds only once the final server is running.
+        if podman exec "$CONTAINER_NAME" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then
             return 0
         fi
         sleep 1
@@ -202,7 +202,7 @@ dump_source_database() {
 check_setup_inputs() {
     [[ -f "$BACKUP" ]] || fail "database archive not found: $BACKUP"
     [[ -f "$AUTHORITY_SCHEMA_DIR/create_schema.sh" ]] || fail "Authority schema installer not found: $AUTHORITY_SCHEMA_DIR/create_schema.sh"
-    [[ -f "$AUTHORITY_SCHEMA_DIR/__deploy__.sql" ]] || fail "generated Authority deployment SQL not found: $AUTHORITY_SCHEMA_DIR/__deploy__.sql (run create_schema.sh first)"
+    [[ -f "$AUTHORITY_SCHEMA_DIR/authority_schema.sql" ]] || fail "generated Authority deployment SQL not found: $AUTHORITY_SCHEMA_DIR/authority_schema.sql (run create_schema.sh first)"
 
     if [[ "$(head -c 5 "$BACKUP")" == "PGDMP" ]]; then
         BACKUP_FORMAT="custom"
@@ -326,20 +326,18 @@ setup() {
 
 bootstrap_candidates() {
     local candidate="${1:-all}"
-    local bootstrap_site=false bootstrap_sample=false bootstrap_dataset=false bootstrap_analysis_entity=false
+    local bootstrap_site=false bootstrap_sample=false bootstrap_dataset=false
 
     case "$candidate" in
         site) bootstrap_site=true ;;
         sample) bootstrap_sample=true ;;
         dataset) bootstrap_dataset=true ;;
-        analysis_entity) bootstrap_analysis_entity=true ;;
         all)
             bootstrap_site=true
             bootstrap_sample=true
             bootstrap_dataset=true
-            bootstrap_analysis_entity=true
             ;;
-        *) fail "unknown candidate '$candidate' (expected site, sample, dataset, analysis_entity, or all)" ;;
+        *) fail "unknown candidate '$candidate' (expected site, sample, dataset, or all)" ;;
     esac
 
     ensure_running
@@ -349,7 +347,6 @@ bootstrap_candidates() {
             -v "bootstrap_site=$bootstrap_site" \
             -v "bootstrap_sample=$bootstrap_sample" \
         -v "bootstrap_dataset=$bootstrap_dataset" \
-        -v "bootstrap_analysis_entity=$bootstrap_analysis_entity" \
         -U postgres -d sead_staging <<'SQL'
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -363,9 +360,6 @@ LOCK TABLE public.tbl_physical_samples IN SHARE MODE;
 \endif
 \if :bootstrap_dataset
 LOCK TABLE public.tbl_datasets IN SHARE MODE;
-\endif
-\if :bootstrap_analysis_entity
-LOCK TABLE public.tbl_analysis_entities IN SHARE MODE;
 \endif
 
 CREATE TEMP TABLE bootstrap_requested (
@@ -385,10 +379,6 @@ SELECT 'sample', physical_sample_id FROM public.tbl_physical_samples;
 \if :bootstrap_dataset
 INSERT INTO bootstrap_requested (entity_type, aggregate_id)
 SELECT 'dataset', dataset_id FROM public.tbl_datasets;
-\endif
-\if :bootstrap_analysis_entity
-INSERT INTO bootstrap_requested (entity_type, aggregate_id)
-SELECT 'analysis_entity', analysis_entity_id FROM public.tbl_analysis_entities;
 \endif
 
 DO $bootstrap_preflight$
@@ -541,30 +531,6 @@ SELECT 'dataset',
                SELECT max(aggregate_id)
                FROM sead_identity.tracked_identities
                WHERE entity_type = 'dataset'
-           ), 0)
-       ) + 1,
-       now(),
-       'sims-candidate-verification-bootstrap'
-ON CONFLICT (entity_type) DO UPDATE
-SET next_internal_id = GREATEST(
-    sead_identity.internal_id_allocators.next_internal_id,
-    EXCLUDED.next_internal_id
-);
-\endif
-\if :bootstrap_analysis_entity
-INSERT INTO sead_identity.internal_id_allocators (
-    entity_type,
-    next_internal_id,
-    initialized_at,
-    initialized_by
-)
-SELECT 'analysis_entity',
-       GREATEST(
-           COALESCE((SELECT max(analysis_entity_id) FROM public.tbl_analysis_entities), 0),
-           COALESCE((
-               SELECT max(aggregate_id)
-               FROM sead_identity.tracked_identities
-               WHERE entity_type = 'analysis_entity'
            ), 0)
        ) + 1,
        now(),

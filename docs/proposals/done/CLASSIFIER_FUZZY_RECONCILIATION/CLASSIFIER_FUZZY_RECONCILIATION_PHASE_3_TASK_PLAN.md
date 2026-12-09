@@ -6,7 +6,7 @@
 
 **Goal:** Enable the approved tier-1 classifier inventory and verify schema, application/test/container configuration, and reconciliation behavior without deploying.
 
-**Dependencies and constraints:** The [issue #43 interim register](https://github.com/humlab-sead/sead_authority_service/issues/43#issuecomment-6882183123) records 45 planned generic keys and eight exclusions. Read-only checks on 2026-11-14 through the `SEAD TNG (9023)` profile's `sead_staging` database show only `rdb_code` passes both population gates; the separate `SEAD Staging (5433)` profile was unavailable. The named decision is to leave the other three code-label types at zero weight. Recheck `rdb_code` against its generated view before merge. Phase 2's implementation is uncommitted; preserve it and verify its tests before extending it. If physical schema or repository state conflicts with the recorded inventory, stop and report rather than changing the approved set silently.
+**Dependencies and constraints:** The [issue #43 interim register](https://github.com/humlab-sead/sead_authority_service/issues/43#issuecomment-6882183123) records 45 planned generic keys and eight exclusions. Read-only checks on 2026-11-14 through the `SEAD TNG (9033)` profile's `sead_staging` database show only `rdb_code` passes both population gates; the separate `SEAD Staging (5433)` profile was unavailable. The named decision is to leave the other three code-label types at zero weight. Recheck `rdb_code` against its generated view before merge. Phase 2's implementation is uncommitted; preserve it and verify its tests before extending it. If physical schema or repository state conflicts with the recorded inventory, stop and report rather than changing the approved set silently.
 
 **Phase criteria**
 

@@ -209,6 +209,8 @@ class TestBaseRepositoryUnit:
 
         await repo.find("red", limit=3, context="  Tempera  ")
 
+        assert fetch_all.await_args is not None
+        assert fetch_all.await_args.args is not None
         _, params = fetch_all.await_args.args
         assert params["q"] == "red"
         assert params["n"] == 3
@@ -222,6 +224,8 @@ class TestBaseRepositoryUnit:
 
         await repo.find("red", limit=3, context="Tempera")
 
+        assert fetch_all.await_args is not None
+        assert fetch_all.await_args.args is not None
         _, params = fetch_all.await_args.args
         assert "context" not in params
 
@@ -239,12 +243,13 @@ class TestBaseRepositoryUnit:
         fetch_all.assert_awaited_once_with("select %(context)s", {"alternate_identity": "ABC", "context": None})
 
     @pytest.mark.asyncio
-    async def test_get_details_handles_psycopg_error(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_get_details_raises_database_error(self, monkeypatch: pytest.MonkeyPatch):
         repo = self._make_repo(monkeypatch, {"key": "x", "sql_queries": {"details_sql": "SQL"}})
         fetch_one = AsyncMock(side_effect=psycopg.Error("db"))
         monkeypatch.setattr(repo, "fetch_one", fetch_one)
 
-        assert await repo.get_details("1") is None
+        with pytest.raises(psycopg.Error):
+            await repo.get_details("1")
 
     @pytest.mark.asyncio
     async def test_get_details_invalid_id_does_not_call_fetch_one(self, monkeypatch: pytest.MonkeyPatch):

@@ -305,6 +305,17 @@ options:
     pool_min_size: 2
     pool_max_size: 10
     pool_timeout: 30.0
+  # Database that holds the `sead_identity` schema. Required; the service never
+  # uses `database` above in its place.
+  identity_database:
+    dbname: "${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_DBNAME}"
+    host: "${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_HOST}"
+    port: "${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PORT}"
+    user: "${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER}"
+    password: "${SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PASSWORD}"
+    pool_min_size: 2
+    pool_max_size: 10
+    pool_timeout: 30.0
 
 policy:
   site:

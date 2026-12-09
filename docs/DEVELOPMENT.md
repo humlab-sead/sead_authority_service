@@ -46,6 +46,12 @@ SEAD_AUTHORITY_OPTIONS_DATABASE_DBNAME=sead_staging
 SEAD_AUTHORITY_OPTIONS_DATABASE_USER=humlab_admin
 SEAD_AUTHORITY_OPTIONS_DATABASE_PORT=5433
 
+# Identity database (required to start the service); may be the same database
+SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_HOST=localhost
+SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_DBNAME=sead_staging
+SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_USER=humlab_admin
+SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PORT=5433
+
 # LLM provider (optional; required for RAG strategies)
 LLM_PROVIDER=openai
 OPENAI_API_KEY=sk-...
@@ -111,12 +117,13 @@ site ID allocator in the disposable database. The default archive is stored unde
 create it from a source you are authorized to copy and remove it when no
 longer needed.
 
-For integration tests, set `SIMS_INTEGRATION_DB=1` and the
-`SEAD_AUTHORITY_OPTIONS_DATABASE_*` variables to the helper's exact target:
+For integration tests, set `SIMS_INTEGRATION_DB=1` and both the
+`SEAD_AUTHORITY_OPTIONS_DATABASE_*` and `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*`
+variables to the helper's exact target:
 host `127.0.0.1`, port `55432`, database `sead_staging`, and user `postgres`.
 Use the password printed by `credentials` only in your local shell or a
 matching password file. The fixture skips tests if the host, port, or database
-does not match this disposable target. See [TESTING.md](TESTING.md) for the
+of either setting does not match this disposable target. See [TESTING.md](TESTING.md) for the
 integration test commands.
 
 ---
@@ -130,7 +137,7 @@ sead_authority_service/
 │   ├── api/
 │   │   ├── router.py        # Reconciliation endpoints (/reconcile, /suggest/*, /flyout/*)
 │   │   └── identity_router.py  # SIMS endpoints (/identity/*)
-│   ├── configuration/       # ConfigValue, get_connection(), setup_config_store()
+│   ├── configuration/       # ConfigValue, get_connection(), get_identity_connection(), setup_config_store()
 │   ├── identity/            # SIMS module (models, policy, repository, service, types)
 │   ├── llm/                 # LLM provider abstraction (OpenAI, Anthropic, Ollama)
 │   ├── mcp/                 # Embedded MCP server (search_lookup tool)
@@ -235,7 +242,7 @@ Run this after editing `config/entities.yml`. Never edit files in `schema/genera
 
 - **Strategy registration**: every strategy class must be decorated with `@Strategies.register(key=..., repository_cls=...)`. No registration = no runtime availability.
 - **Config access**: always use `ConfigValue(...).resolve()`. Never read config dicts directly.
-- **Database connections**: always use `get_connection()` from `src.configuration`. Never instantiate connections or pools directly.
+- **Database connections**: identity code (the `sead_identity` schema) uses `get_identity_connection()`; all other code uses `get_connection()`. Both come from `src.configuration`. Never instantiate connections or pools directly.
 - **Generated schema**: run `make generate-schema` after entity config changes. Never hand-edit `schema/generated/`.
 
 See [DESIGN.md](DESIGN.md) for the full architecture and invariant rationale.

@@ -12,7 +12,7 @@ The SEAD Identity Management System (SIMS) implemented as a FastAPI sub-module o
 |---|---|
 | `types.py` | Enums: `IdentityType`, `SubmissionStatus`, `TrackedIdentityState`, `BindingSetState`, `BindingMethod`, `ChangeOutcome` |
 | `models.py` | Pydantic domain models (`SourceScope`, `Submission`, `SourceIdentity`, `TrackedIdentity`, `BindingSet`, `Binding`) and request/response DTOs (`ResolutionRequest`, `ResolutionOutcome`, `BindingSetResponse`, `ChangeDetectionRequest`, `ChangeDetectionResult`) |
-| `repository.py` | Async DB repositories — one per table, using `get_connection()` from `src.configuration`. All are injectable for testing. |
+| `repository.py` | Async DB repositories — one per table, using `get_identity_connection()` from `src.configuration`, the pool for `options:identity_database`. All are injectable for testing. |
 | `contracts.py` | Provider-scope business-key contracts: scope rules, caller authorization, and the conflict/required error types |
 | `policy.py` | `IdentityPolicy` — loads `config/identity_policy.yml` at startup, returns per-entity `EntityPolicy` snapshots, and publishes per-entity `EntityCapability` snapshots for `GET /identity/capabilities` |
 | `service.py` | `IdentityService` — core operations: `get_or_create_scope`, `create_submission`, `resolve_identity`, `bind`, `resolve_batch`, `resolve_and_bind`, `confirm_binding_set`, `associate_change_request`, `detect_change`, `get_binding_set`, `list_scopes`, `register_scope_contracts`, `list_scope_contracts`, `require_registered_contracts` |
@@ -86,6 +86,44 @@ Capabilities come from validated `operations` blocks in `config/identity_policy.
 not from entity-specific code or an implicit default. `POST /identity/resolve` rejects an
 unconfigured entity type or an unsupported operation with HTTP `422` before writing any
 scope, submission, source identity, or tracked identity record.
+
+## Shared Identity Within A Batch
+
+A request can set `shares_identity_with` to the zero-based position of a parent request
+in the same batch. The parent and child must have the same `entity_type`. A reference
+cannot point outside the batch, to the request itself, or to a request that has its own
+reference. A child cannot also set `approved_aggregate_id`. Invalid references return
+HTTP `422` and name the request position and source key.
+
+SIMS applies these rules to a valid group:
+
+1. If no member has a confirmed identity, SIMS allocates at most one identity for the
+   parent and binds each child to it.
+2. If one identity is already bound to any member, SIMS binds the remaining members to
+   that identity without allocating another.
+3. If members are bound to different identities, or any member has an unresolved
+   proposed binding, SIMS rejects the batch with HTTP `409`. The conflict names the
+   affected source keys, and the transaction rolls back.
+
+Child bindings use the `manual` method. Their provenance records the parent's source
+identity UUID as `shared_with_source_identity`. The parent keeps its normal binding
+method. If the parent sets `approved_aggregate_id`, SIMS checks each child against the
+same `bind_existing` operation.
+
+Two requests can resolve to the same source identity, for example when they share one
+key. A binding set holds one binding per source identity, so `binding_count` can be lower
+than the number of requests:
+
+- Requests without `shares_identity_with` that resolve to one source identity, including
+  parents of different groups, are handled as one group under the rules above. SIMS
+  allocates at most one identity for them.
+- A group member whose source identity is already bound to the group's identity gets no
+  second binding.
+- If a group member's source identity would be bound to two different identities, SIMS
+  rejects the batch with HTTP `409`.
+
+`GET /identity/capabilities` reports `shared_identity_requests: true` in capability
+version `1.1`. Callers can check this flag before sending a same-batch reference.
 
 ---
 

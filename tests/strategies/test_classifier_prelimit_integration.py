@@ -494,7 +494,7 @@ def test_both_response_paths_hide_the_flag_and_suppress_the_match(
     """The SQL rows feed the existing repository mock for interactive and batch requests."""
     rows: list[dict[str, Any]] = _fuzzy_rows(bootstrapped, "feature_type", "cafe", 1)
     _enable_feature_type_search(test_provider)
-    test_provider.create_connection_mock(execute=None, fetchall=rows, fetchone=None)
+    test_provider.create_connection_mock(execute=None, fetchall=rows, fetchone=None)  # type: ignore
     client: TestClient = _client()
 
     interactive = client.post(
@@ -694,7 +694,7 @@ def test_context_http_response_exposes_context_match_and_description(
     bootstrapped: DisposablePostgres,
 ) -> None:
     context_rows: list[dict[str, Any]] = _scoped_fuzzy_rows(bootstrapped, "feature", "midden", 10, "Chert")
-    test_provider.create_connection_mock(execute=None, fetchall=context_rows, fetchone=None)
+    test_provider.create_connection_mock(execute=None, fetchall=context_rows, fetchone=None)  # type: ignore
     client: TestClient = _client()
 
     matched = client.post(
@@ -709,7 +709,7 @@ def test_context_http_response_exposes_context_match_and_description(
     assert matched_result[0]["description"].startswith("Context: Chert")
 
     unscoped_rows: list[dict[str, Any]] = _scoped_fuzzy_rows(bootstrapped, "feature", "midden", 10, None)
-    test_provider.create_connection_mock(execute=None, fetchall=unscoped_rows, fetchone=None)
+    test_provider.create_connection_mock(execute=None, fetchall=unscoped_rows, fetchone=None)  # type: ignore
 
     without_context = client.post("/reconcile", json={"queries": {"q0": {"query": "midden", "type": "feature"}}})
     assert without_context.status_code == 200

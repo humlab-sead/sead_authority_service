@@ -1,5 +1,5 @@
 import os
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from contextvars import ContextVar
 from typing import AsyncIterator
 
@@ -16,6 +16,11 @@ from .provider import ConfigStore, get_config_provider
 dotenv.load_dotenv(dotenv_path=os.getenv("ENV_FILE", ".env"))
 
 _ACTIVE_CONNECTION: ContextVar[psycopg.AsyncConnection | None] = ContextVar("active_database_connection", default=None)
+_ACTIVE_IDENTITY_CONNECTION: ContextVar[psycopg.AsyncConnection | None] = ContextVar("active_identity_connection", default=None)
+
+_POOL_KEY = "runtime:connection_pool"
+_IDENTITY_POOL_KEY = "runtime:identity_connection_pool"
+_REQUIRED_IDENTITY_FIELDS: tuple[str, ...] = ("host", "port", "dbname", "user")
 
 
 async def setup_config_store(
@@ -24,7 +29,15 @@ async def setup_config_store(
     env_prefix="SEAD_AUTHORITY",
     env_filename=".env",
     db_opts_path: str | None = "options:database",
+    identity_db_opts_path: str | None = "options:identity_database",
 ) -> None:
+    """Loads the configuration and opens the SEAD and identity connection pools.
+
+    A missing SEAD database block only logs a warning. A missing or incomplete
+    identity database block, or an identity database that cannot be reached,
+    raises an error. The SEAD settings are never used in place of the identity
+    settings.
+    """
 
     config_file: str | None = filename or os.getenv("CONFIG_FILE", "config.yml")
 
@@ -45,16 +58,53 @@ async def setup_config_store(
     # FIXME: This should be done elsewhere  #  pylint: disable=fixme
     configure_logging(cfg.get("logging") or {})
 
+    if identity_db_opts_path:
+        _check_identity_database_options(cfg, identity_db_opts_path)
+
     if db_opts_path:
         if not cfg.get(db_opts_path):
             logger.warning(f"Database options not found in default config at path '{db_opts_path}'")
         else:
             await _setup_connection_pool(cfg, db_opts_path=db_opts_path)
 
+    if identity_db_opts_path:
+        await _setup_identity_connection_pool(cfg, identity_db_opts_path)
+
     logger.info("Config Store initialized successfully.")
 
 
-async def _setup_connection_pool(cfg: ConfigLike, db_opts_path: str) -> None:
+def _check_identity_database_options(cfg: ConfigLike, db_opts_path: str) -> None:
+    """Raises ValueError if the identity database block is absent or incomplete.
+
+    Empty fields are rejected because libpq would fill them with its own
+    defaults, for example when an environment variable is not set.
+    """
+    db_config = cfg.get(db_opts_path)
+    if not db_config:
+        raise ValueError(f"'{db_opts_path}' is not configured. The service needs an identity database.")
+
+    missing: list[str] = [field for field in _REQUIRED_IDENTITY_FIELDS if not str(db_config.get(field) or "").strip()]
+    if missing:
+        raise ValueError(f"'{db_opts_path}' has no value for: {', '.join(missing)}")
+
+
+async def _setup_identity_connection_pool(cfg: ConfigLike, db_opts_path: str) -> None:
+    """Opens the identity pool. Closes all pools and raises if it cannot be opened."""
+    db_config = cfg.get(db_opts_path)
+    target = f"'{db_config['dbname']}' at {db_config['host']}:{db_config['port']}"
+
+    try:
+        await _setup_connection_pool(cfg, db_opts_path=db_opts_path, pool_key=_IDENTITY_POOL_KEY, dsn_key=None)
+    except Exception as e:
+        await _close_pools(cfg)
+        raise RuntimeError(f"Could not connect to identity database {target}") from e
+
+    logger.info(f"Connected to identity database {target} as user '{db_config['user']}'")
+
+
+async def _setup_connection_pool(
+    cfg: ConfigLike, db_opts_path: str, pool_key: str = _POOL_KEY, dsn_key: str | None = "runtime:dsn"
+) -> None:
     """Create and configure async connection pool"""
     db_config = cfg.get(db_opts_path)
 
@@ -82,22 +132,58 @@ async def _setup_connection_pool(cfg: ConfigLike, db_opts_path: str) -> None:
     )
 
     # Explicitly open the pool
-    await pool.open()
-    await pool.wait()
+    try:
+        await pool.open()
+        await pool.wait(timeout=pool_timeout)
+    except Exception:
+        await pool.close()
+        raise
 
-    cfg.update(
-        {
-            "runtime:connection_pool": pool,
-            "runtime:dsn": dsn,
-        }
-    )
+    cfg.update({pool_key: pool})
+    if dsn_key:
+        cfg.update({dsn_key: dsn})
 
     logger.info("Database connection pool initialized successfully")
 
 
 @asynccontextmanager
-async def get_connection() -> AsyncIterator[psycopg.AsyncConnection]:
-    """Get a database connection from the pool with automatic transaction management
+async def _pooled_connection(
+    pool_key: str, active: ContextVar[psycopg.AsyncConnection | None], missing_pool_message: str
+) -> AsyncIterator[psycopg.AsyncConnection]:
+    """Yields a connection from one pool and commits or rolls back its transaction.
+
+    A nested call for the same pool gets the active connection of that pool.
+    """
+    active_connection = active.get()
+    if active_connection is not None:
+        yield active_connection
+        return
+
+    cfg: ConfigLike = get_config_provider().get_config()
+    if not cfg:
+        raise ValueError("Config Store is not configured")
+
+    pool: AsyncConnectionPool | None = cfg.get(pool_key)
+    if not pool:
+        raise ValueError(missing_pool_message)
+
+    async with pool.connection() as conn:
+        token = active.set(conn)
+        try:
+            yield conn
+            # Auto-commit on success
+            await conn.commit()
+        except Exception as e:
+            # Auto-rollback on error
+            await conn.rollback()
+            logger.exception(f"Database transaction error, rolled back: {e}")
+            raise
+        finally:
+            active.reset(token)
+
+
+def get_connection() -> AbstractAsyncContextManager[psycopg.AsyncConnection]:
+    """Get a SEAD database connection from the pool with automatic transaction management
 
     Usage:
         async with get_connection() as conn:
@@ -109,47 +195,28 @@ async def get_connection() -> AsyncIterator[psycopg.AsyncConnection]:
     Nested calls reuse the active connection; only the outer context commits
     or rolls back the transaction.
     """
-    active_connection = _ACTIVE_CONNECTION.get()
-    if active_connection is not None:
-        yield active_connection
-        return
+    return _pooled_connection(_POOL_KEY, _ACTIVE_CONNECTION, "Connection pool not initialized")
 
-    cfg: ConfigLike = get_config_provider().get_config()
-    if not cfg:
-        raise ValueError("Config Store is not configured")
 
-    pool: AsyncConnectionPool | None = cfg.get("runtime:connection_pool")
-    if not pool:
-        raise ValueError("Connection pool not initialized")
+def get_identity_connection() -> AbstractAsyncContextManager[psycopg.AsyncConnection]:
+    """Get an identity database connection, for the `sead_identity` schema
 
-    async with pool.connection() as conn:
-        token = _ACTIVE_CONNECTION.set(conn)
-        try:
-            yield conn
-            # Auto-commit on success
-            await conn.commit()
-        except Exception as e:
-            # Auto-rollback on error
-            await conn.rollback()
-            logger.exception(f"Database transaction error, rolled back: {e}")
-            raise
-        finally:
-            _ACTIVE_CONNECTION.reset(token)
+    Works like get_connection(), but uses the identity database pool. Its
+    transaction is separate from a SEAD database transaction.
+    """
+    return _pooled_connection(_IDENTITY_POOL_KEY, _ACTIVE_IDENTITY_CONNECTION, "Identity connection pool not initialized")
+
+
+async def _close_pools(cfg: ConfigLike) -> None:
+    """Closes the SEAD and identity connection pools that exist."""
+    for pool_key, name in ((_POOL_KEY, "database"), (_IDENTITY_POOL_KEY, "identity database")):
+        pool: AsyncConnectionPool | None = cfg.get(pool_key)
+        if pool:
+            logger.info(f"Closing {name} connection pool...")
+            await pool.close()
+            logger.info(f"Closed {name} connection pool")
 
 
 async def shutdown_connection_pool() -> None:
-    """Close the connection pool gracefully"""
-    cfg: ConfigLike = get_config_provider().get_config()
-    pool: AsyncConnectionPool | None = cfg.get("runtime:connection_pool")
-
-    if pool:
-        logger.info("Closing database connection pool...")
-        await pool.close()
-        logger.info("Database connection pool closed")
-    if not cfg.get("runtime:connection"):
-        _connection_factory = cfg.get("runtime:connection_factory")
-        if not _connection_factory:
-            raise ValueError("Connection factory is not configured")
-        connection = await _connection_factory()
-        cfg.update({"runtime:connection": connection})
-    return cfg.get("runtime:connection")
+    """Close the SEAD and identity connection pools gracefully"""
+    await _close_pools(get_config_provider().get_config())

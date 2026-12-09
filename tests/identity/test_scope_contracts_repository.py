@@ -44,7 +44,7 @@ async def _fake_get_connection(conn: MagicMock):
 
 
 def _patch_connection(conn: MagicMock):
-    return patch("src.identity.repository.get_connection", side_effect=lambda: _fake_get_connection(conn))
+    return patch("src.identity.repository.get_identity_connection", side_effect=lambda: _fake_get_connection(conn))
 
 
 def _row(entity_type: str = "site", keys: list[str] | None = None) -> dict:

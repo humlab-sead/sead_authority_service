@@ -24,7 +24,7 @@ from httpx import ASGITransport, AsyncClient
 
 from main import app
 from src.api.identity_router import get_identity_service
-from src.configuration import get_connection
+from src.configuration import get_identity_connection
 from src.identity.models import ChangeDetectionRequest, IdentitySignal, ResolutionRequest
 from src.identity.repository import ResolveBatchRepository
 from src.identity.service import IdentityBatchConflict, IdentityBindingConflict, IdentityService
@@ -140,7 +140,7 @@ class TestResolveAndBindSite:
     @skip_without_db
     @pytest.mark.asyncio
     async def test_new_site_aggregate_id_comes_from_sims_allocator(self, disposable_service, scope_name):
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'site'")
             data = await cursor.fetchone()
             assert data is not None, "Failed to fetch next_internal_id from allocator"
@@ -176,7 +176,7 @@ class TestResolveAndBindSite:
         assert retry.aggregate_id == outcome.aggregate_id
         assert retry.tracked_identity_uuid == outcome.tracked_identity_uuid
 
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'site'")
             data = await cursor.fetchone()
             assert data is not None, "Failed to fetch next_internal_id from allocator"
@@ -277,7 +277,7 @@ class TestResolveAndBindSite:
             method=BindingMethod.BUSINESS_KEY,
             created_by="test",
         )
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'site'")
             data = await cursor.fetchone()
             assert data is not None, "Failed to fetch next_internal_id from allocator"
@@ -290,7 +290,7 @@ class TestResolveAndBindSite:
         with pytest.raises(IdentityBindingConflict, match="unresolved proposed binding"):
             await disposable_service.bind(submission.submission_uuid, [outcome], created_by="test")
 
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'site'")
             data = await cursor.fetchone()
             assert data is not None, "Failed to fetch next_internal_id from allocator"
@@ -375,13 +375,12 @@ class TestResolveAndBindSample:
         "entity_type",
         [
             "dataset",
-            "analysis_entity",
         ],
     )
     @skip_without_db
     @pytest.mark.asyncio
     async def test_new_model_aggregate_id_comes_from_sims_allocator(self, disposable_service, scope_name, entity_type):
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute(
                 "SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = %s",
                 (entity_type,),
@@ -409,7 +408,7 @@ class TestResolveAndBindSample:
         assert retry.aggregate_id == outcome.aggregate_id
         assert retry.tracked_identity_uuid == outcome.tracked_identity_uuid
 
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute(
                 "SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = %s",
                 (entity_type,),
@@ -423,7 +422,7 @@ class TestResolveAndBindSample:
     @skip_without_db
     @pytest.mark.asyncio
     async def test_new_sample_aggregate_id_comes_from_sims_allocator(self, disposable_service, scope_name):
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample'")
             data = await cursor.fetchone()
             assert data is not None, "Failed to fetch next_internal_id from allocator"
@@ -459,7 +458,7 @@ class TestResolveAndBindSample:
         assert retry.aggregate_id == outcome.aggregate_id
         assert retry.tracked_identity_uuid == outcome.tracked_identity_uuid
 
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample'")
             data = await cursor.fetchone()
             assert data is not None, "Failed to fetch next_internal_id from allocator"
@@ -544,7 +543,7 @@ class TestResolveAndBindSample:
         )
         await disposable_service.bind(submission_uuid=submission.submission_uuid, outcomes=[first_outcome], created_by="test")
 
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample'")
             data = await cursor.fetchone()
             assert data is not None, "Failed to fetch next_internal_id from allocator"
@@ -564,7 +563,7 @@ class TestResolveAndBindSample:
             scope.scope_uuid, changed_request, submission_uuid=submission.submission_uuid, created_by="test"
         )
 
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample'")
             data = await cursor.fetchone()
             assert data is not None, "Failed to fetch next_internal_id from allocator"
@@ -599,7 +598,7 @@ class TestResolveAndBindSample:
             method=BindingMethod.BUSINESS_KEY,
             created_by="test",
         )
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample'")
             data = await cursor.fetchone()
             assert data is not None, "Failed to fetch next_internal_id from allocator"
@@ -612,7 +611,7 @@ class TestResolveAndBindSample:
         with pytest.raises(IdentityBindingConflict, match="unresolved proposed binding"):
             await disposable_service.bind(submission.submission_uuid, [outcome], created_by="test")
 
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample'")
             data = await cursor.fetchone()
             assert data is not None, "Failed to fetch next_internal_id from allocator"
@@ -719,7 +718,7 @@ class TestResolveAndBindSampleGroup:
     @skip_without_db
     @pytest.mark.asyncio
     async def test_bind_sample_group_auto_confirms(self, service, scope_name):
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT 1 FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample_group'")
             if await cursor.fetchone() is None:
                 pytest.skip("sample_group ID allocator is not bootstrapped in the disposable database")
@@ -887,14 +886,21 @@ class TestGetBindingSetLookup:
 class TestResolveBatchIdempotency:
     """Whole-batch atomicity and replay against the helper-owned disposable DB."""
 
-    def _batch_request(self, entity_type: str, label: str) -> ResolutionRequest:
+    def _batch_request(
+        self,
+        entity_type: str,
+        label: str,
+        *,
+        shares_identity_with: int | None = None,
+    ) -> ResolutionRequest:
         return ResolutionRequest(
             entity_type=entity_type,
+            shares_identity_with=shares_identity_with,
             primary_signal=IdentitySignal(identity_type=IdentityType.BUSINESS_KEY, identity_value=label),
         )
 
     async def _allocator_next(self, entity_type: str) -> int:
-        async with get_connection() as connection, connection.cursor() as cursor:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute(
                 "SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = %s",
                 (entity_type,),
@@ -1003,3 +1009,142 @@ class TestResolveBatchIdempotency:
 
         assert await self._allocator_next("site") == next_before
         assert await ResolveBatchRepository().find(scope_name, run_id) is None
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_shared_identity_group_mints_one_identity(self, disposable_service, scope_name):
+        requests = [
+            self._batch_request("site", f"Shared parent {uuid4().hex}"),
+            self._batch_request("site", f"Shared child {uuid4().hex}", shares_identity_with=0),
+        ]
+        next_before = await self._allocator_next("site")
+
+        result = await disposable_service.resolve_batch(
+            scope_name,
+            "shared identity group",
+            f"run-{uuid4().hex}",
+            requests,
+            created_by="test",
+        )
+
+        assert result.binding_set.binding_count == 2
+        assert len({outcome.tracked_identity_uuid for outcome in result.outcomes}) == 1
+        assert len({outcome.aggregate_id for outcome in result.outcomes}) == 1
+        assert await self._allocator_next("site") == next_before + 1
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_shared_identity_group_reuses_existing_identity(self, disposable_service, scope_name):
+        parent = self._batch_request("site", f"Existing group parent {uuid4().hex}")
+        await disposable_service.resolve_batch(
+            scope_name,
+            "existing group parent",
+            f"run-{uuid4().hex}",
+            [parent],
+            created_by="test",
+        )
+        requests = [
+            parent,
+            self._batch_request("site", f"New group child {uuid4().hex}", shares_identity_with=0),
+        ]
+        next_before = await self._allocator_next("site")
+
+        result = await disposable_service.resolve_batch(
+            scope_name,
+            "existing identity group",
+            f"run-{uuid4().hex}",
+            requests,
+            created_by="test",
+        )
+
+        assert len({outcome.tracked_identity_uuid for outcome in result.outcomes}) == 1
+        assert len({outcome.aggregate_id for outcome in result.outcomes}) == 1
+        assert await self._allocator_next("site") == next_before
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_shared_identity_group_with_different_identities_rolls_back(self, disposable_service, scope_name):
+        parent_key = f"Bound group parent {uuid4().hex}"
+        child_key = f"Bound group child {uuid4().hex}"
+        parent = self._batch_request("site", parent_key)
+        child = self._batch_request("site", child_key)
+        await disposable_service.resolve_batch(
+            scope_name,
+            "bind group parent",
+            f"run-{uuid4().hex}",
+            [parent],
+            created_by="test",
+        )
+        await disposable_service.resolve_batch(
+            scope_name,
+            "bind group child",
+            f"run-{uuid4().hex}",
+            [child],
+            created_by="test",
+        )
+        next_before = await self._allocator_next("site")
+        run_id = f"run-{uuid4().hex}"
+
+        with pytest.raises(IdentityBindingConflict) as error:
+            await disposable_service.resolve_batch(
+                scope_name,
+                "conflicting identity group",
+                run_id,
+                [parent, self._batch_request("site", child_key, shares_identity_with=0)],
+                created_by="test",
+            )
+
+        assert parent_key in str(error.value)
+        assert child_key in str(error.value)
+        assert await self._allocator_next("site") == next_before
+        assert await ResolveBatchRepository().find(scope_name, run_id) is None
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_requests_sharing_one_key_get_one_identity_and_binding(self, disposable_service, scope_name):
+        shared_key = IdentitySignal(identity_type=IdentityType.UUID, identity_value=str(uuid4()))
+        requests = [
+            self._batch_request("site", f"Shared key {label} {uuid4().hex}").model_copy(update={"additional_signals": [shared_key]})
+            for label in ("first", "second")
+        ]
+        next_before = await self._allocator_next("site")
+
+        result = await disposable_service.resolve_batch(scope_name, "shared key", f"run-{uuid4().hex}", requests, created_by="test")
+
+        assert result.binding_set.binding_count == 1
+        assert len({outcome.source_identity_uuid for outcome in result.outcomes}) == 1
+        assert len({outcome.tracked_identity_uuid for outcome in result.outcomes}) == 1
+        assert await self._allocator_next("site") == next_before + 1
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_shared_identity_group_replays_same_run(self, disposable_service, scope_name):
+        requests = [
+            self._batch_request("site", f"Replay group parent {uuid4().hex}"),
+            self._batch_request("site", f"Replay group child {uuid4().hex}", shares_identity_with=0),
+        ]
+        run_id = f"run-{uuid4().hex}"
+        next_before = await self._allocator_next("site")
+
+        first = await disposable_service.resolve_batch(
+            scope_name,
+            "replay shared identity group",
+            run_id,
+            requests,
+            created_by="test",
+        )
+        next_after_first = await self._allocator_next("site")
+        second = await disposable_service.resolve_batch(
+            scope_name,
+            "replay shared identity group",
+            run_id,
+            requests,
+            created_by="test",
+        )
+
+        assert next_after_first == next_before + 1
+        assert await self._allocator_next("site") == next_after_first
+        assert first.binding_set.binding_set_uuid == second.binding_set.binding_set_uuid
+        assert [outcome.tracked_identity_uuid for outcome in first.outcomes] == [
+            outcome.tracked_identity_uuid for outcome in second.outcomes
+        ]

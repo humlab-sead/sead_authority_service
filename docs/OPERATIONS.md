@@ -37,9 +37,12 @@ The Compose service reads runtime variables from `~/container/.env`. `make setup
 | `SEAD_AUTHORITY_IMAGE_TAG`                                      | GHCR image tag pulled and run by this deployment                         |
 | `SEAD_AUTHORITY_PORT`                                           | Host port mapped to container port `8000` (default `8024`)               |
 | `SEAD_AUTHORITY_CONTAINER_UID` / `SEAD_AUTHORITY_CONTAINER_GID` | Deployment account IDs used by the container process                     |
-| `SEAD_AUTHORITY_OPTIONS_DATABASE_*`                             | PostgreSQL database name, host, port, user, and password                 |
+| `SEAD_AUTHORITY_OPTIONS_DATABASE_*`                             | SEAD database name, host, port, user, and password                       |
+| `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*`                    | The same five values for the database that holds `sead_identity`         |
 | `LLM_PROVIDER`, `OPENAI_*`, `ANTHROPIC_*`, `OLLAMA_*`           | LLM provider selection and settings                                      |
 | `GEONAMES_USERNAME`                                             | GeoNames service account, when used                                      |
+
+The service connects to two databases. Identity requests use the one in `options:identity_database`; reconciliation and record lookups use the one in `options:database`. Both may name the same database. The identity setting is required: the service does not start when its `host`, `port`, `dbname` or `user` is empty or the database cannot be reached, and it never uses the SEAD setting instead. An empty password lets libpq use its password file. The startup log names the identity database, host, port and user. A mounted `config.yml` must contain the `options:identity_database` block.
 
 The `config/` directory is mounted read-only at `/app/config/`. `config.yml` includes the entity and prompt configuration files, and `identity_policy.yml` supplies the SIMS identity policy read by `/identity/capabilities` and `/identity/resolve`; keep these files together or preserve their configured paths. Compose maps `host.docker.internal` to the host gateway. Use that database hostname when PostgreSQL runs on the deployment host; use the database's normal network hostname when it runs elsewhere.
 
@@ -232,7 +235,7 @@ Interactive search returns literal, case- and accent-insensitive substrings of c
 
 `country` is a simple classifier defined in `config/entities.yml` over tracked locations. `authority.country` exposes the `location_type_id = 1` subset of `public.tbl_locations`, and marked search calls `authority.fuzzy_country(text, integer, double precision, double precision)`. It uses the same candidate conversion as the other simple classifiers, so duplicate normalized labels are not marked as matches. `feature_type` uses `authority.feature_type` and `authority.fuzzy_feature_type`. When enabled, `POST /reconcile/verify-candidates` verifies these types with the same typed lookup as details and does not consult SIMS policy; `site` behavior is unchanged.
 
-`authority.country` and `authority.fuzzy_country` are defined in `schema/generated/country.sql` and are included in the deploy bundle. Code and configuration can land first; the `country` routes fail against a database that has not had the rebuilt `schema/__deploy__.sql` applied. Apply the rebuilt bundle as part of that deployment, then enable `country`.
+`authority.country` and `authority.fuzzy_country` are defined in `schema/generated/country.sql` and are included in the deploy bundle. Code and configuration can land first; the `country` routes fail against a database that has not had the rebuilt `schema/authority_schema.sql` applied. Apply the rebuilt bundle as part of that deployment, then enable `country`.
 
 To rebuild only the bundle from files that are already generated, without re-running the generator or deleting `schema/generated/`, run `make generate-schema-bundle` or `./schema/create_schema.sh --bundle-only`. The default `./schema/create_schema.sh` deletes `schema/generated/` and regenerates it before building the bundle, so use `--bundle-only` when the generated files are already current.
 
@@ -256,10 +259,11 @@ Changing a capability is configuration-only: set its switch to `false` to disabl
 
 `extend.property_settings` lists each property with the `entity_types` it serves. A supported type with no property entries, such as `feature_type`, is valid and matches by label only.
 
-`schema/sql/grants.sql` gives every database role `USAGE` on `authority`, `SELECT` on its tables and views, and `EXECUTE` on its routines. The generator writes it after the schema objects, because the schema is recreated on deployment. Check the deployed privileges as the service role named by `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`:
+`schema/sql/grants.sql` gives every database role `USAGE` on `authority`, `SELECT` on its tables and views, and `EXECUTE` on its routines. It also gives every role `USAGE` on `public`, which a database built from empty does not have. The generator writes it after the schema objects, because the schema is recreated on deployment. Check the deployed privileges as the service role named by `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`:
 
 ```sql
 select has_schema_privilege(current_user, 'authority', 'usage');
+select has_schema_privilege(current_user, 'public', 'usage');
 select has_function_privilege(current_user, 'authority.fuzzy_feature_type(text,integer)', 'execute');
 select has_function_privilege(current_user, 'authority.fuzzy_country(text,integer,double precision,double precision)', 'execute');
 select has_table_privilege(current_user, 'authority.feature_type', 'select');
@@ -268,7 +272,7 @@ select has_table_privilege(current_user, 'authority.location', 'select');
 
 A `false` result or `permission denied for schema authority` means the grants are missing. Regenerate and redeploy the schema through the approved database process.
 
-`authority.fuzzy_location` is `SECURITY INVOKER` and also reads `public.tbl_location_types` to filter by location type. A role that has only the `authority` grants can execute the function but receives `permission denied for table tbl_location_types`. Grant `SELECT` on that table through the database's normal role policy; `schema/sql/grants.sql` covers the `authority` schema only. `authority.fuzzy_feature_type` and `authority.fuzzy_country` read only `authority` objects.
+`authority.fuzzy_location` is `SECURITY INVOKER` and also reads `public.tbl_location_types` to filter by location type. A role that has only the `authority` grants can execute the function but receives `permission denied for table tbl_location_types`. Grant `SELECT` on that table through the database's normal role policy; `schema/sql/grants.sql` grants no access to `public` tables. `authority.fuzzy_feature_type` and `authority.fuzzy_country` read only `authority` objects.
 
 ### Classifier schema, configuration, and code release order
 
@@ -317,6 +321,8 @@ If the health check fails, review `make logs` and the systemd user journal befor
 ## Backup and Recovery
 
 The service stores application data in PostgreSQL; the database operations team owns database backup and recovery. Back up the runtime `config/` and `.env` files through the host's approved backup process. The `.env` file contains credentials and must remain protected during backup and restore. Reapply the deployment user's ownership and restrictive permissions before restarting the service.
+
+The identity database, which holds the `sead_identity` schema, contains issued IDs and bindings that cannot be regenerated. The `authority` schema can be recreated from SEAD data. See the [SIMS Operations Guide](SIMS/OPERATIONS.md#backing-up-the-identity-database) for backup recommendations, [restore steps](SIMS/OPERATIONS.md#restoring-an-older-backup) and how to copy the database.
 
 ---
 

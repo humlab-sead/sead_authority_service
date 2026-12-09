@@ -55,6 +55,7 @@ Edit `~/container/.env` and keep mode `0600`.
 - [ ] `SEAD_AUTHORITY_IMAGE_TAG` set to the tag being deployed.
 - [ ] `SEAD_AUTHORITY_CONTAINER_UID` and `SEAD_AUTHORITY_CONTAINER_GID` set to `id -u` and `id -g` of the deployment account.
 - [ ] `SEAD_AUTHORITY_OPTIONS_DATABASE_*` set for the target database.
+- [ ] `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` set for the database that holds `sead_identity`. The service does not start without them. The identity backup and restore scripts read these too.
 - [ ] `LLM_PROVIDER` and that provider's settings set when LLM-backed strategies are enabled.
 - [ ] `GEONAMES_USERNAME` set when GeoNames lookups are used.
 - [ ] No credentials committed to the repository.
@@ -66,6 +67,7 @@ Edit `~/container/.env` and keep mode `0600`.
 `~/container/config/` is mounted read-only at `/app/config/`. Verify it before pulling the new image.
 
 - [ ] `config.yml`, `entities.yml`, and `prompts.yml` are present.
+- [ ] `config.yml` has the `options:identity_database` block.
 - [ ] `identity_policy.yml` is present. `GET /identity/capabilities` and `POST /identity/resolve` fail with `FileNotFoundError` when it is missing.
 - [ ] The mounted `entities.yml` sets `reconciliation: simple` for every classifier registered by the image tag being deployed. The current inventory is 45 entries.
 - [ ] `options:reconciliation:label_threshold` and `options:reconciliation:description_threshold` in `config.yml` are numbers greater than 0 and at most 1.
@@ -88,13 +90,22 @@ and source commit.
 
 ## 6. Database schema
 
-Generate and deploy from a checkout:
+Each schema is deployed to its own database. See the [SIMS Operations Guide](SIMS/OPERATIONS.md#deployment).
+
+**SEAD database:** generate and deploy `authority` from a checkout:
 
 ```bash
-schema/create_schema.sh --deploy --schema both --database <db> --host <host> --user <user>
+schema/create_schema.sh --deploy --schema authority --database <sead-db> --host <host> --user <user>
+```
+
+**Identity database:** when the release adds identity scripts, [upgrade it](SIMS/OPERATIONS.md#upgrading-the-identity-database) with the `sead_identity.sql` of a `main` release, after trying it on a copy and taking a dump:
+
+```bash
+psql -X -h <host> -U <user> -d <identity-db> -v ON_ERROR_STOP=1 -f sead_identity.sql
 ```
 
 - [ ] `create_schema.sh` reports a successful deploy.
+- [ ] The identity database is up to date: running the file again applies no script.
 - [ ] Match functions exist for the enabled types:
 
 ```sql
