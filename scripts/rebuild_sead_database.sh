@@ -4,8 +4,11 @@
 # Steps (humlab-sead/sead-deployment#3):
 #   1. Create the sead_authority role if it is missing
 #   2. Rebuild the database, with the command given after --
-#   3. Run authority.sql
+#   3. Run authority.sql (not with --skip-authority)
 #   4. Check that sead_authority has access
+#
+# With --skip-authority, the rebuild command must create the authority schema itself, as SEAD
+# Change Control does with the change request 20261209_DDL_ADD_AUTHORITY_SCHEMA.
 #
 # Identities are stored in the identity database, which is never rebuilt, so this script neither
 # backs up nor restores them. It stops if the database to rebuild has a sead_identity schema.
@@ -33,6 +36,9 @@ Example:
 --rebuild-dir DIR    Directory to run the rebuild command in (default: current directory).
 --release TAG        Release to take authority.sql from (default: schema-staging).
 --sql-dir DIR        Use authority.sql from DIR instead of downloading it.
+--skip-authority     Do not download or run authority.sql. Use it when the rebuild command installs
+                     the authority schema, so that a different copy does not replace it. The check
+                     in step 4 still requires the schema to exist.
 --discard-identity-schema
                      Rebuild even though the database has a sead_identity schema, which is then
                      destroyed. Only when there is nothing in it to keep.
@@ -63,6 +69,7 @@ rebuild_dir="."
 release="schema-staging"
 sql_dir=""
 discard_identity="no"
+skip_authority="no"
 confirm="yes"
 
 while [[ $# -gt 0 ]]; do
@@ -70,6 +77,7 @@ while [[ $# -gt 0 ]]; do
         --help) usage; exit 0 ;;
         --yes) confirm="no"; shift ;;
         --discard-identity-schema) discard_identity="yes"; shift ;;
+        --skip-authority) skip_authority="yes"; shift ;;
         --database | --host | --port | --user | --release | --rebuild-dir | --sql-dir)
             [[ $# -ge 2 ]] || fail "$1 needs a value"
             option="${1#--}"
@@ -104,13 +112,15 @@ work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 
 # Fetch the SQL file before anything is changed, so a download problem cannot stop a half-done rebuild.
-if [[ -z "$sql_dir" ]]; then
-    sql_dir="$work_dir"
-    curl -fsSL -o "$sql_dir/authority.sql" "$releases/$release/authority.sql" ||
-        fail "Cannot download authority.sql from release $release"
+if [[ "$skip_authority" == "no" ]]; then
+    if [[ -z "$sql_dir" ]]; then
+        sql_dir="$work_dir"
+        curl -fsSL -o "$sql_dir/authority.sql" "$releases/$release/authority.sql" ||
+            fail "Cannot download authority.sql from release $release"
+    fi
+    [[ -s "$sql_dir/authority.sql" ]] || fail "Missing $sql_dir/authority.sql"
+    log "authority.sql: $(head -n 1 "$sql_dir/authority.sql")"
 fi
-[[ -s "$sql_dir/authority.sql" ]] || fail "Missing $sql_dir/authority.sql"
-log "authority.sql: $(head -n 1 "$sql_dir/authority.sql")"
 
 if [[ "$discard_identity" == "no" ]] && has_identity_schema; then
     fail "$database has a sead_identity schema, which the rebuild would destroy.
@@ -134,9 +144,13 @@ fi
 log "2/4 Rebuilding $database"
 (cd "$rebuild_dir" && "${rebuild[@]}") || fail "The rebuild command failed"
 
-log "3/4 Installing authority"
-psql -X --host="$host" --port="$port" --username="$user" --dbname="$database" -v ON_ERROR_STOP=1 -q \
-    -f "$sql_dir/authority.sql" >/dev/null
+if [[ "$skip_authority" == "yes" ]]; then
+    log "3/4 Skipping authority.sql: the rebuild command installs the authority schema"
+else
+    log "3/4 Installing authority"
+    psql -X --host="$host" --port="$port" --username="$user" --dbname="$database" -v ON_ERROR_STOP=1 -q \
+        -f "$sql_dir/authority.sql" >/dev/null
+fi
 
 log "4/4 Checking access"
 for schema in public authority; do

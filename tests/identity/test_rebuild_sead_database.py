@@ -137,3 +137,46 @@ def test_stops_when_the_database_name_is_not_confirmed(database: str, sql_dir: P
     assert result.returncode != 0
     assert "Not confirmed" in result.stderr
     assert not marker.exists()
+
+
+def test_skip_authority_leaves_the_schema_to_the_rebuild_command(database: str) -> None:
+    """With --skip-authority nothing is downloaded: the release named here does not exist."""
+    create_authority = f"psql -w -d {database} -c 'create schema authority; grant usage on schema authority to public'"
+    command = ["sh", "-c", " && ".join([*rebuild_command(database)[2:], create_authority])]
+    args = [
+        str(SCRIPT),
+        "--database", database,
+        "--host", os.environ["PGHOST"],
+        "--port", os.environ["PGPORT"],
+        "--user", os.environ["PGUSER"],
+        "--release", "no-such-release",
+        "--skip-authority",
+        "--yes",
+        "--",
+        *command,
+    ]  # fmt: skip
+
+    result = subprocess.run(args, capture_output=True, text=True, check=False)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Skipping authority.sql" in result.stdout
+    assert has_schema(database, "authority")
+
+
+def test_skip_authority_still_fails_when_the_rebuild_command_creates_no_authority_schema(database: str) -> None:
+    args = [
+        str(SCRIPT),
+        "--database", database,
+        "--host", os.environ["PGHOST"],
+        "--port", os.environ["PGPORT"],
+        "--user", os.environ["PGUSER"],
+        "--skip-authority",
+        "--yes",
+        "--",
+        *rebuild_command(database),
+    ]  # fmt: skip
+
+    result = subprocess.run(args, capture_output=True, text=True, check=False)
+
+    assert result.returncode != 0
+    assert not has_schema(database, "authority")

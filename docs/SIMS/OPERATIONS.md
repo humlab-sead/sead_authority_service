@@ -152,7 +152,9 @@ This only prevents an ID from being issued twice. It recovers nothing.
 
 `authority` is rebuilt from SEAD data, so it needs no backup. The `sead_authority` role needs membership in `sead_read`, so that it can read the SEAD tables. Use it as `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`.
 
-Releases from `main`, and the `schema-staging` pre-release built from `staging`, carry `authority.sql`:
+**With SEAD Change Control:** the change request `20261209_DDL_ADD_AUTHORITY_SCHEMA` in the `subsystem` project installs `authority`, and is scheduled in the `@2026.10` release. `bin/deploy-staging` then installs the schema as part of a deployment that includes it, and nothing is run afterwards. The change request holds a copy of `authority.sql`, so a change to the schema in this repository needs a new change request with a new copy. Do not run `authority.sql` from `schema-staging` over such a database: it may differ from the copy and the two would no longer match.
+
+For other databases, such as local and test databases, and for deployments without that change request, install it as follows. Releases from `main`, and the `schema-staging` pre-release built from `staging`, carry `authority.sql`:
 
 ```
 https://github.com/humlab-sead/sead_authority_service/releases/latest/download/authority.sql
@@ -176,6 +178,8 @@ Both drop and recreate `authority` with `CASCADE`, create the required extension
 scripts/rebuild_sead_database.sh --database "$DB_NAME" --host "$DB_HOST" --port "$DB_PORT" --user "$DB_USER" \
   --rebuild-dir ../sead_change_control -- ./bin/deploy-staging <its options>
 ```
+
+When the rebuild command installs `authority` itself, as SEAD Change Control does for a release that contains the change request above, add `--skip-authority`. The script then neither downloads nor runs `authority.sql`, and the access check still fails if the schema does not exist.
 
 It asks for the database name before changing anything. It stops if the database has a `sead_identity` schema, which the rebuild would destroy. `--help` lists the options.
 
