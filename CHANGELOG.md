@@ -1,3 +1,10 @@
+## [2.0.2](https://github.com/humlab-sead/sead_authority_service/compare/v2.0.1...v2.0.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **config:** allow new feature_type identities as on the host ([6480dcb](https://github.com/humlab-sead/sead_authority_service/commit/6480dcbe25a51b63504fafc72cca8536c3b2fa56))
+
 ## [2.0.1](https://github.com/humlab-sead/sead_authority_service/compare/v2.0.0...v2.0.1) (2026-12-09)
 
 
