@@ -2,7 +2,7 @@
 
 ## Phase Summary
 
-**Goal:** The running instance uses the identity database before any real identity is written, and the staging instance joins it when it is installed.
+**Goal:** The running instance uses the identity database before any real identity is written. The staging instance is not part of this phase.
 
 **Readiness:** Ready. Release `v2.0.0` (2026-12-09) contains Phase 1 and Phase 2 and has `authority.sql` and `sead_identity.sql` attached. Work on the running instance started on 2026-12-08, before the release; see the [Implementation Record](#implementation-record). The identity database was installed from `dev`, so its scripts must be compared with the release, or the database installed again from it, before the first real write. No other decision is open.
 
@@ -19,7 +19,7 @@
 **Acceptance criteria**
 
 - [x] `PH3-AC-1` (from `P-AC-6`) Operations has the backup recommendations and restore steps before the first real write.
-- [ ] `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup, and the settings and checks for the staging instance are recorded.
+- [ ] `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup.
 - [ ] `PH3-AC-3` (from `P-AC-1`) No SEAD database has a `sead_identity` schema.
 
 If the repository or a server does not match a finding below, stop and report it. Do not design a replacement or widen the scope.
@@ -39,7 +39,6 @@ If the repository or a server does not match a finding below, stop and report it
 | `src/configuration/setup.py` | Startup logs `Connected to identity database <target> as user '<user>'`. It checks the connection, not the schema. | Check both the log line and the installed schema. |
 | `deployment/container/Makefile::setup` | Setup keeps an existing mounted `config.yml`. | The `options:identity_database` block must be added by hand. |
 | `deployment/container/bin/scheduled_identity_backup.sh`, `deployment/scripts/sync-to-deploy` | The current script reads the identity variables; an older bundle backs up the SEAD database. | Sync the bundle before changing `.env`. |
-| `deployment/container/README.md`, "Separate staging instance on the same host" | It says nothing about the identity database. | Record the staging settings and checks there. |
 | `schema/create_schema.sh` | `--schema` defaults to `both`. | The staging install uses `authority.sql` or `--schema authority`. |
 
 ## Scope
@@ -92,17 +91,17 @@ If the repository or a server does not match a finding below, stop and report it
 
 **Completion evidence:** `V-4` passes.
 
-### Area 3: Switch the running instance and prepare staging
+### Area 3: Switch the running instance
 
 **Objective:** The running instance and its daily backup use the identity database.
 
-**Affected code:** `deployment/container/README.md`.
+**Affected code:** None; the change is made on the deployment account.
 
-**Dependencies:** Area 2. `T3.2` has none.
+**Dependencies:** Area 2.
 
 **Tasks:**
 
-* [ ] `T3.1` **Change:** Switch the running instance and its backup.
+* [x] `T3.1` **Change:** Switch the running instance and its backup.
   * **Target:** the deployment account's `~/container`.
   * **Implementation:**
     1. Check out the released revision and run `deployment/scripts/sync-to-deploy <account>`.
@@ -111,18 +110,8 @@ If the repository or a server does not match a finding below, stop and report it
     4. Run `make restart`, then `make backup`, then `make backup-enable`.
   * **Constraints:** Sync before editing `.env`. Do not send requests to `/identity/resolve`.
   * **Validation:** `V-5`, `V-6`.
-* [ ] `T3.2` **Change:** Record the staging instance settings and checks.
-  * **Target:** `deployment/container/README.md`, "Separate staging instance on the same host".
-  * **Current → required:** No mention of the identity database → the staging instance uses the shared identity database from its first start.
-  * **Implementation:** State that:
-    * `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` name the same identity database as the other instance, not a copy, because staging does real work. Tests and experiments still use a copy.
-    * Its SEAD database gets only the `authority` schema: from SEAD Change Control (`20261209_DDL_ADD_AUTHORITY_SCHEMA`, scheduled in `@2026.10`), or from `authority.sql` where change control is not used. Do not run `sead_identity.sql` there, or `create_schema.sh` without `--schema authority`.
-    * The identity database is not installed or upgraded from a `staging` build.
-    * After the first start: both instances log the same identity database; `GET /identity/scopes` returns the same `scope_uuid` values on both; the staging SEAD database has no `sead_identity` schema.
-  * **Constraints:** No server details. Link to the SIMS guide instead of repeating it.
-  * **Validation:** `V-8`.
 
-**Completion evidence:** `V-5`, `V-6` and `V-8` pass.
+**Completion evidence:** `V-5` and `V-6` pass.
 
 ### Area 4: Remove the old schema
 
@@ -163,7 +152,7 @@ If the repository or a server does not match a finding below, stop and report it
 | Criterion | Milestone | Task IDs | Validation IDs | Expected evidence |
 |---|---|---|---|---|
 | `PH3-AC-1` | `VM-6` | `T1.2` | `V-2` | The date operations received both sections, before any real write. |
-| `PH3-AC-2` | `VM-7` | `T1.1`, `T2.1`, `T3.1`, `T3.2` | `V-1`, `V-4`, `V-5`, `V-6`, `V-8` | The running instance logs the identity database; the staging settings are documented. |
+| `PH3-AC-2` | `VM-7` | `T1.1`, `T2.1`, `T3.1` | `V-1`, `V-4`, `V-5`, `V-6` | The running instance logs the identity database. |
 | `PH3-AC-3` | `VM-7` | `T1.3`, `T4.1` | `V-3`, `V-7` | Only the identity database has the schema. |
 
 ## Validation And Testing
@@ -177,7 +166,6 @@ If the repository or a server does not match a finding below, stop and report it
 | `V-5` | Running instance | `make healthcheck`; search the log for `Connected to identity database`; `GET /identity/capabilities`; compare `scope_uuid` from `GET /identity/scopes` with `sead_identity.source_scopes` in the identity database | `PH3-AC-2`, `VM-7` | Alive; the log names the identity database; UUIDs match | Not run: not switched |
 | `V-6` | Daily backup | `make backup`; `systemctl --user list-timers sead-identity-backup.timer` | `PH3-AC-2` | A dump named after the identity database; the timer is scheduled | Not run: not switched |
 | `V-7` | Remaining schemas, on both SEAD database servers | `for db in $(psql -d postgres -Atc "select datname from pg_database where datallowconn and not datistemplate"); do psql -d "$db" -Atc "select current_database() from pg_namespace where nspname = 'sead_identity'"; done`, with the server's connection options on both `psql` calls and no connection errors | `PH3-AC-3`, `VM-7` | Only the identity database is printed | Not run: needs server access |
-| `V-8` | Staging documentation | Compare the README text with `T3.2`, the scripts and the SIMS guide; read the diff for server details | `PH3-AC-2` | All four statements present; no server details | Not run: not written |
 
 ## Deliverables
 
@@ -186,9 +174,8 @@ If the repository or a server does not match a finding below, stop and report it
 | Release | `main` release `NEW` | `T1.1` | `V-1` |
 | Identity database | SEAD PostgreSQL server `NEW` | `T2.1` | `V-4` |
 | Switched instance and backup | deployment account `~/container` | `T3.1` | `V-5`, `V-6` |
-| Staging settings and checks | `deployment/container/README.md` | `T3.2` | `V-8` |
 | Old schema removed | SEAD database | `T4.1` | `V-7` |
-| Record of results | this file, `NEW` section "Implementation Record" | all | Dates and pass or fail for `V-1` to `V-8` |
+| Record of results | this file, `NEW` section "Implementation Record" | all | Dates and pass or fail for `V-1` to `V-7` |
 
 ## Progress Tracker
 
@@ -196,16 +183,16 @@ If the repository or a server does not match a finding below, stop and report it
 |---|---|---|---|
 | 1. Release and hand over | Done | None | `T1.1` (`v2.0.0`), `T1.2` and `T1.3` done |
 | 2. Identity database | Done | `T1.1`, `T1.3` | Installed from `dev`, not a release; see the Implementation Record |
-| 3. Switch and staging record | In progress | Area 2 | `T3.1` done with the `staging` image; `T3.2` open |
+| 3. Switch the running instance | Done | Area 2 | `T3.1` done; the instance still runs the `staging` image |
 | 4. Remove the old schema | Done | `T3.1` | Removed from the instance's SEAD database; an old development database still has it |
 
 ## Definition Of Done
 
-- [ ] `PH3-AC-1` to `PH3-AC-3` have recorded results from `V-1` to `V-8`.
+- [ ] `PH3-AC-1` to `PH3-AC-3` have recorded results from `V-1` to `V-7`.
 - [ ] All areas and deliverables are complete.
 - [ ] The running instance passes the release checklist's post-deployment checks.
 - [ ] No identity was written during the phase.
-- [ ] The staging instance check is noted as follow-up work.
+- [x] The staging instance check is noted as follow-up work.
 - [ ] No server details were committed.
 
 ## Risks And Open Questions
@@ -213,7 +200,7 @@ If the repository or a server does not match a finding below, stop and report it
 - **Allocation fails until the backfill.** The new database has no allocator rows, so a request that needs a new ID returns an error. This is intended; do not add rows by hand to silence it.
 - **Dropping the wrong schema.** The old and new schemas share a name and a server. The check in `T4.1` and the rollback run guard against this.
 - **Other users of the old schema.** A developer setup or tool that names the old database for identity data will start but fail on identity requests after `T4.1`.
-- **Follow-up.** When the staging instance is installed, run the checks recorded by `T3.2` and note the date here.
+- **Follow-up.** The staging instance is not part of this phase. When it is installed, it must use the same identity database from its first start and get only the `authority` schema, from SEAD Change Control (`20261209_DDL_ADD_AUTHORITY_SCHEMA`) or `authority.sql`. Then check that both instances log the same identity database, that `GET /identity/scopes` returns the same `scope_uuid` values, and that its SEAD database has no `sead_identity` schema. Write this in `deployment/container/README.md` then.
 
 No open question changes the implementation.
 
@@ -230,7 +217,6 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 | `V-5` | Pass: `/is_alive` answers; the log names the identity database after the restarts on 2026-12-08 and 2026-12-09; the three `scope_uuid` values from `GET /identity/scopes` match the identity database. Not run: `GET /identity/capabilities`. |
 | `V-6` | Pass: `make backup` wrote a dump named after the identity database; the timer is enabled and the next run is 02:30 on 2026-12-10. |
 | `V-7` | Partial: the instance's SEAD database no longer has the schema. The old development database still does; the operator will remove that database. |
-| `V-8` | Not run: `T3.2` is not done. |
 
 **Deviations**
 
@@ -242,8 +228,12 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 **Update, 2026-12-09**
 
 - The backup recommendations, the five restore steps and the steps for turning off the daily backup are in the public issue [sead-deployment#3](https://github.com/humlab-sead/sead-deployment/issues/3), which was rewritten on 2026-12-09. `V-2` later passed; see the release-status update below. `sead-deployment#2` (the `sead_authority` role) and `#5` (pin the identity file to a release) were updated for the separate identity database.
-- SEAD Change Control will install the `authority` schema, so `sead-deployment#4` (install it after `deploy-staging`) was closed. The change request `20261209_DDL_ADD_AUTHORITY_SCHEMA` is on the `dev` branch of `sead_change_control` and is scheduled in `@2026.10`. `T3.2` now says that the staging instance gets `authority` from there. This does not change how the identity database is installed.
+- SEAD Change Control will install the `authority` schema, so `sead-deployment#4` (install it after `deploy-staging`) was closed. The change request `20261209_DDL_ADD_AUTHORITY_SCHEMA` is on the `dev` branch of `sead_change_control` and is scheduled in `@2026.10`. The staging instance gets `authority` from there; see the follow-up under Risks And Open Questions. This does not change how the identity database is installed.
 - Changes merged into `dev` after the `staging` image was published do not touch the service code, so the instance needs no new image for them: the bundle file was renamed to `schema/authority_schema.sql`, `scripts/rebuild_sead_database.sh` has `--skip-authority`, and the bundle no longer creates the two `sead_utility` functions.
+
+**Update, 2026-12-09, area 3**
+
+- `T3.1` is done: the only running instance already uses the identity database (`V-5`, `V-6` pass). `T3.2`, the README text for the staging instance, was dropped from this phase at the operator's request, together with `V-8`, because that instance is not running; it stays a follow-up. The instance still runs the `staging` image, not a release image.
 
 **Update, 2026-12-09, release status**
 
@@ -255,4 +245,4 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 
 **Open**
 
-`T3.2`; the release check and the comparison or reinstall above; removing the old development database; the `feature_type` policy decision.
+the release check and the comparison or reinstall above; removing the old development database; the `feature_type` policy decision.

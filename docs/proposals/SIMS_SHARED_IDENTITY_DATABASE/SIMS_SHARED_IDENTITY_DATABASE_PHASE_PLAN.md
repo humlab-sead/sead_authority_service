@@ -125,7 +125,7 @@ Ready for a task plan.
 
 **Goal**
 
-The running instance uses the identity database before any real identity is written, and the staging instance joins it when it is installed.
+The running instance uses the identity database before any real identity is written. The staging instance joins it when it is installed, after this phase.
 
 **Focus**
 
@@ -144,12 +144,11 @@ The running instance uses the identity database before any real identity is writ
 **Outputs**
 
 - the identity database the backfill writes to
-- the settings and checks for installing the staging instance
 
 **Acceptance Criteria**
 
 - `PH3-AC-1` (from `P-AC-6`) Operations has the backup recommendations and restore steps before the first real write.
-- `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup, and the settings and checks for the staging instance are recorded.
+- `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup.
 - `PH3-AC-3` (from `P-AC-1`) No SEAD database has a `sead_identity` schema.
 
 **Validation Milestones**
