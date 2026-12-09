@@ -2,7 +2,7 @@
 
 ## Status
 
-- Proposed change — draft for review
+- Done: all three phases were delivered on 2026-12-09 in release `v2.0.2`; see the [Phase 3 task plan](./SIMS_SHARED_IDENTITY_DATABASE_PHASE_3_TASK_PLAN.md#implementation-record)
 - Scope: where `sead_identity` is stored, and how Authority Service instances and operators use it
 - Goal: one identity store that staging and production share and that no SEAD rebuild touches
 
@@ -36,10 +36,10 @@ Do this before the [identity backfill](https://github.com/humlab-sead/sead_shape
 
 ## Current Behavior
 
-- The service has one connection pool, configured by `options:database`. Reconciliation and identity code both use it through [`get_connection()`](../../../src/configuration/setup.py). A nested call reuses the active connection.
-- [`create_schema.sh`](../../../schema/create_schema.sh) installs `authority` and `sead_identity` into the same database. Releases publish `authority.sql` and `sead_identity.sql` as separate files, and `sead_identity.sql` applies only missing scripts.
+- The service has one connection pool, configured by `options:database`. Reconciliation and identity code both use it through [`get_connection()`](../../../../src/configuration/setup.py). A nested call reuses the active connection.
+- [`create_schema.sh`](../../../../schema/create_schema.sh) installs `authority` and `sead_identity` into the same database. Releases publish `authority.sql` and `sead_identity.sql` as separate files, and `sead_identity.sql` applies only missing scripts.
 - The identity SQL creates the `pgcrypto` extension and grants access to the `sead_authority` role. No foreign key to SEAD tables and no query on them was found in `schema/sql/identity/` or `src/identity/`.
-- [Operations](../../SIMS/OPERATIONS.md) describes backup and restore of the schema around a rebuild.
+- [Operations](../../../SIMS/OPERATIONS.md) describes backup and restore of the schema around a rebuild.
 - Shape Shifter reaches SIMS through one setting, `SHAPE_SHIFTER_SIMS_SERVICE_URL`.
 
 ## Proposed Design
@@ -102,8 +102,8 @@ No current schema holds identities that must be kept, so the identity database i
 
 - The [backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) assumes one shared database. It writes only SIMS, so it can read SEAD on one connection, holding the table locks, and write all identities in one transaction on another. The all-or-nothing rule still holds.
 - The coverage check in [identity lifecycle after cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md) needs both connections.
-- SIMS no longer requires a `materialized` identity for an approved ID, as defined in the [reconciliation contract](../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md). One state could not say whether a row is in staging or in production.
-- [Existing `site` adoption](../SIMS_EXISTING_SITE_ADOPTION.md) asks whether the two share a database. Under this proposal they do not.
+- SIMS no longer requires a `materialized` identity for an approved ID, as defined in the [reconciliation contract](../../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md). One state could not say whether a row is in staging or in production.
+- [Existing `site` adoption](../../SIMS_EXISTING_SITE_ADOPTION.md) asks whether the two share a database. Under this proposal they do not.
 
 ## Alternatives Considered
 

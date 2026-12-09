@@ -216,7 +216,7 @@ podman run --rm -d --name sead-identity-two-db -e POSTGRES_HOST_AUTH_METHOD=trus
 podman stop sead-identity-two-db
 ```
 
-For `V-4`, create or start the disposable database as described in [DEVELOPMENT.md](../../DEVELOPMENT.md#disposable-database-for-integration-tests). Set `SIMS_INTEGRATION_DB=1` and both the `SEAD_AUTHORITY_OPTIONS_DATABASE_*` and `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` variables to `127.0.0.1`, `55432`, `sead_staging`, `postgres`. Run it **before the first edit** as well, to record its baseline.
+For `V-4`, create or start the disposable database as described in [DEVELOPMENT.md](../../../DEVELOPMENT.md#disposable-database-for-integration-tests). Set `SIMS_INTEGRATION_DB=1` and both the `SEAD_AUTHORITY_OPTIONS_DATABASE_*` and `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` variables to `127.0.0.1`, `55432`, `sead_staging`, `postgres`. Run it **before the first edit** as well, to record its baseline.
 
 | ID | Check and target | Command or method | Covers | Expected result | Baseline |
 |---|---|---|---|---|---|
