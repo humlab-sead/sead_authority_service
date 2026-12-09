@@ -222,7 +222,7 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 
 - The identity database was installed with `schema/create_schema.sh` from a `dev` checkout, not from a `main` release. The identity scripts were compared with the release on 2026-12-09; see the update of 2026-12-09, identity scripts.
 - The instance ran the `staging` image until 2026-12-09, when it was switched to the release image `v2.0.1`; see the update of 2026-12-09, image switch.
-- The host's `identity_policy.yml` allows allocating new `feature_type` IDs; the repository does not. It is not resolved whether this is wanted. Its `config.yml` differs only in comments.
+- The host's `identity_policy.yml` allows allocating new `feature_type` IDs; the repository did not. On 2026-12-09 the repository policy was changed to match the host (pull request #138), and no other line differed. Its `config.yml` differs only in comments.
 - `T4.1` was done without a dump, because the schema held no rows. The rolled-back dry run listed only `sead_identity` tables.
 
 **Update, 2026-12-09**
@@ -255,4 +255,4 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 
 **Open**
 
-the `feature_type` policy decision.
+None. Release `v2.0.1` is running, the identity scripts match it, the old schema is gone and the host policy matches the repository.
