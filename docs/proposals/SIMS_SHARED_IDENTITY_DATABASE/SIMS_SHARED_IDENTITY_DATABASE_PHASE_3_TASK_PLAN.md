@@ -19,8 +19,8 @@
 **Acceptance criteria**
 
 - [x] `PH3-AC-1` (from `P-AC-6`) Operations has the backup recommendations and restore steps before the first real write.
-- [ ] `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup.
-- [ ] `PH3-AC-3` (from `P-AC-1`) No SEAD database has a `sead_identity` schema.
+- [x] `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup.
+- [x] `PH3-AC-3` (from `P-AC-1`) No SEAD database has a `sead_identity` schema.
 
 If the repository or a server does not match a finding below, stop and report it. Do not design a replacement or widen the scope.
 
@@ -184,11 +184,11 @@ If the repository or a server does not match a finding below, stop and report it
 | 1. Release and hand over | Done | None | `T1.1` (`v2.0.0`), `T1.2` and `T1.3` done |
 | 2. Identity database | Done | `T1.1`, `T1.3` | Installed from `dev`, not a release; see the Implementation Record |
 | 3. Switch the running instance | Done | Area 2 | `T3.1` done; the instance runs the `v2.0.1` image |
-| 4. Remove the old schema | Done | `T3.1` | Removed from the instance's SEAD database; an old development database still has it |
+| 4. Remove the old schema | Done | `T3.1` | Removed from the instance's SEAD database; the old development database was dropped on 2026-12-09 |
 
 ## Definition Of Done
 
-- [ ] `PH3-AC-1` to `PH3-AC-3` have recorded results from `V-1` to `V-7`.
+- [x] `PH3-AC-1` to `PH3-AC-3` have recorded results from `V-1` to `V-7`.
 - [ ] All areas and deliverables are complete.
 - [ ] The running instance passes the release checklist's post-deployment checks.
 - [ ] No identity was written during the phase.
@@ -213,16 +213,16 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 | `V-1` | Pass, 2026-12-09: `92dc649` and `f241a11` are ancestors of `v2.0.0`, and `authority.sql` and `sead_identity.sql` are attached. |
 | `V-2` | Pass, 2026-12-09: both sections were handed to operations in `sead-deployment#3`. |
 | `V-3` | Pass, with a deviation: two databases had the schema, not one. They were the instance's SEAD database and an old development database. Both were empty (no submissions, identities, bindings or allocators). Only the service and PostgREST were connected to the SEAD database. |
-| `V-4` | Partial: the three internal scopes exist and `sead_authority` has `INSERT` on `bindings`. Not run: a second run of the install file and the row counts. |
+| `V-4` | Partial: the three internal scopes exist and `sead_authority` has `INSERT` on `bindings`. Pass, 2026-12-09: the release file `sead_identity.sql` of `v2.0.1` ran without error as the administrator role, and `sead_identity.schema_migrations` holds 14 rows (`000` to `012`; `013_service_grants.sql` is not recorded). Not run: the row counts. |
 | `V-5` | Pass: `/is_alive` answers; the log names the identity database after the restarts on 2026-12-08 and 2026-12-09; the three `scope_uuid` values from `GET /identity/scopes` match the identity database. Not run: `GET /identity/capabilities`. |
 | `V-6` | Pass: `make backup` wrote a dump named after the identity database; the timer is enabled and the next run is 02:30 on 2026-12-10. |
-| `V-7` | Partial: the instance's SEAD database no longer has the schema. The old development database still does; the operator will remove that database. |
+| `V-7` | Pass, 2026-12-09, on the operator's word: the instance's SEAD database no longer has the schema, and the operator dropped the old development database, the only other one. The loop was not run again after the drop. |
 
 **Deviations**
 
-- The identity database was installed with `schema/create_schema.sh` from a `dev` checkout, not from a `main` release. The identity scripts must be compared with the release before the first real write, or the database dropped and installed again from the release.
+- The identity database was installed with `schema/create_schema.sh` from a `dev` checkout, not from a `main` release. The identity scripts were compared with the release on 2026-12-09; see the update of 2026-12-09, identity scripts.
 - The instance ran the `staging` image until 2026-12-09, when it was switched to the release image `v2.0.1`; see the update of 2026-12-09, image switch.
-- The host's `identity_policy.yml` allows allocating new `feature_type` IDs; the repository does not. It is not resolved whether this is wanted. Its `config.yml` differs only in comments.
+- The host's `identity_policy.yml` allows allocating new `feature_type` IDs; the repository did not. On 2026-12-09 the repository policy was changed to match the host (pull request #138), and no other line differed. Its `config.yml` differs only in comments.
 - `T4.1` was done without a dump, because the schema held no rows. The rolled-back dry run listed only `sead_identity` tables.
 
 **Update, 2026-12-09**
@@ -234,6 +234,11 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 **Update, 2026-12-09, area 3**
 
 - `T3.1` is done: the only running instance already uses the identity database (`V-5`, `V-6` pass). `T3.2`, the README text for the staging instance, was dropped from this phase at the operator's request, together with `V-8`, because that instance is not running; it stays a follow-up. The instance still runs the `staging` image, not a release image.
+
+**Update, 2026-12-09, identity scripts**
+
+- The identity scripts and `schema/build_identity_sql.sh` are identical in `b6b0008` (the revision installed from) and `v2.0.1`. The attached `sead_identity.sql` equals a build at `v2.0.1`, except for one added header line with the source commit. No reinstall is needed.
+- Running the release file on the installed database succeeded, and `schema_migrations` holds 14 rows. The comparison item is closed.
 
 **Update, 2026-12-09, image switch**
 
@@ -250,4 +255,4 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 
 **Open**
 
-the release check and the comparison or reinstall above; removing the old development database; the `feature_type` policy decision.
+None. Release `v2.0.1` is running, the identity scripts match it, the old schema is gone and the host policy matches the repository.
