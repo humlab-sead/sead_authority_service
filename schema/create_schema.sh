@@ -92,6 +92,8 @@ Options:
   --bundle-only            Rebuild the deployment SQL file from existing generated
                            files without re-running the generator or deleting them
   --deploy-semantic        Deploy semantic search schemas (requires --deploy)
+                           Needs sead_utility.table_name_to_entity_name, which the utility project of
+                           SEAD Change Control defines.
   --help                   Show this help message and exit
 
 Environment Variables:
