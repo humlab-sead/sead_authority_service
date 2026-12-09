@@ -1,3 +1,40 @@
+# [2.0.0](https://github.com/humlab-sead/sead_authority_service/compare/v1.7.0...v2.0.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* **settings:** add attribution section for commit and PR tracking ([5563c5f](https://github.com/humlab-sead/sead_authority_service/commit/5563c5fd703ba064338a5f2915e94f903ef2a4e0))
+* **identity:** bind a repeated source identity once per batch ([2b45518](https://github.com/humlab-sead/sead_authority_service/commit/2b4551846a93e0bc0daddb969e93a81c98ef12d0)), closes [#83](https://github.com/humlab-sead/sead_authority_service/issues/83)
+* **scripts:** check disposable database readiness over TCP ([da41fae](https://github.com/humlab-sead/sead_authority_service/commit/da41fae3a1ae3b983be66cba4777d91d9be75af6))
+* **identity:** grant the service role access to sead_identity on install ([b910a94](https://github.com/humlab-sead/sead_authority_service/commit/b910a94d18a3241cae2a07f2858cd167e4a83456))
+* **identity:** pass a source label to reference errors ([556d2fe](https://github.com/humlab-sead/sead_authority_service/commit/556d2fe641f9329b1c41697beb18a4ae394dffa8))
+* **api:** report database errors and grant usage on public schema ([e7558b4](https://github.com/humlab-sead/sead_authority_service/commit/e7558b4ad8252ea3aef8183f68b7e3fe919bcd1a))
+* **identity:** validate shared references in bind and avoid duplicate bindings ([ef9fb34](https://github.com/humlab-sead/sead_authority_service/commit/ef9fb342007f3d86c650566c6667c16c0b3da59d))
+
+
+### Features
+
+* **deployment:** add backup and restore of the sead_identity schema ([68318c9](https://github.com/humlab-sead/sead_authority_service/commit/68318c91c94ba2bbb69708059aa41bb9f3a655db))
+* **identity:** add database rebuild script that keeps identities ([7ca1015](https://github.com/humlab-sead/sead_authority_service/commit/7ca1015d7cc794ab2d19ff32a26de44d058a40a4))
+* **config:** connect to the identity database separately ([112996c](https://github.com/humlab-sead/sead_authority_service/commit/112996ce6ff68541d79fbed77d5e9e2b0eeb141a))
+* **deployment:** let the rebuild script skip the authority install ([2b74157](https://github.com/humlab-sead/sead_authority_service/commit/2b74157cab2978df38a8c928e6268fbe04d5a964))
+* **schema:** point identity tools at the identity database ([92dc649](https://github.com/humlab-sead/sead_authority_service/commit/92dc649d7d5669a2d3b10ae20c62de47734bbba5))
+* **schema:** publish deployable schema SQL files with releases ([d22bf6d](https://github.com/humlab-sead/sead_authority_service/commit/d22bf6d7c7aea5de303b860bb40ebab76e903b8a)), closes [#95](https://github.com/humlab-sead/sead_authority_service/issues/95)
+* **suggest:** return record values with the flyout preview ([db33eea](https://github.com/humlab-sead/sead_authority_service/commit/db33eeaed43545f4ee256367fce8dbef06179f28))
+* **identity:** support same-batch shared identities ([6d68aef](https://github.com/humlab-sead/sead_authority_service/commit/6d68aefcf418044406f195c718c418ea2bff0087))
+
+
+### BREAKING CHANGES
+
+* **schema:** identity install, backup and restore tools read
+SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_* and no longer the SEAD variables.
+scripts/rebuild_database_with_identity.sh is now scripts/rebuild_sead_database.sh
+and keeps no identities. Sync the deployment bundle after upgrading.
+* **config:** options:identity_database is required. Before upgrading, add the
+block to a mounted config.yml and the five SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*
+variables to .env. Until the shared identity database is created, set them to the
+current SEAD database.
+
 # [1.7.0](https://github.com/humlab-sead/sead_authority_service/compare/v1.6.0...v1.7.0) (2026-11-24)
 
 
