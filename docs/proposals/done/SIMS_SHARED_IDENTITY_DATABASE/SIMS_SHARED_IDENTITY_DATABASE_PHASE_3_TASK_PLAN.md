@@ -200,7 +200,7 @@ If the repository or a server does not match a finding below, stop and report it
 - **Allocation fails until the backfill.** The new database has no allocator rows, so a request that needs a new ID returns an error. This is intended; do not add rows by hand to silence it.
 - **Dropping the wrong schema.** The old and new schemas share a name and a server. The check in `T4.1` and the rollback run guard against this.
 - **Other users of the old schema.** A developer setup or tool that names the old database for identity data will start but fail on identity requests after `T4.1`.
-- **Follow-up.** The staging instance is not part of this phase. When it is installed, it must use the same identity database from its first start and get only the `authority` schema, from SEAD Change Control (`20261209_DDL_ADD_AUTHORITY_SCHEMA`) or `authority.sql`. Then check that both instances log the same identity database, that `GET /identity/scopes` returns the same `scope_uuid` values, and that its SEAD database has no `sead_identity` schema. Write this in `deployment/container/README.md` then.
+- **Follow-up.** The staging instance is not part of this phase. When it is installed, it must use the same identity database from its first start and get only the `authority` schema, from SEAD Change Control (`20261209_DDL_ADD_AUTHORITY_SCHEMA`) or `authority.sql`. Then check that both instances log the same identity database, that `GET /identity/scopes` returns the same `scope_uuid` values, and that its SEAD database has no `sead_identity` schema. Write this in `deployment/container/README.md` then. It is tracked in [issue #147](https://github.com/humlab-sead/sead_authority_service/issues/147).
 
 No open question changes the implementation.
 
