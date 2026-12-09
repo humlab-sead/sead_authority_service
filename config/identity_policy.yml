@@ -85,7 +85,7 @@ entities:
     auto_confirm: false
     operations:
       bind_existing: true
-      allocate_new: false
+      allocate_new: true
 
   method:
     entity_subtype: shared_metadata
