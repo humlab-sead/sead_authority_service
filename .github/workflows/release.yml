@@ -48,6 +48,12 @@ jobs:
           UV_PYTHON: "3.13"
         run: schema/build_release_files.sh dist
 
+      # The staging schema workflow moves the `schema-staging` tag. If it moves while this job runs,
+      # the `git fetch --tags` inside semantic-release rejects the moved tag and the release fails.
+      # semantic-release does not use that tag, so remove the local copy.
+      - name: Remove the moving staging tag
+        run: git tag --delete schema-staging || true
+
       - name: Run semantic-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
