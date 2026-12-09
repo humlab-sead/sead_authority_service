@@ -1,3 +1,10 @@
+## [2.0.1](https://github.com/humlab-sead/sead_authority_service/compare/v2.0.0...v2.0.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ci:** keep a moved staging tag from failing the release ([c6a0ce6](https://github.com/humlab-sead/sead_authority_service/commit/c6a0ce693730030ae454778221f5ab72ce20b34f))
+
 # [2.0.0](https://github.com/humlab-sead/sead_authority_service/compare/v1.7.0...v2.0.0) (2026-12-09)
 
 
