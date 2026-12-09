@@ -28,7 +28,7 @@ If the repository or generated schema differs materially from these findings, st
 | `src/utility.py::build_classifier_specification`, `src/strategies/query.py::BaseRepository.find`, `src/strategies/strategy.py::find_candidates` | Configured fuzzy SQL selects all function columns, binds the two configured thresholds, and returns dictionaries. The strategy sorts and caps rows again. Configured specs publish no properties or property settings. | Append the internal field to the existing SQL columns; keep arguments, bindings, ordering, row cap, and property metadata. Fail explicitly if a fuzzy row lacks a valid ambiguity flag instead of treating an old schema as safe. |
 | `src/reconcile.py::reconcile_queries`, `src/record_selection.py::search_interactive`, `src/api/model.py::ReconCandidate` | Batch and interactive reconciliation both call `as_candidates`. Batch responses use a Pydantic response model; interactive responses return candidate dictionaries directly. | Test both response paths: model filtering alone cannot prove that the internal field stays private. |
 | `src/suggest.py::suggest_entities`, `src/utility.py::build_classifier_prefix_sql`, `src/mcp/tools.py::_fallback_fuzzy_search` | Suggest uses separate prefix rows, not `as_candidates`. The MCP fallback reads fuzzy rows by position; it already assumes column 3 is a score, although simple-classifier functions currently put `description` there. | Do not require the fuzzy flag on prefix suggestions or alter existing column positions. The pre-existing MCP scoring issue is outside this phase; do not broaden the fix. |
-| `config/entities.yml`, `tests/test_generate_entity_schema.py`, `schema/create_schema.sh::generate_deploy_sql` | There are 46 marked classifiers, all with tracked generated SQL; `rdb_code` alone has positive description weight. `schema/__deploy__.sql` is tracked and built from generated files. The template drops old function signatures before recreating them. | Regenerate marked artifacts and the bundle, verify unmarked SQL is unchanged, and document the changed internal return contract and schema-before-code order. |
+| `config/entities.yml`, `tests/test_generate_entity_schema.py`, `schema/create_schema.sh::generate_deploy_sql` | There are 46 marked classifiers, all with tracked generated SQL; `rdb_code` alone has positive description weight. `schema/authority_schema.sql` is tracked and built from generated files. The template drops old function signatures before recreating them. | Regenerate marked artifacts and the bundle, verify unmarked SQL is unchanged, and document the changed internal return contract and schema-before-code order. |
 | `tests/strategies/test_configured_classifier.py`, `tests/api/test_record_selection.py` | Existing duplicate tests supply both rows to Python. They do not prove behavior when PostgreSQL returns only one. | Add a real PostgreSQL test using synthetic rows as well as focused conversion and HTTP tests. |
 
 ## Scope
@@ -43,7 +43,7 @@ If the repository or generated schema differs materially from these findings, st
 
 **Objective:** Return an internal ambiguity flag for every limited fuzzy row without changing candidate ranking or the limit.
 
-**Affected code:** `schema/templates/entity.sql.jinja2`, `schema/generated/`, `schema/__deploy__.sql`, `tests/test_generate_entity_schema.py`.
+**Affected code:** `schema/templates/entity.sql.jinja2`, `schema/generated/`, `schema/authority_schema.sql`, `tests/test_generate_entity_schema.py`.
 
 **Dependencies:** None.
 
@@ -54,7 +54,7 @@ If the repository or generated schema differs materially from these findings, st
   - **Constraints:** Preserve all existing return column positions and types, thresholds, score expressions, sort keys, function arguments, view definitions, and the unmarked branch. Keep `p_limit` as the maximum row count. The SQL normalization is the view's `norm_label`; do not introduce a new normalization rule.
   - **Validation:** `V-1`, `V-3`; cover zero and positive description weights, duplicate and unique eligible rows, an ineligible same-label row, filters, and limits of 1 and greater.
 - [x] `T1.2` **Change:** Regenerate the tracked classifier SQL and deployment bundle.
-  - **Target:** The 46 `schema/generated/<key>.sql` files listed in Deliverables and `schema/__deploy__.sql`.
+  - **Target:** The 46 `schema/generated/<key>.sql` files listed in Deliverables and `schema/authority_schema.sql`.
   - **Current -> required:** Tracked functions return the tier-1 columns -> every marked function appends the same ambiguity field, and the bundle contains those generated definitions.
   - **Implementation:** Run `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python src/scripts/generate_entity_schema.py --all-entities --force` from the repository root, then `make generate-schema-bundle`. Do not edit generated SQL by hand. Compare generated output with tracked files and verify every unmarked entity is unchanged. Check that the generated `drop function` statements allow the changed return type to be installed twice in the disposable database.
   - **Constraints:** Do not run `schema/create_schema.sh` with `--deploy` or modify shared databases. Preserve pre-existing unrelated work.
@@ -131,7 +131,7 @@ If the repository or generated schema differs materially from these findings, st
 | --- | --- | --- | --- |
 | Fuzzy SQL template | `schema/templates/entity.sql.jinja2` | `T1.1` | Both marked branches flag full eligible-set duplicates before limiting. |
 | Generated classifier SQL | `schema/generated/{abundance_element,activity_type,age_type,alt_ref_type,colour,contact_type,country,data_type,data_type_group,dataset_submission_type,dating_uncertainty,ecocode_definition,ecocode_group,feature_type,horizon,identification_level,language,location_type,method_group,project_stage,project_type,property_type,property_type_group,rdb_code,record_type,relative_age_type,sample_description_type,sample_group_description_type,sample_location_type,sample_type,season,season_type,site_type,site_type_group,species_association_type,submission_state,submission_task_type,taxa_tree_author,taxa_tree_family,taxa_tree_genus,taxa_tree_order,unit,value_class,value_qualifier,value_type,value_type_item}.sql` | `T1.2` | All 46 marked files match the template; unmarked files are unchanged. |
-| Deployment SQL bundle | `schema/__deploy__.sql` | `T1.2` | Bundle contains the regenerated functions; no deployment performed. |
+| Deployment SQL bundle | `schema/authority_schema.sql` | `T1.2` | Bundle contains the regenerated functions; no deployment performed. |
 | Configured candidate conversion | `src/strategies/configured_classifier.py` | `T2.1` | Flagged candidates do not match; missing or invalid fuzzy flags fail explicitly. |
 | Focused tests | `tests/test_generate_entity_schema.py`, `tests/strategies/test_configured_classifier.py`, `tests/api/test_router.py`, `tests/api/test_record_selection.py` | `T1.1`, `T2.2` | `V-1` and `V-2` pass. |
 | Disposable SQL regression | `tests/strategies/test_classifier_prelimit_integration.py` **NEW** | `T3.1` | `V-3` passes without skips and removes its own container. |

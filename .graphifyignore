@@ -48,7 +48,7 @@ CLAUDE.md
 .copilot/
 
 # Generated or historical SQL: no edges to code, only to shared type names
-schema/__deploy__.sql
+schema/authority_schema.sql
 schema/generated/
 docs/SEAD/*.sql
 

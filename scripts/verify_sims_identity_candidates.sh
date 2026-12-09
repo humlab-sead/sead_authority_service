@@ -202,7 +202,7 @@ dump_source_database() {
 check_setup_inputs() {
     [[ -f "$BACKUP" ]] || fail "database archive not found: $BACKUP"
     [[ -f "$AUTHORITY_SCHEMA_DIR/create_schema.sh" ]] || fail "Authority schema installer not found: $AUTHORITY_SCHEMA_DIR/create_schema.sh"
-    [[ -f "$AUTHORITY_SCHEMA_DIR/__deploy__.sql" ]] || fail "generated Authority deployment SQL not found: $AUTHORITY_SCHEMA_DIR/__deploy__.sql (run create_schema.sh first)"
+    [[ -f "$AUTHORITY_SCHEMA_DIR/authority_schema.sql" ]] || fail "generated Authority deployment SQL not found: $AUTHORITY_SCHEMA_DIR/authority_schema.sql (run create_schema.sh first)"
 
     if [[ "$(head -c 5 "$BACKUP")" == "PGDMP" ]]; then
         BACKUP_FORMAT="custom"

@@ -48,7 +48,7 @@ if [[ -f ~/vault/.default.sead.username ]]; then
     g_vault_user=$(cat ~/vault/.default.sead.username)
 fi
 
-readonly g_deploy_sql_filename="schema/__deploy__.sql"
+readonly g_deploy_sql_filename="schema/authority_schema.sql"
 readonly g_script_dir="$(dirname "$(realpath "$0")")"
 readonly g_root_dir="$(realpath "${g_script_dir}/..")"
 
