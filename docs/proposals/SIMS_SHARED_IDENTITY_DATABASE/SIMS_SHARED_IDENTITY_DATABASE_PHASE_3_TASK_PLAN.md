@@ -19,8 +19,8 @@
 **Acceptance criteria**
 
 - [x] `PH3-AC-1` (from `P-AC-6`) Operations has the backup recommendations and restore steps before the first real write.
-- [ ] `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup.
-- [ ] `PH3-AC-3` (from `P-AC-1`) No SEAD database has a `sead_identity` schema.
+- [x] `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup.
+- [x] `PH3-AC-3` (from `P-AC-1`) No SEAD database has a `sead_identity` schema.
 
 If the repository or a server does not match a finding below, stop and report it. Do not design a replacement or widen the scope.
 
@@ -184,11 +184,11 @@ If the repository or a server does not match a finding below, stop and report it
 | 1. Release and hand over | Done | None | `T1.1` (`v2.0.0`), `T1.2` and `T1.3` done |
 | 2. Identity database | Done | `T1.1`, `T1.3` | Installed from `dev`, not a release; see the Implementation Record |
 | 3. Switch the running instance | Done | Area 2 | `T3.1` done; the instance runs the `v2.0.1` image |
-| 4. Remove the old schema | Done | `T3.1` | Removed from the instance's SEAD database; an old development database still has it |
+| 4. Remove the old schema | Done | `T3.1` | Removed from the instance's SEAD database; the old development database was dropped on 2026-12-09 |
 
 ## Definition Of Done
 
-- [ ] `PH3-AC-1` to `PH3-AC-3` have recorded results from `V-1` to `V-7`.
+- [x] `PH3-AC-1` to `PH3-AC-3` have recorded results from `V-1` to `V-7`.
 - [ ] All areas and deliverables are complete.
 - [ ] The running instance passes the release checklist's post-deployment checks.
 - [ ] No identity was written during the phase.
@@ -216,7 +216,7 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 | `V-4` | Partial: the three internal scopes exist and `sead_authority` has `INSERT` on `bindings`. Pass, 2026-12-09: the release file `sead_identity.sql` of `v2.0.1` ran without error as the administrator role, and `sead_identity.schema_migrations` holds 14 rows (`000` to `012`; `013_service_grants.sql` is not recorded). Not run: the row counts. |
 | `V-5` | Pass: `/is_alive` answers; the log names the identity database after the restarts on 2026-12-08 and 2026-12-09; the three `scope_uuid` values from `GET /identity/scopes` match the identity database. Not run: `GET /identity/capabilities`. |
 | `V-6` | Pass: `make backup` wrote a dump named after the identity database; the timer is enabled and the next run is 02:30 on 2026-12-10. |
-| `V-7` | Partial: the instance's SEAD database no longer has the schema. The old development database still does; the operator will remove that database. |
+| `V-7` | Pass, 2026-12-09, on the operator's word: the instance's SEAD database no longer has the schema, and the operator dropped the old development database, the only other one. The loop was not run again after the drop. |
 
 **Deviations**
 
@@ -255,4 +255,4 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 
 **Open**
 
-removing the old development database; the `feature_type` policy decision.
+the `feature_type` policy decision.
