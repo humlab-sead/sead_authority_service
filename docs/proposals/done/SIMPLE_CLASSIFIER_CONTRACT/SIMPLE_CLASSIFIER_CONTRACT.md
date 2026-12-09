@@ -49,7 +49,7 @@ The third problem is the contract gap that motivates the first two. `schema/gene
 
 ## Non-Goals
 
-- Regenerating `schema/generated/`, rebuilding `schema/__deploy__.sql`, and deploying the result; that work is owned outside this change
+- Regenerating `schema/generated/`, rebuilding `schema/authority_schema.sql`, and deploying the result; that work is owned outside this change
 - Redesigning SEAD location or place storage
 - Converting complex strategies (`site`, `method`, `location`, `taxon`) to simple classifiers
 - Changing candidate scoring, thresholds, or the `match` flag
@@ -196,8 +196,8 @@ def initialize_classifiers() -> None:
 
 ## Risks And Tradeoffs
 
-- **Schema regeneration and deployment sit outside this change.** The template change is in scope; producing `schema/generated/` and `schema/__deploy__.sql` and applying them is not. `make generate-schema` skips files that already exist, so whoever owns that step must use `make generate-schema-force`. Until it lands, the checked-in snapshots keep the old shape and `country` cannot run, because it needs `authority.country` and `authority.fuzzy_country`.
-- **Function result types change.** Adding `label_sim` and the nullable `description` changes every simple function's result type, so PostgreSQL requires dropping and recreating the functions. The template's `drop function ... cascade` and the `drop schema if exists authority cascade` at the top of `schema/__deploy__.sql` already do this, which is why the external deploy replaces the whole schema rather than patching it.
+- **Schema regeneration and deployment sit outside this change.** The template change is in scope; producing `schema/generated/` and `schema/authority_schema.sql` and applying them is not. `make generate-schema` skips files that already exist, so whoever owns that step must use `make generate-schema-force`. Until it lands, the checked-in snapshots keep the old shape and `country` cannot run, because it needs `authority.country` and `authority.fuzzy_country`.
+- **Function result types change.** Adding `label_sim` and the nullable `description` changes every simple function's result type, so PostgreSQL requires dropping and recreating the functions. The template's `drop function ... cascade` and the `drop schema if exists authority cascade` at the top of `schema/authority_schema.sql` already do this, which is why the external deploy replaces the whole schema rather than patching it.
 - **Backward compatibility is an expectation, not a claim.** View columns are additive and queries select by name, so the previous application version is expected to work against the regenerated schema. Record that expectation for the external upgrade check instead of asserting it here.
 - **Checked-in snapshots lag the template** until the external regeneration lands. Contract tests render the template directly, so they do not depend on that timing.
 - **Validation is now unconditional.** A downstream `config/entities.yml` that declares `properties` on a simple spec, or a description weight without a description column, fails startup. No current spec does either, so the shipped configuration is unaffected.

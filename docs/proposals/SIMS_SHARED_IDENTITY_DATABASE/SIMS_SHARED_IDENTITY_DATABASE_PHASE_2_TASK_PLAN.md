@@ -84,9 +84,9 @@ If the repository no longer matches a finding below, stop and report it. Do not 
   * **Current → required:** One target → `authority` defaults to the SEAD variables and `sead_identity` to the identity variables.
   * **Implementation:** Keep the values of `--database`, `--host`, `--port` and `--user` separate from the defaults. Per schema use the option, else that schema's variable, else the vault file (host and user), else 5432 (port). For `--deploy`, require a complete target for each selected schema before deploying either, and log each target.
   * **Constraints:** An option applies to every selected schema, so `--schema both --database X` still installs both into one local or test database. Generation, `--bundle-only` and `--schema authority` behave as before (`Makefile::deploy-authority-schema`, `scripts/verify_sims_identity_candidates.sh`).
-  * **Validation:** `V-1`: `both` without options sends `__deploy__.sql` to the SEAD database and the identity file to the identity database; `both --database x` sends both to `x`; `sead_identity` uses the identity target; `both` without identity variables fails before any `psql` call.
+  * **Validation:** `V-1`: `both` without options sends `authority_schema.sql` to the SEAD database and the identity file to the identity database; `both --database x` sends both to `x`; `sead_identity` uses the identity target; `both` without identity variables fails before any `psql` call.
 
-For `V-1`, copy `scripts/`, `schema/` and the scheduled script (to `bin/`) into `tmp_path`, with a stub `schema/__deploy__.sql`. Put fake `psql` and `pg_dump` programs first on `PATH` that record their arguments and `PGPASSWORD` (`pg_dump` also creates its `--file`). Run `create_schema.sh` with `--no-generate` and `cwd=tmp_path`, set `HOME=tmp_path`, and remove inherited `SEAD_*` and `PG*` variables.
+For `V-1`, copy `scripts/`, `schema/` and the scheduled script (to `bin/`) into `tmp_path`, with a stub `schema/authority_schema.sql`. Put fake `psql` and `pg_dump` programs first on `PATH` that record their arguments and `PGPASSWORD` (`pg_dump` also creates its `--file`). Run `create_schema.sh` with `--no-generate` and `cwd=tmp_path`, set `HOME=tmp_path`, and remove inherited `SEAD_*` and `PG*` variables.
 
 **Completion evidence:** `V-1` and `V-7` pass.
 

@@ -1,3 +1,4 @@
+-- Needs sead_utility.table_name_to_entity_name, which the utility project of SEAD Change Control defines.
 
 create extension if not exists vector; -- apt install -y postgresql-16-pgvector
 -- create extension if not exists ai cascade;

@@ -48,7 +48,7 @@ if [[ -f ~/vault/.default.sead.username ]]; then
     g_vault_user=$(cat ~/vault/.default.sead.username)
 fi
 
-readonly g_deploy_sql_filename="schema/__deploy__.sql"
+readonly g_deploy_sql_filename="schema/authority_schema.sql"
 readonly g_script_dir="$(dirname "$(realpath "$0")")"
 readonly g_root_dir="$(realpath "${g_script_dir}/..")"
 
@@ -92,6 +92,8 @@ Options:
   --bundle-only            Rebuild the deployment SQL file from existing generated
                            files without re-running the generator or deleting them
   --deploy-semantic        Deploy semantic search schemas (requires --deploy)
+                           Needs sead_utility.table_name_to_entity_name, which the utility project of
+                           SEAD Change Control defines.
   --help                   Show this help message and exit
 
 Environment Variables:
