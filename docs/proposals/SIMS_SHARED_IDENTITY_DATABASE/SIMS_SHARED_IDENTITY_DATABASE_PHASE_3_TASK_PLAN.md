@@ -189,11 +189,11 @@ If the repository or a server does not match a finding below, stop and report it
 ## Definition Of Done
 
 - [x] `PH3-AC-1` to `PH3-AC-3` have recorded results from `V-1` to `V-7`.
-- [ ] All areas and deliverables are complete.
+- [x] All areas and deliverables are complete.
 - [ ] The running instance passes the release checklist's post-deployment checks.
-- [ ] No identity was written during the phase.
+- [x] No identity was written during the phase.
 - [x] The staging instance check is noted as follow-up work.
-- [ ] No server details were committed.
+- [x] No server details were committed.
 
 ## Risks And Open Questions
 
@@ -213,7 +213,7 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 | `V-1` | Pass, 2026-12-09: `92dc649` and `f241a11` are ancestors of `v2.0.0`, and `authority.sql` and `sead_identity.sql` are attached. |
 | `V-2` | Pass, 2026-12-09: both sections were handed to operations in `sead-deployment#3`. |
 | `V-3` | Pass, with a deviation: two databases had the schema, not one. They were the instance's SEAD database and an old development database. Both were empty (no submissions, identities, bindings or allocators). Only the service and PostgREST were connected to the SEAD database. |
-| `V-4` | Partial: the three internal scopes exist and `sead_authority` has `INSERT` on `bindings`. Pass, 2026-12-09: the release file `sead_identity.sql` of `v2.0.1` ran without error as the administrator role, and `sead_identity.schema_migrations` holds 14 rows (`000` to `012`; `013_service_grants.sql` is not recorded). Not run: the row counts. |
+| `V-4` | Partial: the three internal scopes exist and `sead_authority` has `INSERT` on `bindings`. Pass, 2026-12-09: the release file `sead_identity.sql` of `v2.0.1` ran without error as the administrator role, and `sead_identity.schema_migrations` holds 14 rows (`000` to `012`; `013_service_grants.sql` is not recorded). The row counts are 0, 0, 0 for submissions, tracked identities and bindings. |
 | `V-5` | Pass: `/is_alive` answers; the log names the identity database after the restarts on 2026-12-08 and 2026-12-09; the three `scope_uuid` values from `GET /identity/scopes` match the identity database. Not run: `GET /identity/capabilities`. |
 | `V-6` | Pass: `make backup` wrote a dump named after the identity database; the timer is enabled and the next run is 02:30 on 2026-12-10. |
 | `V-7` | Pass, 2026-12-09, on the operator's word: the instance's SEAD database no longer has the schema, and the operator dropped the old development database, the only other one. The loop was not run again after the drop. |
@@ -234,6 +234,12 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 **Update, 2026-12-09, area 3**
 
 - `T3.1` is done: the only running instance already uses the identity database (`V-5`, `V-6` pass). `T3.2`, the README text for the staging instance, was dropped from this phase at the operator's request, together with `V-8`, because that instance is not running; it stays a follow-up. The instance still runs the `staging` image, not a release image.
+
+**Update, 2026-12-09, final checks**
+
+- No identity was written: after the switch to `v2.0.2` the identity database holds 0 submissions, 0 tracked identities, 0 bindings and the 3 internal scopes. This also covers the row counts that `V-4` had not run.
+- A search of every line added since `b6b0008` found no ports, host names or database names of the real servers.
+- Not yet recorded: the release checklist's post-deployment checks on the instance.
 
 **Update, 2026-12-09, release v2.0.2**
 
