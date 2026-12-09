@@ -18,7 +18,7 @@ In scope: the service's database connections and configuration, the identity ins
 
 Out of scope:
 
-- the change to the SIMS rule for approved IDs, defined in the [reconciliation contract](../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md)
+- the change to the SIMS rule for approved IDs, defined in the [reconciliation contract](../../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md)
 - the [identity backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) and the coverage check
 - running and checking the backups, which operations does; the proposal only recommends how
 
