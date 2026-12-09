@@ -235,6 +235,12 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 
 - `T3.1` is done: the only running instance already uses the identity database (`V-5`, `V-6` pass). `T3.2`, the README text for the staging instance, was dropped from this phase at the operator's request, together with `V-8`, because that instance is not running; it stays a follow-up. The instance still runs the `staging` image, not a release image.
 
+**Update, 2026-12-09, release v2.0.2**
+
+- Release `v2.0.2` (2026-12-09) carries the repository policy change for `feature_type` (pull request #138) and the plan updates since `v2.0.1`. It has `authority.sql` and `sead_identity.sql` attached. The identity scripts are the same as in `v2.0.1`.
+- The release job passed. The tests of the image build passed; the image build itself was still queued when this was written.
+- The running instance stays on `v2.0.1`: the only service-visible change in `v2.0.2` is a policy file that the host already has.
+
 **Update, 2026-12-09, identity scripts**
 
 - The identity scripts and `schema/build_identity_sql.sh` are identical in `b6b0008` (the revision installed from) and `v2.0.1`. The attached `sead_identity.sql` equals a build at `v2.0.1`, except for one added header line with the source commit. No reinstall is needed.
@@ -251,7 +257,7 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 - The first `Release` run for #123 failed after 27 seconds. The `schema-staging` publish run for #122 was still running and moved its tag while `semantic-release` fetched tags, so `git fetch` rejected it (`would clobber existing tag`). A re-run succeeded: release `v2.0.0` is published as Latest with `authority.sql` and `sead_identity.sql`, and the image build passed. The same clash can happen again when a promotion into `main` follows a merge into `staging` by less than about 1.5 minutes. Pull request #126 (merged into `dev`, not yet released) makes the release job remove its local `schema-staging` tag before `semantic-release` runs, so a moved tag no longer fails the fetch. It is untested until the next release run.
 - `V-1` passes: `92dc649` and `f241a11` are ancestors of `v2.0.0`.
 - `V-2` passes. The user considers `sead-deployment#3` the hand-over of the backup recommendations and restore steps to operations, so `T1.2` is done and `PH3-AC-1` is met.
-- Still open: the identity database was installed from `dev`, so its scripts need the comparison with `v2.0.0` or a reinstall.
+- The identity database was installed from `dev`; its scripts were compared with the release later the same day (see the update on identity scripts).
 
 **Open**
 
