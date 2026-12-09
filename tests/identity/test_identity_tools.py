@@ -47,8 +47,8 @@ class Sandbox:
         self.path = path
         self.log = path / "calls.jsonl"
         shutil.copytree(ROOT / "scripts", path / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copytree(ROOT / "schema", path / "schema", ignore=shutil.ignore_patterns("generated", "__deploy__.sql"))
-        (path / "schema" / "__deploy__.sql").write_text("select 1;\n", encoding="utf-8")
+        shutil.copytree(ROOT / "schema", path / "schema", ignore=shutil.ignore_patterns("generated", "authority_schema.sql"))
+        (path / "schema" / "authority_schema.sql").write_text("select 1;\n", encoding="utf-8")
         (path / "bin").mkdir()
         shutil.copy2(ROOT / "deployment" / "container" / "bin" / "scheduled_identity_backup.sh", path / "bin")
         shutil.copy2(ROOT / "scripts" / "backup_identity_schema.sh", path / "bin")
@@ -146,7 +146,7 @@ def deployments(sandbox: Sandbox) -> list[tuple[str, tuple[str, str, str, str]]]
     result = []
     for call in sandbox.calls("psql"):
         sql_file = call["args"][call["args"].index("-f") + 1]
-        result.append(("authority" if sql_file == "schema/__deploy__.sql" else "sead_identity", connection(call)))
+        result.append(("authority" if sql_file == "schema/authority_schema.sql" else "sead_identity", connection(call)))
     return result
 
 

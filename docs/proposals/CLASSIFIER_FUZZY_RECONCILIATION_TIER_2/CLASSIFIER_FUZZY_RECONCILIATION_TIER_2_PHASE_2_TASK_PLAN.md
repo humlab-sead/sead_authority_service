@@ -107,7 +107,7 @@ The selected `dating_lab` label is `lab_name`. It is nullable, so rows without a
 
 **Objective:** Filter context before ranking, ambiguity detection, and the row cap while retaining unscoped behavior.
 
-**Affected code:** `schema/templates/entity.sql.jinja2`, `src/scripts/generate_entity_schema.py`, `schema/generated/`, `schema/__deploy__.sql`, and `tests/test_generate_entity_schema.py`.
+**Affected code:** `schema/templates/entity.sql.jinja2`, `src/scripts/generate_entity_schema.py`, `schema/generated/`, `schema/authority_schema.sql`, and `tests/test_generate_entity_schema.py`.
 
 **Dependencies:** `T1.1` and `T1.2`; validated Phase 1 ambiguity behavior.
 
@@ -119,7 +119,7 @@ The selected `dating_lab` label is `lab_name`. It is nullable, so rows without a
 	* **Validation:** `V-1`, `V-4`, `V-6`; cover weighted and unweighted paths, null parents, two-parent order, accents, duplicates across and within scopes, fallback, and limits of one and greater than one.
 
 * [ ] `T2.2` **Change:** Regenerate and verify the tracked schema and bundle.
-	* **Target:** The fourteen existing scoped classifier SQL files, existing `feature.sql`, `relative_age.sql`, `taxa_synonym.sql`, and `taxonomic_order_system.sql`, nine `NEW` lookup SQL files listed in Deliverables, `schema/__deploy__.sql`, and `tests/test_generate_entity_schema.py`.
+	* **Target:** The fourteen existing scoped classifier SQL files, existing `feature.sql`, `relative_age.sql`, `taxa_synonym.sql`, and `taxonomic_order_system.sql`, nine `NEW` lookup SQL files listed in Deliverables, `schema/authority_schema.sql`, and `tests/test_generate_entity_schema.py`.
 	* **Current → required:** Tracked outputs reflect the uncommitted Phase 1 baseline; several lookup outputs do not exist.
 	* **Implementation:** Extend temporary-render comparisons to every changed classifier and lookup and check bundle contents. Regenerate only after reconciling the existing dirty Phase 1 files, using the repository generation and bundle targets.
 	* **Constraints:** Preserve user changes and unchanged specialized SQL; do not invoke schema deployment or destructively clean generated files.
@@ -247,7 +247,7 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m isort --check-only src/utility.py 
 | Deliverable | Target | Tasks | Completion evidence |
 | --- | --- | --- | --- |
 | Configuration and validation | `config/entities.yml`, `tests/config/config.yml`, `src/strategies/configured_classifier.py`, `src/utility.py` | `T1.1`, `T1.2`, `T1.3`, `T3.3` | Inventory, scope, errors, properties, and three-way parity pass. |
-| Generated schema and bundle | `schema/templates/entity.sql.jinja2`, `schema/__deploy__.sql`, and the existing generated SQL files listed below | `T2.1`, `T2.2` | Reproduced SQL passes drift and isolated-database checks. |
+| Generated schema and bundle | `schema/templates/entity.sql.jinja2`, `schema/authority_schema.sql`, and the existing generated SQL files listed below | `T2.1`, `T2.2` | Reproduced SQL passes drift and isolated-database checks. |
 | New lookup schema | The nine **NEW** generated SQL files listed below | `T2.2` | All nine files are generated from approved table specs. |
 | Runtime and API | `src/strategies/query.py`, `src/strategies/configured_classifier.py`, `src/utility.py`, `src/api/model.py`; `src/strategies/strategy.py` only if a shared change is proven necessary | `T3.1`, `T3.2`, `T3.3` | Bound context and alternate identities produce correct HTTP candidates. |
 | Tests | `tests/test_generate_entity_schema.py`, `tests/configuration/test_setup.py`, `tests/strategies/test_configured_classifier.py`, `tests/strategies/test_classifier_prelimit_integration.py`, `tests/strategies/test_query.py`, `tests/strategies/test_strategy.py`, `tests/test_reconcile.py`, `tests/test_metadata.py`, `tests/test_suggest.py`, `tests/api/test_router.py`, `tests/api/test_record_selection.py` | `T1.2`, `T1.3`, `T2.2`, `T3.1`, `T3.2`, `T3.3`, `T4.1`, `T4.2` | `V-1` through `V-4` cover the required cases; `V-8` has no regressions. |

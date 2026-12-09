@@ -10,7 +10,7 @@
 
 **Constraints.**
 
-- `schema/generated/` was regenerated in-repo with `make generate-schema-force`, and `schema/__deploy__.sql` was rebuilt with `schema/create_schema.sh`; deploying either is still outside this phase.
+- `schema/generated/` was regenerated in-repo with `make generate-schema-force`, and `schema/authority_schema.sql` was rebuilt with `schema/create_schema.sh`; deploying either is still outside this phase.
 - `description` is nullable and always present; `label_sim` stays in the uniform result.
 - Discovery lists only configured types.
 - Validation is unconditional.
@@ -59,7 +59,7 @@ Baselines measured during planning: `tests/test_generate_entity_schema.py` 21 pa
 
 ## Scope
 
-**In scope.** The generator template and the SQL helpers that mirror its shape; the `country` spec in the three configuration copies that matter here; validation of the simple contract; record selection derived from specs; candidate verification membership; one classifier initialization entry point and its two call sites; the tests and the `docs/OPERATIONS.md` section that describe this behaviour; the regenerated `schema/generated/` snapshots including the new `schema/generated/country.sql`; and the rebuilt `schema/__deploy__.sql`.
+**In scope.** The generator template and the SQL helpers that mirror its shape; the `country` spec in the three configuration copies that matter here; validation of the simple contract; record selection derived from specs; candidate verification membership; one classifier initialization entry point and its two call sites; the tests and the `docs/OPERATIONS.md` section that describe this behaviour; the regenerated `schema/generated/` snapshots including the new `schema/generated/country.sql`; and the rebuilt `schema/authority_schema.sql`.
 
 **Out of scope.** Deploying schema to any real database; `administrative_region`; complex strategies; candidate scoring and thresholds; SIMS behaviour; which types a deployment enables.
 
@@ -253,7 +253,7 @@ Baselines measured during planning: `tests/test_generate_entity_schema.py` 21 pa
 | `V-11` | Style and static checks | `ruff check --no-cache src tests main.py` and `black --check src tests main.py` | Quality gate | No findings | Not run during planning |
 | `V-12` | Documentation consistency | Manual read of `docs/OPERATIONS.md` against the enabled behaviour | `PH1-AC-6` | No claim of `feature_type`-only support and no stale `fuzzy_location` reference | Not run |
 
-Manual method where a database is available: apply `schema/__deploy__.sql` in a disposable environment, then run a read-only integration check confirming `authority.fuzzy_country` resolves and country row counts match `location_type_id = 1`. Done: see the apply test in Execution Evidence.
+Manual method where a database is available: apply `schema/authority_schema.sql` in a disposable environment, then run a read-only integration check confirming `authority.fuzzy_country` resolves and country row counts match `location_type_id = 1`. Done: see the apply test in Execution Evidence.
 
 ## Deliverables
 
@@ -261,7 +261,7 @@ Manual method where a database is available: apply `schema/__deploy__.sql` in a 
 |---|---|---|---|
 | Uniform template | `schema/templates/entity.sql.jinja2` | `T1.1` | Both specs render the same shape |
 | Regenerated snapshots | `schema/generated/*.sql` (44 updated, `country.sql` added) | `T1.1`, `T2.1` | `make generate-schema-force` produced 58 files; both drift guards pass |
-| Rebuilt deploy bundle | `schema/__deploy__.sql` | `T1.1`, `T2.1` | `schema/create_schema.sh` rebuilt it from 58 files; applied cleanly to a disposable PostGIS database |
+| Rebuilt deploy bundle | `schema/authority_schema.sql` | `T1.1`, `T2.1` | `schema/create_schema.sh` rebuilt it from 58 files; applied cleanly to a disposable PostGIS database |
 | Unified SQL helpers | `src/utility.py` | `T1.2` | No description-presence branch remains |
 | Country spec (3 copies) | `config/entities.yml`, `tests/config/config.yml`, `sead-tools/authority-service.sead.se/container/config/entities.yml` | `T2.1`, `T2.2`, `T2.3` | Startup passes with `country` enabled in each |
 | Unconditional validation | `src/strategies/configured_classifier.py` | `T3.1` | Rejection cases pass |
@@ -310,7 +310,7 @@ Startup smoke checks, both with `initialize_classifiers()` followed by `validate
 Deploy-bundle apply test, run after `bash schema/create_schema.sh`:
 
 - Regeneration was byte-identical to the earlier `make generate-schema-force` output (`diff -r` reported no differences), so the script's `cleanup` step was safe.
-- `schema/__deploy__.sql` grew from 3871 to 4233 lines and now references `authority.country` / `fuzzy_country`.
+- `schema/authority_schema.sql` grew from 3871 to 4233 lines and now references `authority.country` / `fuzzy_country`.
 - Applied to a disposable `docker.io/postgis/postgis:17-3.4-alpine` database with `-v ON_ERROR_STOP=1`, after creating the SEAD prerequisites the bundle assumes exist (`sead_utility.table_columns`, the `humlab_admin` role, and the `public.tbl_*` base tables). Exit code 0.
 - Functional checks in that database: the `authority.country` view returned only type-1 locations; `fuzzy_country` returned `location_id, label, description, label_sim, name_sim`; simple functions expose only the four-argument signature; `fuzzy_site` kept `(text, integer)` with three result columns; `fuzzy_location` kept its `integer[]` filter parameter; `fuzzy_rdb_code('ceramic', 5)` matched through description with `label_sim = 0, name_sim = 0.15`.
 
@@ -325,7 +325,7 @@ Deviations from the plan, all inside the affected files:
 - `validate_classifier_configuration()` now returns the validated keys so `initialize_classifiers()` can register from the same pass.
 - The `country` test-fixture spec keeps `where_clause: "location_type_id = 1"` so the list assertion can prove the predicate moved into the view rather than into the query.
 
-Regeneration landed after the tests were rewritten: `make generate-schema-force` produced 58 files, adding `schema/generated/country.sql` and updating all 44 previously marked classifier snapshots. `schema/generated/rdb_code.sql` is byte-identical because it already returned `description` and `label_sim`. `schema/__deploy__.sql` was then rebuilt with `schema/create_schema.sh`, which re-ran the generator (byte-identical output) and concatenated the 58 files into the bundle.
+Regeneration landed after the tests were rewritten: `make generate-schema-force` produced 58 files, adding `schema/generated/country.sql` and updating all 44 previously marked classifier snapshots. `schema/generated/rdb_code.sql` is byte-identical because it already returned `description` and `label_sim`. `schema/authority_schema.sql` was then rebuilt with `schema/create_schema.sh`, which re-ran the generator (byte-identical output) and concatenated the 58 files into the bundle.
 
 `schema/create_schema.sh` gained a `--bundle-only` option after this phase, because the default path deletes `schema/generated/` before regenerating and there was no way to rebuild only the bundle. `--bundle-only` rebuilds the bundle from the files on disk, refuses to run against an empty source folder instead of writing a bundle with no entity SQL, and is exposed as `make generate-schema-bundle`. Verified that it leaves `schema/generated/` untouched and reproduces the same bundle bytes, and that the default path and `--no-generate` are unchanged.
 
@@ -339,7 +339,7 @@ Regeneration landed after the tests were rewritten: `make generate-schema-force`
 - [x] The `country` spec exists in all three configuration copies, and the deployment copy starts.
 - [x] No module in `src/` names an individual simple classifier for dispatch, registration, or projection.
 - [x] The snapshot decision is recorded and the affected tests carry an explicit marker or reason. Superseded: the snapshots were regenerated in-repo, so both drift guards run again with no marker.
-- [x] No unresolved question affects implementation, correctness, or validation. `schema/__deploy__.sql` is rebuilt and was applied cleanly to a disposable PostgreSQL 17 + PostGIS database; nothing is deployed to a real environment by this phase.
+- [x] No unresolved question affects implementation, correctness, or validation. `schema/authority_schema.sql` is rebuilt and was applied cleanly to a disposable PostgreSQL 17 + PostGIS database; nothing is deployed to a real environment by this phase.
 
 ## Risks And Open Questions
 
@@ -348,7 +348,7 @@ Regeneration landed after the tests were rewritten: `make generate-schema-force`
 
 2. **Closed: the deployment configuration now has a `country` spec.** `sead-tools/authority-service.sead.se/container/config/config.yml` enables all five `country` capabilities, and its sibling `entities.yml` now carries the matching spec from `T2.3`. Startup was smoke-tested against that copy and passes, so `PH1-AC-5` keeps its unconditional validation.
 
-3. **Closed: the deploy bundle is rebuilt and applies cleanly.** `schema/create_schema.sh` regenerated `schema/generated/` (byte-identical to the `make generate-schema-force` output) and rebuilt `schema/__deploy__.sql` from 58 files. The bundle was applied to a disposable PostgreSQL 17 + PostGIS 3.4 database with `ON_ERROR_STOP=1` and finished with exit 0. Verification in that database: `authority.country` returned only the `location_type_id = 1` rows; `fuzzy_country('sweden', 10)` returned the five columns with `label_sim = name_sim = 1`; `fuzzy_age_type`, `fuzzy_country`, and `fuzzy_rdb_code` each expose only the four-argument signature; `fuzzy_site` keeps `(text, integer)` and three result columns; `fuzzy_rdb_code('ceramic', 5)` matched on description alone with `label_sim = 0` and `name_sim = 0.15`. Deploying to a real database is still a release step, not part of this phase.
+3. **Closed: the deploy bundle is rebuilt and applies cleanly.** `schema/create_schema.sh` regenerated `schema/generated/` (byte-identical to the `make generate-schema-force` output) and rebuilt `schema/authority_schema.sql` from 58 files. The bundle was applied to a disposable PostgreSQL 17 + PostGIS 3.4 database with `ON_ERROR_STOP=1` and finished with exit 0. Verification in that database: `authority.country` returned only the `location_type_id = 1` rows; `fuzzy_country('sweden', 10)` returned the five columns with `label_sim = name_sim = 1`; `fuzzy_age_type`, `fuzzy_country`, and `fuzzy_rdb_code` each expose only the four-argument signature; `fuzzy_site` keeps `(text, integer)` and three result columns; `fuzzy_rdb_code('ceramic', 5)` matched on description alone with `label_sim = 0` and `name_sim = 0.15`. Deploying to a real database is still a release step, not part of this phase.
 
 4. **Closed: test fixtures no longer depend on the removed key tuple.** `tests/config/config.yml` has a `country` spec, and `_classifier_config()` in `tests/configuration/test_setup.py` now derives its specs from the marked entries in that fixture instead of from `CLASSIFIER_KEYS`, so a stale fixture cannot silently pass validation.
 

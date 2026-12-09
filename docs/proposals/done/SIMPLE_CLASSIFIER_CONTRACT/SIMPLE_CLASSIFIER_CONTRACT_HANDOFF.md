@@ -9,7 +9,7 @@ How to make one `reconciliation: simple` entity servable through record selectio
 - Phase 1 is implemented and validated on branch `refactor-simple-reconciliation-logic`. See [SIMPLE_CLASSIFIER_CONTRACT_PHASE_1_TASK_PLAN.md](./SIMPLE_CLASSIFIER_CONTRACT_PHASE_1_TASK_PLAN.md).
 - No Python module names an individual simple classifier. A type is served from three inputs only: its marked `table_specs` entry, the generated `authority.<type>` and `authority.fuzzy_<type>` objects, and its `options:record_selection:types` entry.
 - The shipped `config/config.yml` lists all 46 simple classifiers with every capability off. It is an inventory, not an enablement.
-- `schema/generated/` and `schema/__deploy__.sql` are current. The bundle was applied to a disposable database and passed, but nothing is deployed to a real environment.
+- `schema/generated/` and `schema/authority_schema.sql` are current. The bundle was applied to a disposable database and passed, but nothing is deployed to a real environment.
 
 ## Completed Work
 
@@ -56,7 +56,7 @@ Startup rejects a marked spec that has no `id_column` or `label_column`, that de
 
 ```bash
 make generate-schema          # creates schema/generated/abc.sql for a new entity
-make generate-schema-bundle   # rebuilds schema/__deploy__.sql from existing files
+make generate-schema-bundle   # rebuilds schema/authority_schema.sql from existing files
 ```
 
 `make generate-schema` skips a file that already exists. If the entity was already marked and you changed its spec, use `make generate-schema-force` instead, then rebuild the bundle. Do not run bare `./schema/create_schema.sh` for this: it deletes `schema/generated/` before regenerating.

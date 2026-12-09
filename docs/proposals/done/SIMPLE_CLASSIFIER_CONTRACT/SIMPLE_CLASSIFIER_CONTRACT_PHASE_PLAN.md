@@ -28,7 +28,7 @@ In scope:
 
 Out of scope:
 
-- Regenerating `schema/generated/`, rebuilding `schema/__deploy__.sql`, and deploying it
+- Regenerating `schema/generated/`, rebuilding `schema/authority_schema.sql`, and deploying it
 - `administrative_region` conversion and complex strategy changes
 - Candidate scoring, thresholds, SIMS behaviour, and `site` verification
 - Which classifiers a given deployment enables
@@ -110,7 +110,7 @@ Ready for a task plan.
 ## Cross-Phase Rules
 
 - Change the template and the code that reads its output in the same phase; a template change alone leaves `country` non-functional.
-- Never regenerate `schema/generated/` or `schema/__deploy__.sql` here. Record the expected shapes for the external owner instead.
+- Never regenerate `schema/generated/` or `schema/authority_schema.sql` here. Record the expected shapes for the external owner instead.
 - Do not reintroduce a per-type branch to make one entity fit. If the contract cannot express an entity's needs, keep it as a strategy or add a generator configuration element.
 - Keep validation single-valued: no warn-only paths for a spec that the system will later serve.
 - Preserve behaviour that is not part of the decision: scoring, thresholds, `match`, SIMS interaction, and `site` verification.

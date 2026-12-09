@@ -2,7 +2,7 @@
 # Builds the two SQL files attached to a release: authority.sql and sead_identity.sql.
 # Usage: schema/build_release_files.sh [OUTPUT_DIR]   (default: dist)
 #
-# Does not connect to a database. Regenerates schema/generated/ and schema/__deploy__.sql.
+# Does not connect to a database. Regenerates schema/generated/ and schema/authority_schema.sql.
 
 set -euo pipefail
 
@@ -20,7 +20,7 @@ for name in authority sead_identity; do
         if [[ "$name" == "authority" ]]; then
             # Without this, psql reports success after a failed run.
             printf '\\set ON_ERROR_STOP on\n'
-            cat schema/__deploy__.sql
+            cat schema/authority_schema.sql
         else
             schema/build_identity_sql.sh
         fi
