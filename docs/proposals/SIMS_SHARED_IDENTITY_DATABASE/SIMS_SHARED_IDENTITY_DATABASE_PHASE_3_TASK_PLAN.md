@@ -4,7 +4,7 @@
 
 **Goal:** The running instance uses the identity database before any real identity is written, and the staging instance joins it when it is installed.
 
-**Readiness:** Blocked. Work on the running instance started on 2026-12-08 before the release; see the [Implementation Record](#implementation-record). No `main` release contains Phase 1 or Phase 2: the latest release is `v1.7.0`, and neither `main` nor `staging` has their commits. The identity database must be installed from a `main` release, and the running instance needs the Phase 1 configuration. `T1.2`, `T1.3` and `T3.2` can be done before the release. Everything else starts after it, and no other decision is open.
+**Readiness:** Ready. Release `v2.0.0` (2026-12-09) contains Phase 1 and Phase 2 and has `authority.sql` and `sead_identity.sql` attached. Work on the running instance started on 2026-12-08, before the release; see the [Implementation Record](#implementation-record). The identity database was installed from `dev`, so its scripts must be compared with the release, or the database installed again from it, before the first real write. No other decision is open.
 
 **Sources:** [proposal](./SIMS_SHARED_IDENTITY_DATABASE.md), [phase plan, Phase 3](./SIMS_SHARED_IDENTITY_DATABASE_PHASE_PLAN.md#phase-3-create-and-switch)
 
@@ -18,7 +18,7 @@
 
 **Acceptance criteria**
 
-- [ ] `PH3-AC-1` (from `P-AC-6`) Operations has the backup recommendations and restore steps before the first real write.
+- [x] `PH3-AC-1` (from `P-AC-6`) Operations has the backup recommendations and restore steps before the first real write.
 - [ ] `PH3-AC-2` (from `P-AC-2`) The running instance reports the identity database at startup, and the settings and checks for the staging instance are recorded.
 - [ ] `PH3-AC-3` (from `P-AC-1`) No SEAD database has a `sead_identity` schema.
 
@@ -60,14 +60,14 @@ If the repository or a server does not match a finding below, stop and report it
 
 **Tasks:**
 
-* [ ] `T1.1` **Change:** Release Phase 1 and 2. Both promotions are merged; the release itself failed (see the update of 2026-12-09, release status).
+* [x] `T1.1` **Change:** Release Phase 1 and 2. Done on 2026-12-09: release `v2.0.0`; see the update of 2026-12-09, release status.
   * **Target:** `dev` → `staging` → `main`.
   * **Implementation:** Promote with `scripts/workflow/promote_dev_to_staging.sh` and `.github/promotion_pr_template.md`, then promote `staging` to `main`. State in both pull requests that `options:identity_database` is now required.
   * **Constraints:** The promotions also release all other work waiting on `dev` and `staging`.
   * **Validation:** `V-1`.
-* [ ] `T1.2` **Change:** Give operations the backup recommendations and restore steps.
+* [x] `T1.2` **Change:** Give operations the backup recommendations and restore steps.
   * **Target:** [Backing up](../../SIMS/OPERATIONS.md#backing-up-the-identity-database) and [Restoring an older backup](../../SIMS/OPERATIONS.md#restoring-an-older-backup).
-  * **Implementation:** Send both sections, and say that the daily dump of the container deployment covers only part of the recommendations. Record the date in the Implementation Record.
+  * **Implementation:** Send both sections, and say that the daily dump of the container deployment covers only part of the recommendations. Record the date in the Implementation Record. Done on 2026-12-09 by publishing both sections, with the steps for turning off the daily dump, in `sead-deployment#3`.
   * **Validation:** `V-2`.
 * [x] `T1.3` **Change:** Note the starting state of the servers, outside the repository.
   * **Implementation:** On both SEAD database servers, list the databases that have a `sead_identity` schema, using the `V-7` loop. Expected: one database, on one server. Note whether the running instance uses it, how many rows its tables hold, the server's connection limit and connections in use, and whether `sead-identity-backup.timer` is enabled.
@@ -194,7 +194,7 @@ If the repository or a server does not match a finding below, stop and report it
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| 1. Release and hand over | In progress | None | `T1.3` done; promotions merged, release failed (`T1.1` open); `T1.2` open |
+| 1. Release and hand over | Done | None | `T1.1` (`v2.0.0`), `T1.2` and `T1.3` done |
 | 2. Identity database | Done | `T1.1`, `T1.3` | Installed from `dev`, not a release; see the Implementation Record |
 | 3. Switch and staging record | In progress | Area 2 | `T3.1` done with the `staging` image; `T3.2` open |
 | 4. Remove the old schema | Done | `T3.1` | Removed from the instance's SEAD database; an old development database still has it |
@@ -223,8 +223,8 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 
 | ID | Result |
 |---|---|
-| `V-1` | Fail: no `main` release yet. `dev` was promoted to `staging` (`7bf9d97`) and its image and schema files were published on 2026-12-08. |
-| `V-2` | Not run: the hand-over to operations is not recorded. |
+| `V-1` | Pass, 2026-12-09: `92dc649` and `f241a11` are ancestors of `v2.0.0`, and `authority.sql` and `sead_identity.sql` are attached. |
+| `V-2` | Pass, 2026-12-09: both sections were handed to operations in `sead-deployment#3`. |
 | `V-3` | Pass, with a deviation: two databases had the schema, not one. They were the instance's SEAD database and an old development database. Both were empty (no submissions, identities, bindings or allocators). Only the service and PostgREST were connected to the SEAD database. |
 | `V-4` | Partial: the three internal scopes exist and `sead_authority` has `INSERT` on `bindings`. Not run: a second run of the install file and the row counts. |
 | `V-5` | Pass: `/is_alive` answers; the log names the identity database after the restarts on 2026-12-08 and 2026-12-09; the three `scope_uuid` values from `GET /identity/scopes` match the identity database. Not run: `GET /identity/capabilities`. |
@@ -241,16 +241,18 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 
 **Update, 2026-12-09**
 
-- The backup recommendations, the five restore steps and the steps for turning off the daily backup are in the public issue [sead-deployment#3](https://github.com/humlab-sead/sead-deployment/issues/3), which was rewritten on 2026-12-09. `V-2` stays "Not run", because nobody has recorded handing them to operations. `sead-deployment#2` (the `sead_authority` role) and `#5` (pin the identity file to a release) were updated for the separate identity database.
+- The backup recommendations, the five restore steps and the steps for turning off the daily backup are in the public issue [sead-deployment#3](https://github.com/humlab-sead/sead-deployment/issues/3), which was rewritten on 2026-12-09. `V-2` later passed; see the release-status update below. `sead-deployment#2` (the `sead_authority` role) and `#5` (pin the identity file to a release) were updated for the separate identity database.
 - SEAD Change Control will install the `authority` schema, so `sead-deployment#4` (install it after `deploy-staging`) was closed. The change request `20261209_DDL_ADD_AUTHORITY_SCHEMA` is on the `dev` branch of `sead_change_control` and is scheduled in `@2026.10`. `T3.2` now says that the staging instance gets `authority` from there. This does not change how the identity database is installed.
 - Changes merged into `dev` after the `staging` image was published do not touch the service code, so the instance needs no new image for them: the bundle file was renamed to `schema/authority_schema.sql`, `scripts/rebuild_sead_database.sh` has `--skip-authority`, and the bundle no longer creates the two `sead_utility` functions.
 
 **Update, 2026-12-09, release status**
 
 - `dev` was promoted into `staging` in pull request #122 and `staging` into `main` in #123. Both are merged, so `main` contains Phase 1 and Phase 2. Neither description records that `options:identity_database` is now required, which `T1.1` asked for.
-- The `Release` workflow run for #123 failed after 27 seconds, so no new release exists. The latest release is still `v1.7.0` (2026-11-24) and it has no assets. The error is in the `semantic-release` step: `git fetch` was rejected with `! [rejected] schema-staging -> schema-staging (would clobber existing tag)`. The `schema-staging` tag is moved by the staging schema-file publishing, and the release job's fetch does not accept a moved tag. The cause is not yet fixed or confirmed beyond this message.
-- `V-1` stays "Not run". The identity database must still be installed from a release, so the comparison or reinstall above is still needed.
+- The first `Release` run for #123 failed after 27 seconds. The `schema-staging` publish run for #122 was still running and moved its tag while `semantic-release` fetched tags, so `git fetch` rejected it (`would clobber existing tag`). A re-run succeeded: release `v2.0.0` is published as Latest with `authority.sql` and `sead_identity.sql`, and the image build passed. The same clash can happen again when a promotion into `main` follows a merge into `staging` by less than about 1.5 minutes. A shared `concurrency` group in `release.yml` and `schema-staging.yml` would prevent it; that change is not made.
+- `V-1` passes: `92dc649` and `f241a11` are ancestors of `v2.0.0`.
+- `V-2` passes. The user considers `sead-deployment#3` the hand-over of the backup recommendations and restore steps to operations, so `T1.2` is done and `PH3-AC-1` is met.
+- Still open: the identity database was installed from `dev`, so its scripts need the comparison with `v2.0.0` or a reinstall; the instance still runs the `staging` image and needs the `v2.0.0` image.
 
 **Open**
 
-`T1.1` (fix the failed release run and publish the release), `T1.2` and `T3.2`; the release check and the comparison or reinstall above; removing the old development database; the `feature_type` policy decision.
+`T3.2`; the release check and the comparison or reinstall above; removing the old development database; the `feature_type` policy decision.
