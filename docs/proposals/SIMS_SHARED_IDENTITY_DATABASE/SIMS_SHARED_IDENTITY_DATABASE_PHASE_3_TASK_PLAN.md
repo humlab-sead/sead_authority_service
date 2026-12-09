@@ -60,7 +60,7 @@ If the repository or a server does not match a finding below, stop and report it
 
 **Tasks:**
 
-* [ ] `T1.1` **Change:** Release Phase 1 and 2.
+* [ ] `T1.1` **Change:** Release Phase 1 and 2. Both promotions are merged; the release itself failed (see the update of 2026-12-09, release status).
   * **Target:** `dev` → `staging` → `main`.
   * **Implementation:** Promote with `scripts/workflow/promote_dev_to_staging.sh` and `.github/promotion_pr_template.md`, then promote `staging` to `main`. State in both pull requests that `options:identity_database` is now required.
   * **Constraints:** The promotions also release all other work waiting on `dev` and `staging`.
@@ -194,7 +194,7 @@ If the repository or a server does not match a finding below, stop and report it
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| 1. Release and hand over | In progress | None | `T1.3` done; `T1.1` and `T1.2` open |
+| 1. Release and hand over | In progress | None | `T1.3` done; promotions merged, release failed (`T1.1` open); `T1.2` open |
 | 2. Identity database | Done | `T1.1`, `T1.3` | Installed from `dev`, not a release; see the Implementation Record |
 | 3. Switch and staging record | In progress | Area 2 | `T3.1` done with the `staging` image; `T3.2` open |
 | 4. Remove the old schema | Done | `T3.1` | Removed from the instance's SEAD database; an old development database still has it |
@@ -245,6 +245,12 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 - SEAD Change Control will install the `authority` schema, so `sead-deployment#4` (install it after `deploy-staging`) was closed. The change request `20261209_DDL_ADD_AUTHORITY_SCHEMA` is on the `dev` branch of `sead_change_control` and is scheduled in `@2026.10`. `T3.2` now says that the staging instance gets `authority` from there. This does not change how the identity database is installed.
 - Changes merged into `dev` after the `staging` image was published do not touch the service code, so the instance needs no new image for them: the bundle file was renamed to `schema/authority_schema.sql`, `scripts/rebuild_sead_database.sh` has `--skip-authority`, and the bundle no longer creates the two `sead_utility` functions.
 
+**Update, 2026-12-09, release status**
+
+- `dev` was promoted into `staging` in pull request #122 and `staging` into `main` in #123. Both are merged, so `main` contains Phase 1 and Phase 2. Neither description records that `options:identity_database` is now required, which `T1.1` asked for.
+- The `Release` workflow run for #123 failed after 27 seconds, so no new release exists. The latest release is still `v1.7.0` (2026-11-24) and it has no assets. The error is in the `semantic-release` step: `git fetch` was rejected with `! [rejected] schema-staging -> schema-staging (would clobber existing tag)`. The `schema-staging` tag is moved by the staging schema-file publishing, and the release job's fetch does not accept a moved tag. The cause is not yet fixed or confirmed beyond this message.
+- `V-1` stays "Not run". The identity database must still be installed from a release, so the comparison or reinstall above is still needed.
+
 **Open**
 
-`T1.1`, `T1.2` and `T3.2`; the release check and the comparison or reinstall above; removing the old development database; the `feature_type` policy decision.
+`T1.1` (fix the failed release run and publish the release), `T1.2` and `T3.2`; the release check and the comparison or reinstall above; removing the old development database; the `feature_type` policy decision.
