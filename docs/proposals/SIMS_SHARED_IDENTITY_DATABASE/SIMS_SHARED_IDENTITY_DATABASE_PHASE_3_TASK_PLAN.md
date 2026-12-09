@@ -116,7 +116,7 @@ If the repository or a server does not match a finding below, stop and report it
   * **Current → required:** No mention of the identity database → the staging instance uses the shared identity database from its first start.
   * **Implementation:** State that:
     * `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` name the same identity database as the other instance, not a copy, because staging does real work. Tests and experiments still use a copy.
-    * Its SEAD database gets `authority.sql` only. Do not run `sead_identity.sql` there or `create_schema.sh` without `--schema authority`.
+    * Its SEAD database gets only the `authority` schema: from SEAD Change Control (`20261209_DDL_ADD_AUTHORITY_SCHEMA`, scheduled in `@2026.10`), or from `authority.sql` where change control is not used. Do not run `sead_identity.sql` there, or `create_schema.sh` without `--schema authority`.
     * The identity database is not installed or upgraded from a `staging` build.
     * After the first start: both instances log the same identity database; `GET /identity/scopes` returns the same `scope_uuid` values on both; the staging SEAD database has no `sead_identity` schema.
   * **Constraints:** No server details. Link to the SIMS guide instead of repeating it.
@@ -238,6 +238,12 @@ Run by the operator on 2026-12-08 and 2026-12-09, on top of `b6b0008`. Server na
 - The instance runs the `staging` image, not a release image. Repeat the image step after the release.
 - The host's `identity_policy.yml` allows allocating new `feature_type` IDs; the repository does not. It is not resolved whether this is wanted. Its `config.yml` differs only in comments.
 - `T4.1` was done without a dump, because the schema held no rows. The rolled-back dry run listed only `sead_identity` tables.
+
+**Update, 2026-12-09**
+
+- The backup recommendations, the five restore steps and the steps for turning off the daily backup are in the public issue [sead-deployment#3](https://github.com/humlab-sead/sead-deployment/issues/3), which was rewritten on 2026-12-09. `V-2` stays "Not run", because nobody has recorded handing them to operations. `sead-deployment#2` (the `sead_authority` role) and `#5` (pin the identity file to a release) were updated for the separate identity database.
+- SEAD Change Control will install the `authority` schema, so `sead-deployment#4` (install it after `deploy-staging`) was closed. The change request `20261209_DDL_ADD_AUTHORITY_SCHEMA` is on the `dev` branch of `sead_change_control` and is scheduled in `@2026.10`. `T3.2` now says that the staging instance gets `authority` from there. This does not change how the identity database is installed.
+- Changes merged into `dev` after the `staging` image was published do not touch the service code, so the instance needs no new image for them: the bundle file was renamed to `schema/authority_schema.sql`, `scripts/rebuild_sead_database.sh` has `--skip-authority`, and the bundle no longer creates the two `sead_utility` functions.
 
 **Open**
 
