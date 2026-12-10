@@ -202,5 +202,5 @@ Full suite: `rtk make test` — 1,140 passed, 43 skipped, 7 warnings; exit statu
 ## Risks And Open Questions
 
 * **Database readiness:** The SQL for `authority.fuzzy_site` is present in generated files, but the prior missing-function observation was environment-specific. A real match and a missing-function test on disposable databases settle whether deployment repair is needed; production changes are not authorized by this plan.
-* **Existing SIMS state:** Previously approved IDs can be tracked but not `materialized`. The new rule will reject those bindings; the separate [existing-site adoption proposal](../SIMS_EXISTING_SITE_ADOPTION.md) is not part of this phase and does not block the candidate/readiness contract. End-to-end import remains dependent on adoption.
+* **Existing SIMS state:** Previously approved IDs can be tracked but not `materialized`. The new rule will reject those bindings; the separate [existing-site adoption proposal](../archive/SIMS_EXISTING_SITE_ADOPTION.md) is not part of this phase and does not block the candidate/readiness contract. End-to-end import remains dependent on adoption.
 * **Time-of-check versus time-of-use:** A verified SEAD row can disappear later. Recheck when needed; SIMS binding enforces its own tracked-identity state, not SEAD row existence.

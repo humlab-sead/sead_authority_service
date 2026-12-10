@@ -172,7 +172,7 @@ Use unit and API tests for outcome classification, URI validation (wrong origin,
 
 ## Open Questions
 
-- **Existing-data adoption into SIMS for `site`:** Tracked in [Adopt Existing `site` Rows into SIMS as `materialized`](../SIMS_EXISTING_SITE_ADOPTION.md). It does not block the candidate check but blocks binding existing `site` IDs through SIMS. Its owner must be named before end-to-end import is validated.
+- **Existing-data adoption into SIMS for `site`:** Tracked in [Adopt Existing `site` Rows into SIMS as `materialized`](../archive/SIMS_EXISTING_SITE_ADOPTION.md). It does not block the candidate check but blocks binding existing `site` IDs through SIMS. Its owner must be named before end-to-end import is validated.
 
 ## Final Recommendation
 
