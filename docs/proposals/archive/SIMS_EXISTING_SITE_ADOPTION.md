@@ -2,23 +2,23 @@
 
 ## Status
 
-- Proposed change request — draft for review
+- Superseded by the Shape Shifter proposal [Backfill Existing SEAD Identities Into SIMS](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md), which covers every tracked entity, not only `site`. Archived; not implemented.
 - Scope: One-time adoption of existing SEAD `site` rows as SIMS tracked identities, and initialization of the `site` ID allocator.
 - Goal: Make every existing `site` ID bindable through SIMS, so that reconciled existing sites can be imported through the change-request ingester.
 
 ## Summary
 
-SIMS binds an existing ID only when a tracked identity exists for it. Existing `site` rows were created before SIMS and have none. The [SIMS target ID contract](./SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT.md) requires every tracked SEAD entity to have a SIMS identity and leaves existing-data adoption as separate operational work. This proposal is that work for `site` only.
+SIMS binds an existing ID only when a tracked identity exists for it. Existing `site` rows were created before SIMS and have none. The [SIMS target ID contract](../SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT.md) requires every tracked SEAD entity to have a SIMS identity and leaves existing-data adoption as separate operational work. This proposal is that work for `site` only.
 
 Run an idempotent backfill that creates one `materialized` tracked identity per existing `site_id`, with `aggregate_id` equal to that `site_id`, and initializes the `site` allocator above the highest existing ID. Run a check afterward that every SEAD site has an identity and every `site` identity has a SEAD row.
 
-The [Shape Shifter reconciliation MVP](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/RECONCILIATION_MVP/RECONCILIATION_MVP.md) and the [candidate-check proposal](./RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md) depend on this work only for end-to-end import. Reconciliation links can be created without it.
+The [Shape Shifter reconciliation MVP](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/RECONCILIATION_MVP/RECONCILIATION_MVP.md) and the [candidate-check proposal](../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md) depend on this work only for end-to-end import. Reconciliation links can be created without it.
 
 ## Problem
 
 - `POST /identity/resolve` with an `approved_aggregate_id` looks up that value in SIMS's own identity store. With no tracked identity for the ID, binding an existing `site` fails, even though the SEAD row exists.
 - The `site` ID allocator row is created only by bootstrap, after existing IDs are loaded. Until then, allocating a new `site` ID fails with an error telling the operator to bootstrap existing IDs first.
-- The planned SIMS rule that approved-ID binding requires a `materialized` identity ([AS-AC-5](./RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md)) would make the gap permanent: adopted identities must already be `materialized` to pass it.
+- The planned SIMS rule that approved-ID binding requires a `materialized` identity ([AS-AC-5](../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md)) would make the gap permanent: adopted identities must already be `materialized` to pass it.
 - No plan or owner for this work exists. The contract and the proposals index both list it as separate operational work.
 
 ## Scope
@@ -40,11 +40,11 @@ The [Shape Shifter reconciliation MVP](https://github.com/humlab-sead/sead_shape
 
 Verified in the Authority Service repository:
 
-- A tracked identity has an entity type, an `aggregate_id`, a lifecycle state (`allocated`, `pending_materialization`, `materialized`, `invalidated`), a `materialized_at` time, and a generated UUID ([schema](../../schema/sql/identity/005_tracked_identities.sql), [rename](../../schema/sql/identity/010_aggregate_identity_value.sql)).
-- A unique index covers `(entity_type, aggregate_id)` ([allocator schema](../../schema/sql/identity/009_site_id_allocator.sql)).
-- Minting reads and increments `internal_id_allocators.next_internal_id` for the entity type, and fails when no allocator row exists ([repository](../../src/identity/repository.py#L391)).
-- The identity policy enables `bind_existing` and `allocate_new` for `site` ([policy](../../config/identity_policy.yml#L75)).
-- SIMS configuration maps `site` to `tbl_sites.site_id` ([entities](../../config/entities.yml#L184)).
+- A tracked identity has an entity type, an `aggregate_id`, a lifecycle state (`allocated`, `pending_materialization`, `materialized`, `invalidated`), a `materialized_at` time, and a generated UUID ([schema](../../../schema/sql/identity/005_tracked_identities.sql), [rename](../../../schema/sql/identity/010_aggregate_identity_value.sql)).
+- A unique index covers `(entity_type, aggregate_id)` ([allocator schema](../../../schema/sql/identity/009_site_id_allocator.sql)).
+- Minting reads and increments `internal_id_allocators.next_internal_id` for the entity type, and fails when no allocator row exists ([repository](../../../src/identity/repository.py#L391)).
+- The identity policy enables `bind_existing` and `allocate_new` for `site` ([policy](../../../config/identity_policy.yml#L75)).
+- SIMS configuration maps `site` to `tbl_sites.site_id` ([entities](../../../config/entities.yml#L184)).
 
 Not verified:
 
