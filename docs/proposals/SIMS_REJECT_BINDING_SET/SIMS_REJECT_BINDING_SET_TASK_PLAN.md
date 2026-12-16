@@ -4,7 +4,7 @@
 
 **Goal:** A caller can reject a `proposed` binding set it has abandoned, so a new run for the same source identities can proceed. Confirm cannot revive a rejected set, the conflict error names the blocking set, and a replay returns the set's current state.
 
-**Readiness:** Validated. The proposal is one change with no phase plan, so this plan covers the whole proposal as a single phase and takes its criteria straight from the proposal's `P-AC-*`. The proposal's status still reads "draft for review". Approval is the only dependency and must be given before implementation.
+**Readiness:** Validated. The proposal is one change with no phase plan, so this plan covers the whole proposal as a single phase and takes its criteria straight from the proposal's `P-AC-*`. The proposal's status still reads "draft for review". Approval is the only dependency and must be given before implementation. The operator approved it on 2026-12-16, and the plan was implemented the same day; see the Implementation Record.
 
 **Sources:** [proposal](./SIMS_REJECT_BINDING_SET.md)
 
@@ -18,13 +18,13 @@
 
 **Acceptance criteria**
 
-- [ ] `PH1-AC-1` (from `P-AC-1`) `POST /identity/binding-sets/{uuid}/reject` moves a `proposed` set to `rejected`, returns `404` for an unknown set, returns a rejected set unchanged, and returns `409` for any other state without changes.
-- [ ] `PH1-AC-2` (from `P-AC-2`) After reject, every tracked identity the set minted is `invalidated`. No `materialized` identity and no identity with a binding in another `proposed` or `confirmed` set changes state.
-- [ ] `PH1-AC-3` (from `P-AC-3`) A resolve with a new `run_id` for the same source identities succeeds after reject.
-- [ ] `PH1-AC-4` (from `P-AC-4`) A replay of a rejected set's `run_id` returns `409`.
-- [ ] `PH1-AC-5` (from `P-AC-5`) Confirm returns `409` for a set that is neither `proposed` nor `confirmed`.
-- [ ] `PH1-AC-6` (from `P-AC-6`) Every `IdentityBindingConflict` raised for a proposed binding names the binding set UUID.
-- [ ] `PH1-AC-7` (from `P-AC-7`) A replay of a set that was not rejected returns the binding set's current state, with the stored outcomes and aggregate IDs unchanged.
+- [x] `PH1-AC-1` (from `P-AC-1`) `POST /identity/binding-sets/{uuid}/reject` moves a `proposed` set to `rejected`, returns `404` for an unknown set, returns a rejected set unchanged, and returns `409` for any other state without changes.
+- [x] `PH1-AC-2` (from `P-AC-2`) After reject, every tracked identity the set minted is `invalidated`. No `materialized` identity and no identity with a binding in another `proposed` or `confirmed` set changes state.
+- [x] `PH1-AC-3` (from `P-AC-3`) A resolve with a new `run_id` for the same source identities succeeds after reject.
+- [x] `PH1-AC-4` (from `P-AC-4`) A replay of a rejected set's `run_id` returns `409`.
+- [x] `PH1-AC-5` (from `P-AC-5`) Confirm returns `409` for a set that is neither `proposed` nor `confirmed`.
+- [x] `PH1-AC-6` (from `P-AC-6`) Every `IdentityBindingConflict` raised for a proposed binding names the binding set UUID.
+- [x] `PH1-AC-7` (from `P-AC-7`) A replay of a set that was not rejected returns the binding set's current state, with the stored outcomes and aggregate IDs unchanged.
 
 If the repository no longer matches a finding below, stop and report it. Do not design a replacement or widen the scope.
 
@@ -77,12 +77,12 @@ If the repository no longer matches a finding below, stop and report it. Do not 
 
 **Tasks:**
 
-* [ ] `T1.1` **Change:** Add a locking read for one binding set.
+* [x] `T1.1` **Change:** Add a locking read for one binding set.
   * **Target:** `src/identity/repository.py::BindingSetRepository.get_for_update` `NEW`.
   * **Current → required:** No locking read exists → `SELECT * FROM sead_identity.binding_sets WHERE binding_set_uuid = %s FOR UPDATE`, returning `BindingSet | None`.
   * **Constraints:** Use `self._fetchone` and `self._to_model`, like the other methods.
   * **Validation:** `V-2`.
-* [ ] `T1.2` **Change:** Add a method that invalidates the identities a set minted.
+* [x] `T1.2` **Change:** Add a method that invalidates the identities a set minted.
   * **Target:** `src/identity/repository.py::TrackedIdentityRepository.invalidate_minted_by_set` `NEW`, returning the number of rows changed.
   * **Current → required:** None → one `UPDATE sead_identity.tracked_identities ti SET lifecycle_state = 'invalidated'` limited to identities that:
     - have `ti.lifecycle_state = 'allocated'`;
@@ -103,11 +103,11 @@ If the repository no longer matches a finding below, stop and report it. Do not 
 
 **Tasks:**
 
-* [ ] `T2.1` **Change:** Add an exception for a binding set in the wrong state.
+* [x] `T2.1` **Change:** Add an exception for a binding set in the wrong state.
   * **Target:** `src/identity/service.py::BindingSetStateConflict` `NEW`, a subclass of `ValueError` placed next to `IdentityBatchConflict`.
   * **Current → required:** None → raised with a message that names the set UUID, its current state and the operation, for example `Binding set <uuid> is confirmed and cannot be rejected`.
   * **Validation:** `V-1`.
-* [ ] `T2.2` **Change:** Add reject.
+* [x] `T2.2` **Change:** Add reject.
   * **Target:** `src/identity/service.py::IdentityService.reject_binding_set` `NEW`, `(binding_set_uuid: UUID) -> BindingSet | None`.
   * **Implementation:** Inside `async with get_identity_connection():`:
     1. Call `get_for_update`. Return `None` when the set does not exist.
@@ -117,7 +117,7 @@ If the repository no longer matches a finding below, stop and report it. Do not 
     5. Call `invalidate_minted_by_set`, and log the set UUID and the number of invalidated identities.
   * **Constraints:** An exception rolls back every write.
   * **Validation:** `V-1`, `V-6`.
-* [ ] `T2.3` **Change:** Add the state check to confirm.
+* [x] `T2.3` **Change:** Add the state check to confirm.
   * **Target:** `src/identity/service.py::IdentityService.confirm_binding_set`.
   * **Current → required:** Transitions from any state → inside `async with get_identity_connection():`:
     1. Call `get_for_update`. Return `None` when the set does not exist.
@@ -126,12 +126,12 @@ If the repository no longer matches a finding below, stop and report it. Do not 
     4. Otherwise call `transition(..., CONFIRMED)`.
   * **Constraints:** Keep the signature. `bind` keeps calling `transition` directly for auto-confirm.
   * **Validation:** `V-1`, `V-6`.
-* [ ] `T2.4` **Change:** Name the blocking set in both proposed-binding conflicts.
+* [x] `T2.4` **Change:** Name the blocking set in both proposed-binding conflicts.
   * **Target:** `src/identity/service.py::IdentityService.resolve_identity` and `_reuse_confirmed_bindings`.
   * **Current → required:** The message names the source identity and key → it also names the `binding_set_uuid` of the proposed binding taken from `list_active_bindings`, for example `... has an unresolved proposed binding in binding set <uuid>`.
   * **Constraints:** Keep the substring `unresolved proposed binding`.
   * **Validation:** `V-1`, `V-6`.
-* [ ] `T2.5` **Change:** Make replay read the current binding set.
+* [x] `T2.5` **Change:** Make replay read the current binding set.
   * **Target:** `src/identity/service.py::IdentityService.resolve_batch`, the branch where `existing is not None` and the fingerprints match.
   * **Implementation:**
     1. Call `binding_set_repo.get(existing.result.binding_set.binding_set_uuid)`.
@@ -153,7 +153,7 @@ If the repository no longer matches a finding below, stop and report it. Do not 
 
 **Tasks:**
 
-* [ ] `T3.1` **Change:** Add the reject route.
+* [x] `T3.1` **Change:** Add the reject route.
   * **Target:** `src/api/identity_router.py::reject_binding_set` `NEW`, `POST /binding-sets/{binding_set_uuid}/reject`, `response_model=BindingSetResponse`.
   * **Implementation:** Copy the shape of `confirm_binding_set`:
     - Call `service.reject_binding_set`.
@@ -162,11 +162,11 @@ If the repository no longer matches a finding below, stop and report it. Do not 
     - Document `404` and `409` in `responses`.
   * **Constraints:** Use the same dependencies as confirm. Add no authorization.
   * **Validation:** `V-3`.
-* [ ] `T3.2` **Change:** Map the state conflict on confirm.
+* [x] `T3.2` **Change:** Map the state conflict on confirm.
   * **Target:** `src/api/identity_router.py::confirm_binding_set`.
   * **Current → required:** No `409` → `BindingSetStateConflict` returns `409`, which is documented in `responses`.
   * **Validation:** `V-3`.
-* [ ] `T3.3` **Change:** List the new endpoint.
+* [x] `T3.3` **Change:** List the new endpoint.
   * **Target:** The module docstring of `src/api/identity_router.py`.
   * **Current → required:** No reject line → add `POST /identity/binding-sets/{binding_set_uuid}/reject  Reject a proposed binding set`.
   * **Validation:** Review.
@@ -183,7 +183,7 @@ If the repository no longer matches a finding below, stop and report it. Do not 
 
 **Tasks:**
 
-* [ ] `T4.1` **Change:** Add service unit tests.
+* [x] `T4.1` **Change:** Add service unit tests.
   * **Target:** `tests/identity/test_service.py`. Use the `no_database_transaction` monkeypatch fixture from `TestResolveBatch`, and `_make_service` and `_make_binding_set`.
   * **Implementation:**
     - `TestRejectBindingSet` `NEW`:
@@ -202,13 +202,13 @@ If the repository no longer matches a finding below, stop and report it. Do not 
       - `test_replay_of_rejected_run_conflicts` `NEW`: raises `IdentityBatchConflict` matching `rejected`, and `resolve_batch_repo.create` is not awaited.
     - `TestResolveIdentity` and `TestBind`: new tests check that the conflict message contains `str(binding_set_uuid)`, in `resolve_identity` and through `bind` respectively.
   * **Validation:** `V-1`.
-* [ ] `T4.2` **Change:** Add repository unit tests.
+* [x] `T4.2` **Change:** Add repository unit tests.
   * **Target:** `tests/identity/test_repository.py::TestBindingSetRepository` and `TestTrackedIdentityRepository`, using `_make_cursor`, `_make_conn` and `_patch_connection`.
   * **Implementation:**
     - `get_for_update`: returns a `BindingSet`, returns `None`, and the SQL contains `FOR UPDATE`.
     - `invalidate_minted_by_set`: the SQL contains `'invalidated'`, `'allocated'`, `'proposed'` and `'confirmed'`, and the set UUID is passed for both placeholders.
   * **Validation:** `V-2`.
-* [ ] `T4.3` **Change:** Add API tests.
+* [x] `T4.3` **Change:** Add API tests.
   * **Target:** `tests/identity/test_api.py`. Add `reject_binding_set` to `_make_service_mock`.
   * **Implementation:**
     - `TestRejectBindingSet` `NEW`:
@@ -218,7 +218,7 @@ If the repository no longer matches a finding below, stop and report it. Do not 
       - Returns `409` when `reject_binding_set` raises `BindingSetStateConflict`.
     - `TestConfirmBindingSet`: `test_returns_409_for_state_conflict` `NEW`.
   * **Validation:** `V-3`.
-* [ ] `T4.4` **Change:** Add integration tests against the disposable database.
+* [x] `T4.4` **Change:** Add integration tests against the disposable database.
   * **Target:** `tests/identity/test_service_integration.py::TestRejectBindingSet` `NEW`, using `@skip_without_db`, `disposable_service` and `scope_name`.
   * **Implementation:**
     - `test_reject_invalidates_minted_identities_only`:
@@ -239,7 +239,7 @@ If the repository no longer matches a finding below, stop and report it. Do not 
       4. Rejecting it now raises `BindingSetStateConflict`.
     - `test_confirm_rejected_set_conflicts`: reject a proposed set, then confirm it. Expect `BindingSetStateConflict`, and the state stays `rejected`.
   * **Validation:** `V-6`.
-* [ ] `T4.5` **Change:** Update the documentation.
+* [x] `T4.5` **Change:** Update the documentation.
   * **Target:**
     - `src/identity/README.md`, Core Operations: add `reject_binding_set()  — proposed → rejected (abandoned run; invalidates minted identities)`.
     - `docs/SIMS/DIAGRAMS.md`, the binding set state diagram: change `Proposed --> Rejected : Operator rejects` to `Proposed --> Rejected : POST /binding-sets/{uuid}/reject`.
@@ -267,9 +267,9 @@ If the repository no longer matches a finding below, stop and report it. Do not 
 | `V-1` | Service unit tests | `uv run pytest tests/identity/test_service.py -q` | `PH1-AC-1`, `-4` to `-7` | All pass, including the new and updated tests | Pass (part of 150 passed, together with `V-2` and `V-3`, at `e5bbb97`) |
 | `V-2` | Repository unit tests | `uv run pytest tests/identity/test_repository.py -q` | `PH1-AC-1`, `-2` | All pass | Pass (see `V-1`) |
 | `V-3` | API tests | `uv run pytest tests/identity/test_api.py -q` | `PH1-AC-1`, `-5` | All pass | Pass (see `V-1`) |
-| `V-4` | Full unit suite and lint | `make test`, then `make lint` | Regression | No failures. `make lint` reports no new pylint or ruff findings. | Not run: run before the first edit to record pre-existing findings |
+| `V-4` | Full unit suite and lint | `make test`, then `make lint` | Regression | No failures. `make lint` reports no new pylint or ruff findings. | 1459 passed, 89 skipped; pylint 10.00/10; ruff reports no findings (at `39f652b`, before the first edit) |
 | `V-5` | Documentation review | Read the three changed documents. Check that the endpoint path matches the router and that the diagram renders. | `T4.5` | Paths and states match the code | Not applicable before the change |
-| `V-6` | Integration tests | Start the disposable database as described in `docs/DEVELOPMENT.md` ("Disposable database for integration tests"). Set `SIMS_INTEGRATION_DB=1`, and set `SEAD_AUTHORITY_OPTIONS_DATABASE_*` and `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` to `127.0.0.1`, `55432`, `sead_staging`, `postgres`. Run `uv run pytest -o addopts='' -q tests/identity/test_service_integration.py` | `PH1-AC-1` to `-7` | All pass, including `TestRejectBindingSet` and the existing replay and proposed-binding tests | Not run: no database was listening on `127.0.0.1:55432` during planning. Run before the first edit. |
+| `V-6` | Integration tests | Start the disposable database as described in `docs/DEVELOPMENT.md` ("Disposable database for integration tests"). Set `SIMS_INTEGRATION_DB=1`, and set `SEAD_AUTHORITY_OPTIONS_DATABASE_*` and `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` to `127.0.0.1`, `55432`, `sead_staging`, `postgres`. Run `uv run pytest -o addopts='' -q tests/identity/test_service_integration.py` | `PH1-AC-1` to `-7` | All pass, including `TestRejectBindingSet` and the existing replay and proposed-binding tests | 36 passed, 1 skipped (at `39f652b`, before the first edit). The skip is `sample_group ID allocator is not bootstrapped in the disposable database`. |
 
 ## Deliverables
 
@@ -290,22 +290,59 @@ If the repository no longer matches a finding below, stop and report it. Do not 
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| Area 1: Repository methods | Not started | None | |
-| Area 2: Service | Not started | Area 1 | |
-| Area 3: Router | Not started | Area 2 | |
-| Area 4: Tests and documentation | Not started | Areas 1–3 | Write tests with each change |
+| Area 1: Repository methods | Done | None | `T1.1`, `T1.2`; `V-2` and `V-6` pass |
+| Area 2: Service | Done | Area 1 | `T2.1`–`T2.5`; `V-1` and `V-6` pass |
+| Area 3: Router | Done | Area 2 | `T3.1`–`T3.3`; `V-3` passes |
+| Area 4: Tests and documentation | Done | Areas 1–3 | `T4.1`–`T4.5`; the diagram was not rendered (see `V-5` in the Implementation Record) |
 
 ## Definition Of Done
 
-* [ ] `PH1-AC-1` to `PH1-AC-7` each have a passing test listed in Acceptance-Criteria Coverage.
-* [ ] All tasks and deliverables are complete.
-* [ ] `V-1` to `V-4` pass. `V-6` passes, or is recorded as not run with the reason.
-* [ ] The existing replay, proposed-binding, auto-confirm and associate-change-request tests still pass.
-* [ ] The documentation matches the endpoint and its states.
+* [x] `PH1-AC-1` to `PH1-AC-7` each have a passing test listed in Acceptance-Criteria Coverage.
+* [x] All tasks and deliverables are complete.
+* [x] `V-1` to `V-4` pass. `V-6` passes, or is recorded as not run with the reason.
+* [x] The existing replay, proposed-binding, auto-confirm and associate-change-request tests still pass.
+* [x] The documentation matches the endpoint and its states.
 * [ ] The proposal's acceptance criteria are checked, and its status is updated after merge.
-* [ ] No unresolved question affects implementation, correctness or validation.
+* [x] No unresolved question affects implementation, correctness or validation.
 
 ## Risks And Open Questions
 
 - **Integration database not available.** `V-6` is the only check that runs the real SQL for `PH1-AC-2` and the real transaction lock. If the disposable database cannot be started, record `V-6` as not run and do not mark `PH1-AC-2` done on unit tests alone.
 - **Changed replay tests.** `T2.5` changes the result of two existing replay tests. Update them in the same change. A failure elsewhere in replay tests means the stored record was changed by mistake.
+
+## Implementation Record
+
+Implemented on 2026-12-16 on branch `dev`, on top of `39f652b`. That commit adds only this plan to the planning basis `e5bbb97`, so every finding above still held. The changes are not yet committed.
+
+| ID | Result |
+|---|---|
+| `V-1` | Pass: `uv run pytest tests/identity/test_service.py` collects 85 tests (71 before), all pass. |
+| `V-2` | Pass: `uv run pytest tests/identity/test_repository.py`, 46 passed. |
+| `V-3` | Pass: `uv run pytest tests/identity/test_api.py` collects 42 tests (37 before), all pass. |
+| `V-4` | Pass: `make test`, 1482 passed and 93 skipped (baseline 1459 and 89). The 23 new tests are unit tests; the 4 new skips are `TestRejectBindingSet`, which runs only with `SIMS_INTEGRATION_DB=1`. `make lint`: black and isort changed no file, pylint 10.00/10, ruff reports no findings. |
+| `V-5` | Partial. The paths and states in the three documents match the router: `POST /identity/binding-sets/{binding_set_uuid}/reject`, with prefix `/identity`. Not run: rendering the diagram. `mmdc` could not start a browser, because the installed Chromium builds need `libatk-bridge-2.0.so.0`, which is missing on this machine. The change only replaces one transition label with text in the same `{uuid}` form as the confirm label in the same diagram. |
+| `V-6` | Pass: `uv run pytest -o addopts='' -q tests/identity/test_service_integration.py` against the helper-owned disposable database, 40 passed and 1 skipped (baseline 36 and 1, same skip). |
+
+**Criteria**
+
+| Criterion | Evidence |
+|---|---|
+| `PH1-AC-1` | Service: `TestRejectBindingSet` (proposed, unknown, rejected, and `confirmed`, `superseded`, `invalidated`). API: `TestRejectBindingSet` (`200`, `404`, `409`). Integration: `test_reject_invalidates_minted_identities_only` also rejects the set twice and an unknown UUID. |
+| `PH1-AC-2` | `test_reject_invalidates_minted_identities_only`: the minted identity becomes `invalidated`, the `materialized` identity stays `materialized`, and the identity bound in a `confirmed` set stays `allocated`. The repository tests check the SQL conditions. |
+| `PH1-AC-3` | `test_new_run_succeeds_after_reject`: a new run gets a new binding set and a different site aggregate ID. |
+| `PH1-AC-4` | Service `test_replay_of_rejected_run_conflicts`; integration `test_new_run_succeeds_after_reject`, last step. The router already maps `IdentityBatchConflict` to `409`. |
+| `PH1-AC-5` | Service `TestConfirmBindingSet` (`rejected`, `superseded`, `invalidated`); API `test_returns_409_for_state_conflict`; integration `test_confirm_rejected_set_conflicts`. |
+| `PH1-AC-6` | Service `test_unresolved_proposed_binding_error_names_binding_set` (`resolve_identity`) and `test_bind_proposed_binding_conflict_names_binding_set` (`bind`); integration `test_new_run_succeeds_after_reject`, second step. |
+| `PH1-AC-7` | Service `test_replay_returns_current_binding_set_state`; integration `test_replay_after_confirm_returns_confirmed`. |
+
+**Deviations**
+
+- `TestConfirmBindingSet` already existed in `tests/identity/test_service.py`. Its two tests were rewritten for the locking read rather than added as a new class. The file also gained two helpers, `_patch_no_transaction` and `_stored_batch_result`.
+- `invalidate_minted_by_set` counts the changed rows with `RETURNING` and `_fetchall`, because `_execute` returns no row count.
+- In the replay branch, the approved-identity lock also runs when the binding-set row is missing, as it did before. The plan's step order could be read as skipping it in that case.
+- The `service.py` row of the file table in `src/identity/README.md` now also lists `reject_binding_set`.
+
+**Remaining**
+
+- After merge: check the proposal's acceptance criteria and update its status (Definition Of Done).
+- Out of scope here: the Shape Shifter call to reject a set on failure.

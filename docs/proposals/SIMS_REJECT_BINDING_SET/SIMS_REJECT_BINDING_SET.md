@@ -2,7 +2,7 @@
 
 ## Status
 
-- Proposed change request — draft for review
+- Approved change request (2026-12-16). Implemented on `dev`, not yet merged; see the [task plan](./SIMS_REJECT_BINDING_SET_TASK_PLAN.md#implementation-record).
 - Scope: SIMS binding-set lifecycle, one new endpoint
 - Goal: let a caller release a `proposed` binding set it has abandoned, so the next submission for the same source identities can proceed
 

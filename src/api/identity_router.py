@@ -6,6 +6,7 @@ Endpoints:
   POST   /identity/resolve                                         Resolve + bind a batch of source identities
   GET    /identity/binding-sets/{binding_set_uuid}                 Get binding set status
   POST   /identity/binding-sets/{binding_set_uuid}/confirm         Confirm a proposed binding set
+  POST   /identity/binding-sets/{binding_set_uuid}/reject          Reject a proposed binding set
   POST   /identity/binding-sets/{binding_set_uuid}/change-request  Associate a CR name
   POST   /identity/detect-change                                   Content-hash change detection
   GET    /identity/scopes                                          List known source scopes
@@ -41,6 +42,7 @@ from src.identity.models import (
 )
 from src.identity.policy import CAPABILITY_VERSION, IdentityPolicy
 from src.identity.service import (
+    BindingSetStateConflict,
     IdentityBatchConflict,
     IdentityBindingConflict,
     IdentityService,
@@ -271,7 +273,10 @@ async def get_binding_set(
     "/binding-sets/{binding_set_uuid}/confirm",
     response_model=BindingSetResponse,
     summary="Confirm a proposed binding set",
-    responses={404: {"description": "Binding set not found"}},
+    responses={
+        404: {"description": "Binding set not found"},
+        409: {"description": "Binding set is neither proposed nor confirmed"},
+    },
 )
 async def confirm_binding_set(
     binding_set_uuid: UUID,
@@ -282,9 +287,45 @@ async def confirm_binding_set(
 
     Applies to shared-metadata sets where ``auto_confirm`` is false. No
     request body required — the binding set UUID in the path is sufficient.
-    Idempotent for already-confirmed sets.
+    Idempotent for already-confirmed sets. Returns 409 for a set in any other
+    state than ``proposed`` or ``confirmed``, for example a rejected set.
     """
-    binding_set = await service.confirm_binding_set(binding_set_uuid)
+    try:
+        binding_set = await service.confirm_binding_set(binding_set_uuid)
+    except BindingSetStateConflict as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if binding_set is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Binding set {binding_set_uuid} not found")
+    result = await service.get_binding_set(binding_set_uuid)
+    assert result is not None
+    return result
+
+
+@identity_router.post(
+    "/binding-sets/{binding_set_uuid}/reject",
+    response_model=BindingSetResponse,
+    summary="Reject a proposed binding set",
+    responses={
+        404: {"description": "Binding set not found"},
+        409: {"description": "Binding set is neither proposed nor rejected"},
+    },
+)
+async def reject_binding_set(
+    binding_set_uuid: UUID,
+    _config: ConfigLike = Depends(get_config_dep),
+    service: IdentityService = Depends(get_identity_service),
+) -> BindingSetResponse:
+    """Reject a ``proposed`` Binding Set whose run was abandoned.
+
+    Sets ``invalidated`` on the tracked identities the set minted, so a new run
+    for the same source identities can proceed. Do not reject a set that waits
+    for review; confirm it instead. No request body required. Returns a rejected
+    set unchanged, and returns 409 for any other state than ``proposed``.
+    """
+    try:
+        binding_set = await service.reject_binding_set(binding_set_uuid)
+    except BindingSetStateConflict as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if binding_set is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Binding set {binding_set_uuid} not found")
     result = await service.get_binding_set(binding_set_uuid)

@@ -22,7 +22,7 @@ from src.identity.models import (
     ResolveBatchResult,
     SourceScope,
 )
-from src.identity.service import IdentityBatchConflict, IdentityBindingConflict
+from src.identity.service import BindingSetStateConflict, IdentityBatchConflict, IdentityBindingConflict
 from src.identity.types import BindingSetState, ChangeOutcome
 
 NOW = datetime(2026, 4, 4, 12, 0, 0, tzinfo=timezone.utc)
@@ -101,6 +101,7 @@ def _make_service_mock(**overrides) -> MagicMock:
     svc.resolve_batch = AsyncMock(return_value=_make_batch_result())
     svc.get_binding_set = AsyncMock(return_value=_make_binding_set_response())
     svc.confirm_binding_set = AsyncMock(return_value=_make_binding_set("confirmed"))
+    svc.reject_binding_set = AsyncMock(return_value=_make_binding_set("rejected"))
     svc.associate_change_request = AsyncMock(return_value=_make_binding_set("confirmed"))
     svc.detect_change = AsyncMock(
         return_value=ChangeDetectionResult(
@@ -422,6 +423,51 @@ class TestConfirmBindingSet:
         client = _make_client(svc)
         response = client.post(f"/identity/binding-sets/{BINDING_SET_UUID}/confirm")
         assert response.status_code == 404
+
+    def test_returns_409_for_state_conflict(self):
+        message = f"Binding set {BINDING_SET_UUID} is rejected and cannot be confirmed"
+        svc = _make_service_mock(confirm_binding_set=AsyncMock(side_effect=BindingSetStateConflict(message)))
+        client = _make_client(svc)
+        response = client.post(f"/identity/binding-sets/{BINDING_SET_UUID}/confirm")
+        assert response.status_code == 409
+        assert response.json()["detail"] == message
+        svc.get_binding_set.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# POST /identity/binding-sets/{binding_set_uuid}/reject
+# ---------------------------------------------------------------------------
+
+
+class TestRejectBindingSet:
+    def test_returns_200_when_found(self):
+        svc = _make_service_mock()
+        client = _make_client(svc)
+        response = client.post(f"/identity/binding-sets/{BINDING_SET_UUID}/reject")
+        assert response.status_code == 200
+
+    def test_calls_reject_then_get(self):
+        svc = _make_service_mock()
+        client = _make_client(svc)
+        client.post(f"/identity/binding-sets/{BINDING_SET_UUID}/reject")
+        svc.reject_binding_set.assert_called_once_with(UUID(str(BINDING_SET_UUID)))
+        svc.get_binding_set.assert_called_once_with(UUID(str(BINDING_SET_UUID)))
+        svc.confirm_binding_set.assert_not_called()
+
+    def test_returns_404_when_not_found(self):
+        svc = _make_service_mock(reject_binding_set=AsyncMock(return_value=None))
+        client = _make_client(svc)
+        response = client.post(f"/identity/binding-sets/{BINDING_SET_UUID}/reject")
+        assert response.status_code == 404
+
+    def test_returns_409_for_state_conflict(self):
+        message = f"Binding set {BINDING_SET_UUID} is confirmed and cannot be rejected"
+        svc = _make_service_mock(reject_binding_set=AsyncMock(side_effect=BindingSetStateConflict(message)))
+        client = _make_client(svc)
+        response = client.post(f"/identity/binding-sets/{BINDING_SET_UUID}/reject")
+        assert response.status_code == 409
+        assert response.json()["detail"] == message
+        svc.get_binding_set.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

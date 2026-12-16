@@ -32,6 +32,7 @@ from src.identity.models import (
 )
 from src.identity.policy import EntityPolicy, IdentityPolicy
 from src.identity.service import (
+    BindingSetStateConflict,
     IdentityBatchConflict,
     IdentityBindingConflict,
     IdentityService,
@@ -139,6 +140,40 @@ def _mock_policy(side_effect=None) -> MagicMock:
     policy.get_entity_policy = MagicMock(side_effect=side_effect or _provider_owned_policy)
     policy.known_entity_types.return_value = ["site"]
     return policy
+
+
+def _patch_no_transaction(monkeypatch) -> None:
+    """Replace the identity transaction with a context manager that does nothing."""
+
+    @contextlib.asynccontextmanager
+    async def no_database_transaction():
+        yield None
+
+    monkeypatch.setattr("src.identity.service.get_identity_connection", no_database_transaction)
+
+
+def _stored_batch_result(state: BindingSetState = BindingSetState.CONFIRMED) -> ResolveBatchResult:
+    return ResolveBatchResult(
+        submission_uuid=SUBMISSION_UUID,
+        scope_uuid=SCOPE_UUID,
+        binding_set=BindingSetResponse(
+            binding_set_uuid=BINDING_SET_UUID,
+            submission_uuid=SUBMISSION_UUID,
+            lifecycle_state=state,
+            change_request_name=None,
+            binding_count=1,
+            created_at=NOW,
+        ),
+        outcomes=[
+            ResolutionOutcome(
+                source_identity_uuid=SOURCE_IDENTITY_UUID,
+                entity_type="site",
+                outcome="new",
+                tracked_identity_uuid=TRACKED_UUID,
+                aggregate_id=4321,
+            )
+        ],
+    )
 
 
 def _make_service(
@@ -396,6 +431,19 @@ class TestResolveIdentity:
             await service.resolve_identity(SCOPE_UUID, self._request())
 
     @pytest.mark.asyncio
+    async def test_unresolved_proposed_binding_error_names_binding_set(self) -> None:
+        source_identity_repo = AsyncMock()
+        source_identity_repo.create_or_get.return_value = _make_source_identity()
+        binding_repo = AsyncMock()
+        binding_repo.list_active_bindings.return_value = [(_make_binding(), BindingSetState.PROPOSED)]
+        service = _make_service(source_identity_repo=source_identity_repo, binding_repo=binding_repo)
+
+        with pytest.raises(IdentityBindingConflict, match="unresolved proposed binding") as exc_info:
+            await service.resolve_identity(SCOPE_UUID, self._request())
+
+        assert str(BINDING_SET_UUID) in str(exc_info.value)
+
+    @pytest.mark.asyncio
     async def test_returns_matched_with_null_aggregate_id_when_identity_has_no_value(self) -> None:
         source_identity_repo = AsyncMock()
         source_identity_repo.create_or_get.return_value = _make_source_identity()
@@ -584,11 +632,65 @@ class TestResolveBatch:
             created_at=NOW,
         )
 
-        service: IdentityService = _make_service(resolve_batch_repo=resolve_batch_repo)
+        binding_set_repo = AsyncMock()
+        binding_set_repo.get.return_value = _make_binding_set("confirmed")
+
+        service: IdentityService = _make_service(resolve_batch_repo=resolve_batch_repo, binding_set_repo=binding_set_repo)
         result = await service.resolve_batch("sead://reconciliation", "test-batch", "run-001", self._requests())
 
         assert result == stored
         resolve_batch_repo.create.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_replay_returns_current_binding_set_state(self) -> None:
+        stored = _stored_batch_result(BindingSetState.PROPOSED)
+        resolve_batch_repo = AsyncMock()
+        resolve_batch_repo.find.return_value = ResolveBatchRecord(
+            scope_name="sead://reconciliation",
+            run_id="run-001",
+            request_fingerprint=_request_fingerprint("test-batch", self._requests()),
+            result=stored,
+            created_at=NOW,
+        )
+        current = _make_binding_set("confirmed")
+        current.confirmed_at = NOW
+        current.change_request_name = "deploy/site-batch-1"
+        binding_set_repo = AsyncMock()
+        binding_set_repo.get.return_value = current
+        service = _make_service(resolve_batch_repo=resolve_batch_repo, binding_set_repo=binding_set_repo)
+
+        result = await service.resolve_batch("sead://reconciliation", "test-batch", "run-001", self._requests())
+
+        binding_set_repo.get.assert_awaited_once_with(BINDING_SET_UUID)
+        assert result.binding_set.lifecycle_state == BindingSetState.CONFIRMED
+        assert result.binding_set.confirmed_at == NOW
+        assert result.binding_set.change_request_name == "deploy/site-batch-1"
+        assert result.outcomes == stored.outcomes
+        assert result.submission_uuid == stored.submission_uuid
+        assert result.scope_uuid == stored.scope_uuid
+        assert result.binding_set.binding_count == stored.binding_set.binding_count
+        assert stored.binding_set.lifecycle_state == BindingSetState.PROPOSED
+        resolve_batch_repo.create.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_replay_of_rejected_run_conflicts(self) -> None:
+        resolve_batch_repo = AsyncMock()
+        resolve_batch_repo.find.return_value = ResolveBatchRecord(
+            scope_name="sead://reconciliation",
+            run_id="run-001",
+            request_fingerprint=_request_fingerprint("test-batch", self._requests()),
+            result=_stored_batch_result(BindingSetState.PROPOSED),
+            created_at=NOW,
+        )
+        binding_set_repo = AsyncMock()
+        binding_set_repo.get.return_value = _make_binding_set("rejected")
+        service = _make_service(resolve_batch_repo=resolve_batch_repo, binding_set_repo=binding_set_repo)
+
+        with pytest.raises(IdentityBatchConflict, match="rejected"):
+            await service.resolve_batch("sead://reconciliation", "test-batch", "run-001", self._requests())
+
+        resolve_batch_repo.create.assert_not_awaited()
+        binding_set_repo.create.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_replay_rechecks_current_approved_identity_state(self) -> None:
@@ -623,7 +725,13 @@ class TestResolveBatch:
         changed_identity = _make_tracked_identity("invalidated")
         changed_identity.aggregate_id = 4321
         tracked_identity_repo.lock_for_binding.return_value = changed_identity
-        service = _make_service(resolve_batch_repo=resolve_batch_repo, tracked_identity_repo=tracked_identity_repo)
+        binding_set_repo = AsyncMock()
+        binding_set_repo.get.return_value = _make_binding_set("confirmed")
+        service = _make_service(
+            resolve_batch_repo=resolve_batch_repo,
+            tracked_identity_repo=tracked_identity_repo,
+            binding_set_repo=binding_set_repo,
+        )
 
         with pytest.raises(IdentityBindingConflict, match="must be materialized"):
             await service.resolve_batch("sead://reconciliation", "test-batch", "run-001", [request])
@@ -1085,6 +1193,17 @@ class TestBind:
         binding_repo.create.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_bind_proposed_binding_conflict_names_binding_set(self) -> None:
+        binding_repo = AsyncMock()
+        binding_repo.list_active_bindings.return_value = [(_make_binding(), BindingSetState.PROPOSED)]
+        service = _make_service(binding_repo=binding_repo)
+
+        with pytest.raises(IdentityBindingConflict, match="unresolved proposed binding") as exc_info:
+            await service.bind(SUBMISSION_UUID, [self._new_outcome()])
+
+        assert str(BINDING_SET_UUID) in str(exc_info.value)
+
+    @pytest.mark.asyncio
     async def test_binding_method_is_business_key_for_business_key_identity(self) -> None:
         binding_set_repo = AsyncMock()
         binding_set_repo.create.return_value = _make_binding_set("proposed")
@@ -1473,27 +1592,127 @@ class TestSharedIdentityGroups:
 
 
 class TestConfirmBindingSet:
+    @pytest.fixture(autouse=True)
+    def _mock_transaction(self, monkeypatch) -> None:
+        _patch_no_transaction(monkeypatch)
+
     @pytest.mark.asyncio
-    async def test_confirm_calls_transition(self) -> None:
+    async def test_confirm_transitions_proposed_set(self) -> None:
         confirmed_set = _make_binding_set("confirmed")
         binding_set_repo = AsyncMock()
+        binding_set_repo.get_for_update.return_value = _make_binding_set("proposed")
         binding_set_repo.transition.return_value = confirmed_set
 
         service: IdentityService = _make_service(binding_set_repo=binding_set_repo)
         result: BindingSet | None = await service.confirm_binding_set(BINDING_SET_UUID)
 
-        binding_set_repo.transition.assert_called_once_with(BINDING_SET_UUID, BindingSetState.CONFIRMED)
+        binding_set_repo.get_for_update.assert_awaited_once_with(BINDING_SET_UUID)
+        binding_set_repo.transition.assert_awaited_once_with(BINDING_SET_UUID, BindingSetState.CONFIRMED)
         assert result is confirmed_set
+
+    @pytest.mark.asyncio
+    async def test_confirm_returns_confirmed_set_without_transition(self) -> None:
+        confirmed_set = _make_binding_set("confirmed")
+        binding_set_repo = AsyncMock()
+        binding_set_repo.get_for_update.return_value = confirmed_set
+
+        service: IdentityService = _make_service(binding_set_repo=binding_set_repo)
+        result: BindingSet | None = await service.confirm_binding_set(BINDING_SET_UUID)
+
+        assert result is confirmed_set
+        binding_set_repo.transition.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("state", ["rejected", "superseded", "invalidated"])
+    async def test_confirm_conflicts_for_other_states(self, state: str) -> None:
+        binding_set_repo = AsyncMock()
+        binding_set_repo.get_for_update.return_value = _make_binding_set(state)
+
+        service: IdentityService = _make_service(binding_set_repo=binding_set_repo)
+        with pytest.raises(BindingSetStateConflict, match=f"{BINDING_SET_UUID} is {state} and cannot be confirmed"):
+            await service.confirm_binding_set(BINDING_SET_UUID)
+
+        binding_set_repo.transition.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_confirm_returns_none_when_not_found(self) -> None:
         binding_set_repo = AsyncMock()
-        binding_set_repo.transition.return_value = None
+        binding_set_repo.get_for_update.return_value = None
 
         service: IdentityService = _make_service(binding_set_repo=binding_set_repo)
         result: BindingSet | None = await service.confirm_binding_set(BINDING_SET_UUID)
 
         assert result is None
+        binding_set_repo.transition.assert_not_awaited()
+
+
+# ---------------------------------------------------------------------------
+# reject_binding_set
+# ---------------------------------------------------------------------------
+
+
+class TestRejectBindingSet:
+    @pytest.fixture(autouse=True)
+    def _mock_transaction(self, monkeypatch) -> None:
+        _patch_no_transaction(monkeypatch)
+
+    @pytest.mark.asyncio
+    async def test_reject_transitions_proposed_set_and_invalidates_minted_identities(self) -> None:
+        rejected_set = _make_binding_set("rejected")
+        binding_set_repo = AsyncMock()
+        binding_set_repo.get_for_update.return_value = _make_binding_set("proposed")
+        binding_set_repo.transition.return_value = rejected_set
+        tracked_identity_repo = AsyncMock()
+        tracked_identity_repo.invalidate_minted_by_set.return_value = 2
+
+        service = _make_service(binding_set_repo=binding_set_repo, tracked_identity_repo=tracked_identity_repo)
+        result = await service.reject_binding_set(BINDING_SET_UUID)
+
+        assert result is rejected_set
+        binding_set_repo.get_for_update.assert_awaited_once_with(BINDING_SET_UUID)
+        binding_set_repo.transition.assert_awaited_once_with(BINDING_SET_UUID, BindingSetState.REJECTED)
+        tracked_identity_repo.invalidate_minted_by_set.assert_awaited_once_with(BINDING_SET_UUID)
+
+    @pytest.mark.asyncio
+    async def test_reject_returns_none_when_not_found(self) -> None:
+        binding_set_repo = AsyncMock()
+        binding_set_repo.get_for_update.return_value = None
+        tracked_identity_repo = AsyncMock()
+
+        service = _make_service(binding_set_repo=binding_set_repo, tracked_identity_repo=tracked_identity_repo)
+        result = await service.reject_binding_set(BINDING_SET_UUID)
+
+        assert result is None
+        binding_set_repo.transition.assert_not_awaited()
+        tracked_identity_repo.invalidate_minted_by_set.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_reject_returns_rejected_set_unchanged(self) -> None:
+        rejected_set = _make_binding_set("rejected")
+        binding_set_repo = AsyncMock()
+        binding_set_repo.get_for_update.return_value = rejected_set
+        tracked_identity_repo = AsyncMock()
+
+        service = _make_service(binding_set_repo=binding_set_repo, tracked_identity_repo=tracked_identity_repo)
+        result = await service.reject_binding_set(BINDING_SET_UUID)
+
+        assert result is rejected_set
+        binding_set_repo.transition.assert_not_awaited()
+        tracked_identity_repo.invalidate_minted_by_set.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("state", ["confirmed", "superseded", "invalidated"])
+    async def test_reject_conflicts_for_other_states(self, state: str) -> None:
+        binding_set_repo = AsyncMock()
+        binding_set_repo.get_for_update.return_value = _make_binding_set(state)
+        tracked_identity_repo = AsyncMock()
+
+        service = _make_service(binding_set_repo=binding_set_repo, tracked_identity_repo=tracked_identity_repo)
+        with pytest.raises(BindingSetStateConflict, match=f"{BINDING_SET_UUID} is {state} and cannot be rejected"):
+            await service.reject_binding_set(BINDING_SET_UUID)
+
+        binding_set_repo.transition.assert_not_awaited()
+        tracked_identity_repo.invalidate_minted_by_set.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

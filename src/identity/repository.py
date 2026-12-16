@@ -559,6 +559,39 @@ class TrackedIdentityRepository(BaseRepository[TrackedIdentity]):
         )
         return self._to_model(row)
 
+    async def invalidate_minted_by_set(self, binding_set_uuid: UUID) -> int:
+        """Set `invalidated` on the tracked identities that a binding set minted.
+
+        An identity counts as minted by the set when it is bound in the set, is still
+        `allocated`, and has no binding in another `proposed` or `confirmed` set.
+        Does not change `materialized` or `pending_materialization` identities and
+        does not delete any row. Returns the number of identities changed.
+        """
+        rows = await self._fetchall(
+            """
+            UPDATE sead_identity.tracked_identities ti
+            SET lifecycle_state = 'invalidated'
+            WHERE ti.lifecycle_state = 'allocated'
+              AND EXISTS (
+                  SELECT 1 FROM sead_identity.bindings b
+                  WHERE b.tracked_identity_uuid = ti.tracked_identity_uuid
+                    AND b.binding_set_uuid = %s
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM sead_identity.bindings b
+                  JOIN sead_identity.binding_sets bs
+                    ON bs.binding_set_uuid = b.binding_set_uuid
+                  WHERE b.tracked_identity_uuid = ti.tracked_identity_uuid
+                    AND b.binding_set_uuid <> %s
+                    AND bs.lifecycle_state IN ('proposed', 'confirmed')
+              )
+            RETURNING ti.tracked_identity_uuid
+            """,
+            (binding_set_uuid, binding_set_uuid),
+        )
+        return len(rows)
+
 
 # ---------------------------------------------------------------------------
 # BindingSetRepository
@@ -587,6 +620,18 @@ class BindingSetRepository(BaseRepository[BindingSet]):
             (_uuid(), submission_uuid, created_by),
         )
         return self._to_model_required(row)
+
+    async def get_for_update(self, binding_set_uuid: UUID) -> BindingSet | None:
+        """Lock and return one binding set in the current transaction, or None when it does not exist."""
+        row = await self._fetchone(
+            """
+            SELECT * FROM sead_identity.binding_sets
+            WHERE binding_set_uuid = %s
+            FOR UPDATE
+            """,
+            (binding_set_uuid,),
+        )
+        return self._to_model(row)
 
     async def transition(
         self,
