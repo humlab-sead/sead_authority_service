@@ -248,7 +248,7 @@ stateDiagram-v2
     [*] --> Confirmed : Resolve request\n(auto-confirm policy)
 
     Proposed --> Confirmed : POST /binding-sets/{uuid}/confirm
-    Proposed --> Rejected : Operator rejects
+    Proposed --> Rejected : POST /binding-sets/{uuid}/reject
     Proposed --> Superseded : Newer binding set\nreplaces this one
 
     Confirmed --> Invalidated : Source data\nwithdrawn

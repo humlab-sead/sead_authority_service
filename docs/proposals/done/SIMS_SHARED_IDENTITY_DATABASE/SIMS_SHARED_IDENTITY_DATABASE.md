@@ -103,7 +103,7 @@ No current schema holds identities that must be kept, so the identity database i
 - The [backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) assumes one shared database. It writes only SIMS, so it can read SEAD on one connection, holding the table locks, and write all identities in one transaction on another. The all-or-nothing rule still holds.
 - The coverage check in [identity lifecycle after cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md) needs both connections.
 - SIMS no longer requires a `materialized` identity for an approved ID, as defined in the [reconciliation contract](../../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md). One state could not say whether a row is in staging or in production.
-- [Existing `site` adoption](../../SIMS_EXISTING_SITE_ADOPTION.md) asks whether the two share a database. Under this proposal they do not.
+- [Existing `site` adoption](../../archive/SIMS_EXISTING_SITE_ADOPTION.md) asks whether the two share a database. Under this proposal they do not.
 
 ## Alternatives Considered
 

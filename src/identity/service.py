@@ -97,6 +97,10 @@ class IdentityBatchConflict(ValueError):
     """Raised when a scoped run key is reused with a different payload."""
 
 
+class BindingSetStateConflict(ValueError):
+    """Raised when a binding set is in a state that does not allow the requested operation."""
+
+
 class InvalidSharedIdentityReference(ValueError):
     """Raised when a same-batch identity reference is invalid."""
 
@@ -369,10 +373,12 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
             await self.source_identity_repo.link_to_submission(submission_uuid, source_identity.source_identity_uuid)
 
         active_bindings = await self.binding_repo.list_active_bindings(source_identity.source_identity_uuid)
-        if any(state == BindingSetState.PROPOSED for _, state in active_bindings):
+        proposed = next((binding for binding, state in active_bindings if state == BindingSetState.PROPOSED), None)
+        if proposed is not None:
             raise IdentityBindingConflict(
                 f"Source identity {source_identity.source_identity_uuid} with source key "
-                f"'{request.primary_signal.identity_value}' has an unresolved proposed binding"
+                f"'{request.primary_signal.identity_value}' has an unresolved proposed binding "
+                f"in binding set {proposed.binding_set_uuid}"
             )
 
         # 3. Check for an existing confirmed binding
@@ -609,9 +615,11 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
             if outcome.source_identity_uuid not in checked:
                 checked[outcome.source_identity_uuid] = await self.binding_repo.list_active_bindings(outcome.source_identity_uuid)
             active = checked[outcome.source_identity_uuid]
-            if any(state == BindingSetState.PROPOSED for _, state in active):
+            proposed = next((binding for binding, state in active if state == BindingSetState.PROPOSED), None)
+            if proposed is not None:
                 raise IdentityBindingConflict(
-                    f"Source identity {outcome.source_identity_uuid}{source_key_context} has an unresolved proposed binding"
+                    f"Source identity {outcome.source_identity_uuid}{source_key_context} has an unresolved proposed binding "
+                    f"in binding set {proposed.binding_set_uuid}"
                 )
 
             confirmed = [binding for binding, state in active if state == BindingSetState.CONFIRMED]
@@ -767,11 +775,29 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
                     raise IdentityBatchConflict(
                         f"Run '{run_id}' for scope '{normalized_scope_name}' was already resolved with a different payload"
                     )
+                current_set: BindingSet | None = await self.binding_set_repo.get(existing.result.binding_set.binding_set_uuid)
+                if current_set is not None and current_set.lifecycle_state == BindingSetState.REJECTED:
+                    raise IdentityBatchConflict(
+                        f"Run '{run_id}' for scope '{normalized_scope_name}' was rejected; submit the batch with a new run ID"
+                    )
                 for request in requests:
                     if request.approved_aggregate_id is not None:
                         await self._lock_materialized_approved_identity(request.entity_type, request.approved_aggregate_id)
                 logger.info(f"resolve_batch: replaying stored result for run '{run_id}'")
-                return existing.result
+                if current_set is None:
+                    return existing.result
+                # The stored record keeps the first response. Only the binding set state fields are read again.
+                return existing.result.model_copy(
+                    update={
+                        "binding_set": existing.result.binding_set.model_copy(
+                            update={
+                                "lifecycle_state": current_set.lifecycle_state,
+                                "confirmed_at": current_set.confirmed_at,
+                                "change_request_name": current_set.change_request_name,
+                            }
+                        )
+                    }
+                )
 
             scope = await self.get_or_create_scope(normalized_scope_name, created_by=created_by)
             submission = await self.create_submission(scope.scope_uuid, submission_name, created_by=created_by)
@@ -860,15 +886,48 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
     # ------------------------------------------------------------------
 
     async def confirm_binding_set(self, binding_set_uuid: UUID) -> BindingSet | None:
-        """Manually transition a proposed Binding Set to confirmed.
+        """Move a proposed Binding Set to confirmed.
 
-        This is a no-op if the set was already auto-confirmed at bind time.
-        Returns the updated BindingSet, or None if not found.
+        Locks the set first. Returns None when the set does not exist, and returns a
+        confirmed set unchanged. Raises BindingSetStateConflict for any other state
+        than proposed, without changes.
         """
-        result: BindingSet | None = await self.binding_set_repo.transition(binding_set_uuid, BindingSetState.CONFIRMED)
-        if result:
+        async with get_identity_connection():
+            binding_set: BindingSet | None = await self.binding_set_repo.get_for_update(binding_set_uuid)
+            if binding_set is None:
+                return None
+            if binding_set.lifecycle_state == BindingSetState.CONFIRMED:
+                return binding_set
+            if binding_set.lifecycle_state != BindingSetState.PROPOSED:
+                raise BindingSetStateConflict(
+                    f"Binding set {binding_set_uuid} is {binding_set.lifecycle_state.value} and cannot be confirmed"
+                )
+            result: BindingSet | None = await self.binding_set_repo.transition(binding_set_uuid, BindingSetState.CONFIRMED)
             logger.info(f"Binding set {binding_set_uuid} confirmed")
-        return result
+            return result
+
+    async def reject_binding_set(self, binding_set_uuid: UUID) -> BindingSet | None:
+        """Move a proposed Binding Set to rejected and invalidate the tracked identities it minted.
+
+        Use it for a set whose run was abandoned, not for a set that waits for review.
+        Locks the set first. Returns None when the set does not exist, and returns a
+        rejected set unchanged. Raises BindingSetStateConflict for any other state than
+        proposed. All writes happen in one transaction, so an error rolls them all back.
+        """
+        async with get_identity_connection():
+            binding_set: BindingSet | None = await self.binding_set_repo.get_for_update(binding_set_uuid)
+            if binding_set is None:
+                return None
+            if binding_set.lifecycle_state == BindingSetState.REJECTED:
+                return binding_set
+            if binding_set.lifecycle_state != BindingSetState.PROPOSED:
+                raise BindingSetStateConflict(
+                    f"Binding set {binding_set_uuid} is {binding_set.lifecycle_state.value} and cannot be rejected"
+                )
+            result: BindingSet | None = await self.binding_set_repo.transition(binding_set_uuid, BindingSetState.REJECTED)
+            invalidated = await self.tracked_identity_repo.invalidate_minted_by_set(binding_set_uuid)
+            logger.info(f"Binding set {binding_set_uuid} rejected; invalidated {invalidated} tracked identities")
+            return result
 
     # ------------------------------------------------------------------
     # Operation 4 — Associate Change Request
