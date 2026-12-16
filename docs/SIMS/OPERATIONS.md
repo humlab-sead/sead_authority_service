@@ -377,3 +377,14 @@ FileNotFoundError: ... config/identity_policy.yml
 
 **Cause:** At least one entity type in the batch has `auto_confirm: false` in the policy (e.g. shared metadata entities like `taxa_tree_master`).  
 **Fix:** This is correct behaviour. Use `POST /identity/binding-sets/{id}/confirm` to confirm manually after review, or update the policy if auto-confirm is appropriate for that entity type.
+
+---
+
+### Resolve fails with `unresolved proposed binding in binding set <uuid>`
+
+```
+Source identity <uuid> with source key '<key>' has an unresolved proposed binding in binding set <uuid>
+```
+
+**Cause:** An earlier run bound the same source identity in a binding set that is still `proposed`. A new run for that source identity is refused until the set is confirmed or rejected. The message names the binding set that blocks the run.  
+**Fix:** Look up the set with `GET /identity/binding-sets/{id}`. If it waits for review, confirm it with `POST /identity/binding-sets/{id}/confirm`. If its run was abandoned, for example because the Change Request failed, reject it with `POST /identity/binding-sets/{id}/reject`. Reject sets `invalidated` on the tracked identities the set minted; their aggregate IDs are not reused. Then submit the batch with a new run ID. A replay of the rejected run ID returns `409`. Reject works only on a `proposed` set: a `confirmed` set returns `409`.

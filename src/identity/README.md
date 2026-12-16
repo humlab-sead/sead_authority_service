@@ -15,7 +15,7 @@ The SEAD Identity Management System (SIMS) implemented as a FastAPI sub-module o
 | `repository.py` | Async DB repositories — one per table, using `get_identity_connection()` from `src.configuration`, the pool for `options:identity_database`. All are injectable for testing. |
 | `contracts.py` | Provider-scope business-key contracts: scope rules, caller authorization, and the conflict/required error types |
 | `policy.py` | `IdentityPolicy` — loads `config/identity_policy.yml` at startup, returns per-entity `EntityPolicy` snapshots, and publishes per-entity `EntityCapability` snapshots for `GET /identity/capabilities` |
-| `service.py` | `IdentityService` — core operations: `get_or_create_scope`, `create_submission`, `resolve_identity`, `bind`, `resolve_batch`, `resolve_and_bind`, `confirm_binding_set`, `associate_change_request`, `detect_change`, `get_binding_set`, `list_scopes`, `register_scope_contracts`, `list_scope_contracts`, `require_registered_contracts` |
+| `service.py` | `IdentityService` — core operations: `get_or_create_scope`, `create_submission`, `resolve_identity`, `bind`, `resolve_batch`, `resolve_and_bind`, `confirm_binding_set`, `reject_binding_set`, `associate_change_request`, `detect_change`, `get_binding_set`, `list_scopes`, `register_scope_contracts`, `list_scope_contracts`, `require_registered_contracts` |
 
 The API layer lives in `src/api/identity_router.py` (registered in `main.py`).
 
@@ -31,6 +31,7 @@ resolve_identity()  →  ResolutionOutcome (outcome: "new" | "matched")
 resolve_batch()     →  ResolveBatchResult — atomic, idempotent batch (scope_name + run_id)
 bind()              →  BindingSetResponse (lifecycle_state: proposed | confirmed)
 confirm_binding_set()       — proposed → confirmed (manual review path)
+reject_binding_set()        — proposed → rejected (abandoned run; invalidates minted identities)
 associate_change_request()  — link confirmed set to a SEAD CR name
 detect_change()     →  ChangeDetectionResult (outcome: insert | update | skip)
 register_scope_contracts()    — register the ordered business keys of a provider scope

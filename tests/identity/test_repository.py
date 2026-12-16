@@ -472,6 +472,32 @@ class TestTrackedIdentityRepository:
         assert "aggregate_id = %s" in sql
         assert cursor.execute.call_args[0][1] == ("site", 4321)
 
+    @pytest.mark.asyncio
+    async def test_invalidate_minted_by_set_limits_update_to_allocated_identities_of_the_set(self) -> None:
+        cursor = _make_cursor(return_rows=[{"tracked_identity_uuid": TRACKED_UUID}, {"tracked_identity_uuid": uuid4()}])
+        conn = _make_conn(cursor)
+
+        with _patch_connection(conn):
+            changed = await TrackedIdentityRepository().invalidate_minted_by_set(BINDING_SET_UUID)
+
+        assert changed == 2
+        sql = cursor.execute.call_args[0][0].as_string()
+        assert "SET lifecycle_state = 'invalidated'" in sql
+        assert "ti.lifecycle_state = 'allocated'" in sql
+        assert "b.binding_set_uuid <> %s" in sql
+        assert "IN ('proposed', 'confirmed')" in sql
+        assert cursor.execute.call_args[0][1] == (BINDING_SET_UUID, BINDING_SET_UUID)
+
+    @pytest.mark.asyncio
+    async def test_invalidate_minted_by_set_returns_zero_when_nothing_changes(self) -> None:
+        cursor = _make_cursor(return_rows=[])
+        conn = _make_conn(cursor)
+
+        with _patch_connection(conn):
+            changed = await TrackedIdentityRepository().invalidate_minted_by_set(BINDING_SET_UUID)
+
+        assert changed == 0
+
 
 # ---------------------------------------------------------------------------
 # BindingSetRepository
@@ -519,6 +545,31 @@ class TestBindingSetRepository:
         conn = _make_conn(cursor)
         with _patch_connection(conn):
             result = await BindingSetRepository().transition(BINDING_SET_UUID, BindingSetState.CONFIRMED)
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_get_for_update_locks_and_returns_set(self) -> None:
+        cursor = _make_cursor(return_row=self._make_set_row("proposed"))
+        conn = _make_conn(cursor)
+
+        with _patch_connection(conn):
+            result = await BindingSetRepository().get_for_update(BINDING_SET_UUID)
+
+        assert isinstance(result, BindingSet)
+        assert result.lifecycle_state == BindingSetState.PROPOSED
+        sql = cursor.execute.call_args[0][0].as_string()
+        assert "binding_set_uuid = %s" in sql
+        assert "FOR UPDATE" in sql
+        assert cursor.execute.call_args[0][1] == (BINDING_SET_UUID,)
+
+    @pytest.mark.asyncio
+    async def test_get_for_update_returns_none_when_not_found(self) -> None:
+        cursor = _make_cursor(return_row=None)
+        conn = _make_conn(cursor)
+
+        with _patch_connection(conn):
+            result = await BindingSetRepository().get_for_update(BINDING_SET_UUID)
+
         assert result is None
 
 

@@ -27,7 +27,7 @@ from src.api.identity_router import get_identity_service
 from src.configuration import get_identity_connection
 from src.identity.models import ChangeDetectionRequest, IdentitySignal, ResolutionRequest
 from src.identity.repository import ResolveBatchRepository
-from src.identity.service import IdentityBatchConflict, IdentityBindingConflict, IdentityService
+from src.identity.service import BindingSetStateConflict, IdentityBatchConflict, IdentityBindingConflict, IdentityService
 from src.identity.types import BindingMethod, BindingSetState, ChangeOutcome, IdentityType, TrackedIdentityState
 
 # ---------------------------------------------------------------------------
@@ -1148,3 +1148,148 @@ class TestResolveBatchIdempotency:
         assert [outcome.tracked_identity_uuid for outcome in first.outcomes] == [
             outcome.tracked_identity_uuid for outcome in second.outcomes
         ]
+
+
+class TestRejectBindingSet:
+    """Reject a proposed binding set against the helper-owned disposable DB."""
+
+    def _batch_request(self, entity_type: str, label: str) -> ResolutionRequest:
+        return ResolutionRequest(
+            entity_type=entity_type,
+            primary_signal=IdentitySignal(identity_type=IdentityType.BUSINESS_KEY, identity_value=label),
+        )
+
+    def _proposed_batch(self) -> list[ResolutionRequest]:
+        """Return one new site and one new taxa_tree_master request.
+
+        Site auto-confirms, but taxa_tree_master does not, so the batch leaves a
+        proposed binding set that holds one minted site identity.
+        """
+        return [
+            self._batch_request("site", f"Reject site {uuid4().hex}"),
+            self._batch_request("taxa_tree_master", f"Reject taxon {uuid4().hex}"),
+        ]
+
+    async def _materialized_site_uuid(self) -> UUID:
+        async with get_identity_connection() as connection, connection.cursor() as cursor:
+            await cursor.execute(
+                "SELECT tracked_identity_uuid FROM sead_identity.tracked_identities "
+                "WHERE entity_type = 'site' AND lifecycle_state = 'materialized' LIMIT 1"
+            )
+            row = await cursor.fetchone()
+        if row is None:
+            pytest.skip("Integration database needs at least one materialized SIMS site identity")
+        return row[0]
+
+    async def _state(self, service: IdentityService, tracked_identity_uuid: UUID) -> TrackedIdentityState:
+        tracked = await service.tracked_identity_repo.get(tracked_identity_uuid)
+        assert tracked is not None
+        return tracked.lifecycle_state
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_reject_invalidates_minted_identities_only(self, disposable_service, scope_name):
+        # Site C: bound in a confirmed set by an earlier batch, still allocated.
+        batch_c = await disposable_service.resolve_batch(
+            scope_name, "reject-c", f"run-{uuid4().hex}", [self._batch_request("site", f"Reject C {uuid4().hex}")], created_by="test"
+        )
+        assert batch_c.binding_set.lifecycle_state == BindingSetState.CONFIRMED
+        tracked_c = batch_c.outcomes[0].tracked_identity_uuid
+        assert tracked_c is not None
+        assert await self._state(disposable_service, tracked_c) == TrackedIdentityState.ALLOCATED
+
+        scope = await disposable_service.get_or_create_scope(scope_name, created_by="test")
+        outcome_a = await disposable_service.resolve_identity(scope.scope_uuid, _site_request(f"Reject A {uuid4().hex}"), created_by="test")
+        outcome_b = await disposable_service.resolve_identity(scope.scope_uuid, _site_request(f"Reject B {uuid4().hex}"), created_by="test")
+        outcome_d = await disposable_service.resolve_identity(scope.scope_uuid, _site_request(f"Reject D {uuid4().hex}"), created_by="test")
+
+        minted_a = await disposable_service.tracked_identity_repo.mint("site", created_by="test")
+        materialized_b = await self._materialized_site_uuid()
+        proposed_set = await disposable_service.binding_set_repo.create(submission_uuid=None, created_by="test")
+        for source_identity_uuid, tracked_identity_uuid in [
+            (outcome_a.source_identity_uuid, minted_a.tracked_identity_uuid),
+            (outcome_b.source_identity_uuid, materialized_b),
+            (outcome_d.source_identity_uuid, tracked_c),
+        ]:
+            await disposable_service.binding_repo.create(
+                binding_set_uuid=proposed_set.binding_set_uuid,
+                source_identity_uuid=source_identity_uuid,
+                tracked_identity_uuid=tracked_identity_uuid,
+                method=BindingMethod.BUSINESS_KEY,
+                created_by="test",
+            )
+
+        rejected = await disposable_service.reject_binding_set(proposed_set.binding_set_uuid)
+
+        assert rejected is not None
+        assert rejected.lifecycle_state == BindingSetState.REJECTED
+        assert await self._state(disposable_service, minted_a.tracked_identity_uuid) == TrackedIdentityState.INVALIDATED
+        assert await self._state(disposable_service, materialized_b) == TrackedIdentityState.MATERIALIZED
+        assert await self._state(disposable_service, tracked_c) == TrackedIdentityState.ALLOCATED
+
+        again = await disposable_service.reject_binding_set(proposed_set.binding_set_uuid)
+        assert again is not None
+        assert again.lifecycle_state == BindingSetState.REJECTED
+        assert await disposable_service.reject_binding_set(uuid4()) is None
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_new_run_succeeds_after_reject(self, disposable_service, scope_name):
+        requests = self._proposed_batch()
+        first_run = f"run-{uuid4().hex}"
+        first = await disposable_service.resolve_batch(scope_name, "reject-first", first_run, requests, created_by="test")
+        assert first.binding_set.lifecycle_state == BindingSetState.PROPOSED
+        first_set_uuid = first.binding_set.binding_set_uuid
+        first_site_id = first.outcomes[0].aggregate_id
+        assert first_site_id is not None
+
+        with pytest.raises(IdentityBindingConflict, match="unresolved proposed binding") as exc_info:
+            await disposable_service.resolve_batch(scope_name, "reject-blocked", f"run-{uuid4().hex}", requests, created_by="test")
+        assert str(first_set_uuid) in str(exc_info.value)
+
+        await disposable_service.reject_binding_set(first_set_uuid)
+
+        second = await disposable_service.resolve_batch(scope_name, "reject-second", f"run-{uuid4().hex}", requests, created_by="test")
+        assert second.binding_set.binding_set_uuid != first_set_uuid
+        assert second.outcomes[0].aggregate_id is not None
+        assert second.outcomes[0].aggregate_id != first_site_id
+
+        with pytest.raises(IdentityBatchConflict, match="rejected"):
+            await disposable_service.resolve_batch(scope_name, "reject-first", first_run, requests, created_by="test")
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_replay_after_confirm_returns_confirmed(self, disposable_service, scope_name):
+        requests = self._proposed_batch()
+        run_id = f"run-{uuid4().hex}"
+        first = await disposable_service.resolve_batch(scope_name, "confirm-replay", run_id, requests, created_by="test")
+        assert first.binding_set.lifecycle_state == BindingSetState.PROPOSED
+
+        confirmed = await disposable_service.confirm_binding_set(first.binding_set.binding_set_uuid)
+        assert confirmed is not None
+
+        replay = await disposable_service.resolve_batch(scope_name, "confirm-replay", run_id, requests, created_by="test")
+        assert replay.binding_set.binding_set_uuid == first.binding_set.binding_set_uuid
+        assert replay.binding_set.lifecycle_state == BindingSetState.CONFIRMED
+        assert replay.binding_set.confirmed_at is not None
+        assert replay.outcomes == first.outcomes
+        assert [outcome.aggregate_id for outcome in replay.outcomes] == [outcome.aggregate_id for outcome in first.outcomes]
+
+        with pytest.raises(BindingSetStateConflict, match="confirmed and cannot be rejected"):
+            await disposable_service.reject_binding_set(first.binding_set.binding_set_uuid)
+
+    @skip_without_db
+    @pytest.mark.asyncio
+    async def test_confirm_rejected_set_conflicts(self, disposable_service, scope_name):
+        first = await disposable_service.resolve_batch(
+            scope_name, "confirm-rejected", f"run-{uuid4().hex}", self._proposed_batch(), created_by="test"
+        )
+        set_uuid = first.binding_set.binding_set_uuid
+        await disposable_service.reject_binding_set(set_uuid)
+
+        with pytest.raises(BindingSetStateConflict, match="rejected and cannot be confirmed"):
+            await disposable_service.confirm_binding_set(set_uuid)
+
+        current = await disposable_service.binding_set_repo.get(set_uuid)
+        assert current is not None
+        assert current.lifecycle_state == BindingSetState.REJECTED
