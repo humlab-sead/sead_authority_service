@@ -302,7 +302,7 @@ If the repository no longer matches a finding below, stop and report it. Do not 
 * [x] `V-1` to `V-4` pass. `V-6` passes, or is recorded as not run with the reason.
 * [x] The existing replay, proposed-binding, auto-confirm and associate-change-request tests still pass.
 * [x] The documentation matches the endpoint and its states.
-* [ ] The proposal's acceptance criteria are checked, and its status is updated after merge.
+* [x] The proposal's acceptance criteria are checked, and its status is updated after merge.
 * [x] No unresolved question affects implementation, correctness or validation.
 
 ## Risks And Open Questions
@@ -312,7 +312,7 @@ If the repository no longer matches a finding below, stop and report it. Do not 
 
 ## Implementation Record
 
-Implemented on 2026-12-16 on branch `dev`, on top of `39f652b`. That commit adds only this plan to the planning basis `e5bbb97`, so every finding above still held. The changes are not yet committed.
+Implemented on 2026-12-16 on branch `dev`, on top of `39f652b`. That commit adds only this plan to the planning basis `e5bbb97`, so every finding above still held. The changes were merged into `dev` in pull request #152 and promoted to `staging` in pull request #153.
 
 | ID | Result |
 |---|---|
@@ -344,5 +344,5 @@ Implemented on 2026-12-16 on branch `dev`, on top of `39f652b`. That commit adds
 
 **Remaining**
 
-- After merge: check the proposal's acceptance criteria and update its status (Definition Of Done).
+- Done 2026-12-16: the proposal's acceptance criteria are checked and its status updated, after merge into `dev` (#152) and promotion to `staging` (#153).
 - Out of scope here: the Shape Shifter call to reject a set on failure.
