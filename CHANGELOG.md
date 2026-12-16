@@ -1,3 +1,10 @@
+# [2.1.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.0.2...v2.1.0) (2026-12-16)
+
+
+### Features
+
+* **identity:** reject abandoned proposed binding sets ([a3c043c](https://github.com/humlab-sead/sead_authority_service/commit/a3c043c3e9483ab7c322a47c93694bf83e0124f9))
+
 ## [2.0.2](https://github.com/humlab-sead/sead_authority_service/compare/v2.0.1...v2.0.2) (2026-12-09)
 
 
