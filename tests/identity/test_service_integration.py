@@ -751,7 +751,7 @@ class TestConfirmAndChangeRequest:
         sub = await service.create_submission(scope.scope_uuid, "batch-taxa", created_by="test")
 
         req = ResolutionRequest(
-            entity_type="taxa_tree_master",  # shared_metadata → proposed, not auto-confirmed
+            entity_type="taxa",  # shared_metadata → proposed, not auto-confirmed
             primary_signal=IdentitySignal(
                 identity_type=IdentityType.BUSINESS_KEY,
                 identity_value="Pinus sylvestris",
@@ -1160,14 +1160,14 @@ class TestRejectBindingSet:
         )
 
     def _proposed_batch(self) -> list[ResolutionRequest]:
-        """Return one new site and one new taxa_tree_master request.
+        """Return one new site and one new taxa request.
 
-        Site auto-confirms, but taxa_tree_master does not, so the batch leaves a
+        Site auto-confirms, but taxa does not, so the batch leaves a
         proposed binding set that holds one minted site identity.
         """
         return [
             self._batch_request("site", f"Reject site {uuid4().hex}"),
-            self._batch_request("taxa_tree_master", f"Reject taxon {uuid4().hex}"),
+            self._batch_request("taxa", f"Reject taxon {uuid4().hex}"),
         ]
 
     async def _materialized_site_uuid(self) -> UUID:
