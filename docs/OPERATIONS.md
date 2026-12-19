@@ -39,10 +39,24 @@ The Compose service reads runtime variables from `~/container/.env`. `make setup
 | `SEAD_AUTHORITY_CONTAINER_UID` / `SEAD_AUTHORITY_CONTAINER_GID` | Deployment account IDs used by the container process                     |
 | `SEAD_AUTHORITY_OPTIONS_DATABASE_*`                             | SEAD database name, host, port, user, and password                       |
 | `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*`                    | The same five values for the database that holds `sead_identity`         |
+| `SIMS_CONTRACT_REGISTRATION_TOKEN`                              | Secret shared with Shape Shifter for provider-scope contract registration |
 | `LLM_PROVIDER`, `OPENAI_*`, `ANTHROPIC_*`, `OLLAMA_*`           | LLM provider selection and settings                                      |
 | `GEONAMES_USERNAME`                                             | GeoNames service account, when used                                      |
 
 The service connects to two databases. Identity requests use the one in `options:identity_database`; reconciliation and record lookups use the one in `options:database`. Both may name the same database. The identity setting is required: the service does not start when its `host`, `port`, `dbname` or `user` is empty or the database cannot be reached, and it never uses the SEAD setting instead. An empty password lets libpq use its password file. The startup log names the identity database, host, port and user. A mounted `config.yml` must contain the `options:identity_database` block.
+
+Shape Shifter can register provider-scope business-key contracts only when both of these are in place. Otherwise
+registration is closed, and its change request runs stop before any identity work.
+
+1. `SIMS_CONTRACT_REGISTRATION_TOKEN` in `~/container/.env`, set to a generated secret such as the output of
+   `openssl rand -hex 32`. Shape Shifter holds the same value as `SHAPE_SHIFTER_SIMS_CONTRACT_REGISTRATION_TOKEN`;
+   SIMS does not read the prefixed name.
+2. A `shape-shifter` entry under `identity.contract_registration.callers` in the mounted `config.yml`, with
+   `token: "${SIMS_CONTRACT_REGISTRATION_TOKEN}"` and the scope prefix `provider://`. Copy it from `config/config.yml`
+   in this repository if the deployed file predates it.
+
+Run `make restart` after changing either one. The full procedure for both services, with a check of what SIMS has
+loaded, is under "Set Up the SIMS Integration" in the Shape Shifter operations guide.
 
 The `config/` directory is mounted read-only at `/app/config/`. `config.yml` includes the entity and prompt configuration files, and `identity_policy.yml` supplies the SIMS identity policy read by `/identity/capabilities` and `/identity/resolve`; keep these files together or preserve their configured paths. Compose maps `host.docker.internal` to the host gateway. Use that database hostname when PostgreSQL runs on the deployment host; use the database's normal network hostname when it runs elsewhere.
 
