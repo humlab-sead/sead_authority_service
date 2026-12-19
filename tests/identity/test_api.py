@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from main import app
@@ -227,12 +228,40 @@ class TestResolveEndpoint:
         assert response.status_code == 409
         assert "different payload" in response.json()["detail"]
 
-    def test_resolve_rejects_nonpositive_approved_aggregate_id(self):
+    def test_resolve_accepts_approved_aggregate_id_zero(self):
         svc = _make_service_mock()
         client = _make_client(svc)
         body = {
             **self.VALID_BODY,
             "requests": [{**self.VALID_BODY["requests"][0], "approved_aggregate_id": 0}],
+        }
+
+        response = client.post("/identity/resolve", json=body)
+
+        assert response.status_code == 200
+        assert svc.resolve_batch.await_args.kwargs["requests"][0].approved_aggregate_id == 0
+
+    def test_resolve_rejects_negative_approved_aggregate_id(self):
+        svc = _make_service_mock()
+        client = _make_client(svc)
+        body = {
+            **self.VALID_BODY,
+            "requests": [{**self.VALID_BODY["requests"][0], "approved_aggregate_id": -1}],
+        }
+
+        response = client.post("/identity/resolve", json=body)
+
+        assert response.status_code == 422
+        svc.resolve_batch.assert_not_called()
+
+    @pytest.mark.parametrize("value", [False, True])
+    def test_resolve_rejects_boolean_approved_aggregate_id(self, value: bool):
+        """JSON ``false`` and ``true`` are not read as the IDs 0 and 1."""
+        svc = _make_service_mock()
+        client = _make_client(svc)
+        body = {
+            **self.VALID_BODY,
+            "requests": [{**self.VALID_BODY["requests"][0], "approved_aggregate_id": value}],
         }
 
         response = client.post("/identity/resolve", json=body)
