@@ -177,6 +177,14 @@ class ResolutionRequest(BaseModel):
         description="Zero-based position of another request in this batch whose identity this request shares.",
     )
 
+    @field_validator("approved_aggregate_id", mode="before")
+    @classmethod
+    def _reject_boolean_aggregate_id(cls, value: object) -> object:
+        """Refuse ``true`` and ``false``, which Pydantic would otherwise read as the IDs 1 and 0."""
+        if isinstance(value, bool):
+            raise ValueError("approved_aggregate_id must be an integer, not a boolean")
+        return value
+
 
 class ResolutionOutcome(BaseModel):
     """Output of a single entity resolution within a Resolve call."""
