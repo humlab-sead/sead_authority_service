@@ -34,6 +34,9 @@ async def _backfill(execute: bool) -> int:
         print("Nothing was written.")
         return EXIT_FINDINGS
     print("Committed." if result.committed else "Trial run: rolled back, nothing was written. Use --execute to write.")
+    if result.sead_error:
+        print(f"Warning: the SEAD connection failed after the identities were committed: {result.sead_error}")
+        print("Run check_identity_coverage to confirm that SEAD and SIMS agree.")
     return EXIT_CLEAN
 
 

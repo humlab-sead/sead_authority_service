@@ -338,6 +338,69 @@ def test_the_backfill_gives_up_when_it_cannot_lock_sead(databases: Databases) ->
     assert identity_count(databases) == 0
 
 
+def test_the_backfill_gives_up_when_it_cannot_lock_sims_and_releases_sead(databases: Databases) -> None:
+    server = {"host": os.environ["PGHOST"], "port": os.environ.get("PGPORT", "5432"), "user": os.environ.get("PGUSER", "postgres")}
+    with psycopg.connect(dbname=databases.identity, **server) as blocker:
+        blocker.execute("lock table sead_identity.tracked_identities in row exclusive mode")
+        result = backfill(databases, "--execute")
+        blocker.rollback()
+
+    expect(result, 2)
+    assert "lock timeout" in result.stderr
+    assert identity_count(databases) == 0
+    psql(databases.sead, "-c", "insert into public.tbl_sites values (3, gen_random_uuid())")
+
+
+def on_allocator_insert(databases: Databases, body: str, *, at_commit: bool = False) -> None:
+    """Run ``body`` in the identity database while the backfill adds the allocators, or when it commits them."""
+    trigger = "create constraint trigger" if at_commit else "create trigger"
+    timing = "deferrable initially deferred" if at_commit else ""
+    psql(
+        databases.identity,
+        "-c",
+        f"create function public.during_backfill() returns trigger language plpgsql as $$ begin {body} return null; end $$; "
+        f"{trigger} during_backfill after insert on sead_identity.internal_id_allocators "
+        f"{timing} for each row execute function public.during_backfill()",
+    )
+
+
+def end_sead_session(databases: Databases) -> str:
+    """Return a statement that ends the backfill's SEAD session, which releases its table locks."""
+    return (
+        "perform pg_terminate_backend(pid, 5000) from pg_stat_activity "
+        f"where datname = '{databases.sead}' and state = 'idle in transaction';"
+    )
+
+
+def test_nothing_is_committed_when_the_sead_session_is_lost(databases: Databases) -> None:
+    on_allocator_insert(databases, end_sead_session(databases))
+    before = identity_contents(databases.identity)
+
+    result = backfill(databases, "--execute")
+
+    expect(result, 2)
+    assert "Could not run" in result.stderr
+    assert "The SEAD connection was lost" in result.stderr, result.stderr
+    assert identity_contents(databases.identity) == before
+
+
+def test_a_sead_failure_after_the_commit_is_reported_as_committed(databases: Databases) -> None:
+    on_allocator_insert(databases, end_sead_session(databases), at_commit=True)
+
+    result = backfill(databases, "--execute")
+
+    expect(result, 0, "Committed.", "after the identities were committed", "check_identity_coverage")
+    assert identity_count(databases) == ROW_COUNT
+
+
+def test_an_idle_transaction_timeout_on_sead_does_not_release_the_locks(databases: Databases) -> None:
+    psql("postgres", "-c", f"alter database {databases.sead} set idle_in_transaction_session_timeout = '200ms'")
+    on_allocator_insert(databases, "perform pg_sleep(0.02);")
+
+    expect(backfill(databases, "--execute"), 0, "Committed.")
+    assert identity_count(databases) == ROW_COUNT
+
+
 def test_allocators_are_raised_but_never_lowered(databases: Databases) -> None:
     set_allocator(databases, "site", 1)  # below the highest ID, 2
     set_allocator(databases, "record_type", 1)  # equal to the highest ID, 1

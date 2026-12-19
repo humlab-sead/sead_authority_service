@@ -8,7 +8,7 @@ writes nothing to either database.
 import sys
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 import psycopg
@@ -22,21 +22,29 @@ from src.identity_backfill.sead_state import SeadState, lock_sead_tables, read_s
 from src.identity_backfill.sims_state import SimsState, read_sims_state
 
 CREATED_BY = "sead-backfill"
-SEAD_LOCK_TIMEOUT = "5s"
+LOCK_TIMEOUT = "5s"
 
 EXIT_CLEAN = 0
 EXIT_FINDINGS = 1
 EXIT_COULD_NOT_RUN = 2
 
 
+class SeadLocksLost(RuntimeError):
+    """The SEAD transaction that held the table locks ended before the identities were committed."""
+
+
 @dataclass(frozen=True)
 class BackfillResult:
-    """Outcome of a backfill run. ``added`` and ``skipped`` count rows for each entity type."""
+    """Outcome of a backfill run. ``added`` and ``skipped`` count rows for each entity type.
+
+    ``sead_error`` is set when the SEAD connection failed after the identities were committed.
+    """
 
     findings: list[Finding]
     added: dict[str, int] = field(default_factory=dict)
     skipped: dict[str, int] = field(default_factory=dict)
     committed: bool = False
+    sead_error: str = ""
 
 
 def has_problems(findings: list[Finding]) -> bool:
@@ -45,6 +53,8 @@ def has_problems(findings: list[Finding]) -> bool:
 
 
 async def _lock_identity_tables(conn: psycopg.AsyncConnection) -> None:
+    # The SEAD tables are locked while this waits, so the wait is limited.
+    await conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
     # Allocators first: the service locks them in this order when it allocates.
     await conn.execute("lock table sead_identity.internal_id_allocators in share row exclusive mode")
     await conn.execute("lock table sead_identity.tracked_identities in share row exclusive mode")
@@ -88,34 +98,74 @@ async def _set_allocators(conn: psycopg.AsyncConnection, sead: SeadState, sims: 
         )
 
 
+async def _check_sead_locks_held(sead_conn: psycopg.AsyncConnection) -> None:
+    """Raises when the SEAD transaction, which holds the table locks, is gone."""
+    try:
+        await sead_conn.execute("select 1")
+    except psycopg.Error as e:
+        raise SeadLocksLost(f"The SEAD connection was lost and with it the table locks. Nothing was written: {e}") from e
+
+
+async def _register(sead_conn: psycopg.AsyncConnection, entity_set: EntitySet, *, execute: bool) -> BackfillResult:
+    """Adds the identities and allocators in one identity transaction, while SEAD is locked.
+
+    Returns after that transaction has been committed or rolled back.
+    """
+    async with get_identity_connection() as identity_conn:
+        await _lock_identity_tables(identity_conn)
+        sead = await read_sead_state(sead_conn, entity_set, with_sequences=True)
+        sims = await read_sims_state(identity_conn)
+
+        if findings := [*check_preconditions(sead), *check_conflicts(sead, sims)]:
+            await identity_conn.rollback()
+            return BackfillResult(findings)
+
+        added, skipped = await _insert_identities(identity_conn, sead, sims)
+        await _set_allocators(identity_conn, sead, sims)
+        findings = check_coverage(entity_set, sead, await read_sims_state(identity_conn))
+
+        commit = execute and not has_problems(findings)
+        if commit:
+            await _check_sead_locks_held(sead_conn)
+        else:
+            await identity_conn.rollback()
+        return BackfillResult(findings, added, skipped, committed=commit)
+
+
 async def run_backfill(entity_set: EntitySet, *, execute: bool) -> BackfillResult:
     """Registers the SEAD rows in SIMS. Without ``execute``, does all the work and then rolls it back.
 
     The SEAD tables stay locked against changes until the identity transaction has ended.
-    Nothing is committed when a precondition, conflict or coverage finding is reported.
+    Nothing is committed when a precondition, conflict or coverage finding is reported, or when
+    the SEAD connection is lost before the commit. A SEAD failure after the commit is returned
+    in ``sead_error``, not raised.
+
+    The lock protects SEAD only while this connection lives. It does not replace the write
+    freeze on SEAD during the cutover.
     """
-    async with get_connection() as sead_conn:
-        await sead_conn.execute("set transaction read only")
-        await sead_conn.execute(f"set local lock_timeout = '{SEAD_LOCK_TIMEOUT}'")
-        await lock_sead_tables(sead_conn, entity_set)
-
-        async with get_identity_connection() as identity_conn:
-            await _lock_identity_tables(identity_conn)
-            sead = await read_sead_state(sead_conn, entity_set, with_sequences=True)
-            sims = await read_sims_state(identity_conn)
-
-            if findings := [*check_preconditions(sead), *check_conflicts(sead, sims)]:
-                await identity_conn.rollback()
-                return BackfillResult(findings)
-
-            added, skipped = await _insert_identities(identity_conn, sead, sims)
-            await _set_allocators(identity_conn, sead, sims)
-            findings = check_coverage(entity_set, sead, await read_sims_state(identity_conn))
-
-            commit = execute and not has_problems(findings)
-            if not commit:
-                await identity_conn.rollback()
-            return BackfillResult(findings, added, skipped, committed=commit)
+    result: BackfillResult | None = None
+    locks_lost: SeadLocksLost | None = None
+    try:
+        async with get_connection() as sead_conn:
+            await sead_conn.execute("set transaction read only")
+            await sead_conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+            # This connection is idle while SIMS is written. A timeout would end it and release the locks.
+            await sead_conn.execute("set local idle_in_transaction_session_timeout = 0")
+            await lock_sead_tables(sead_conn, entity_set)
+            try:
+                result = await _register(sead_conn, entity_set, execute=execute)
+            except SeadLocksLost as e:
+                locks_lost = e
+                raise
+    except psycopg.Error as e:
+        # Rolling back a lost SEAD connection raises too, which would hide why the run stopped.
+        if locks_lost:
+            # pylint does not see the assignment in the inner except block.
+            raise locks_lost from e  # pylint: disable=raising-bad-type
+        if result is None or not result.committed:
+            raise
+        return replace(result, sead_error=str(e))
+    return result
 
 
 async def run_coverage(entity_set: EntitySet) -> list[Finding]:
