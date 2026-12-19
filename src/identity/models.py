@@ -60,7 +60,7 @@ class SourceIdentity(BaseModel):
 
     source_identity_uuid: UUID
     scope_uuid: UUID
-    entity_type: str = Field(description="SEAD entity type, e.g. 'site', 'sample_group', 'taxa_tree_master'.")
+    entity_type: str = Field(description="SEAD entity type, e.g. 'site', 'sample_group', 'taxa'.")
     created_at: datetime
     created_by: str | None = None
     keys: list["SourceIdentityKey"] = Field(
@@ -160,7 +160,7 @@ class ResolutionRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    entity_type: str = Field(description="Configured tracked aggregate type, e.g. 'site' or 'taxa_tree_master'.")
+    entity_type: str = Field(description="Configured tracked aggregate type, e.g. 'site' or 'taxa'.")
     primary_signal: IdentitySignal = Field(description="The main identity key used for idempotency lookup (FR-12).")
     additional_signals: list[IdentitySignal] = Field(
         default_factory=list,
@@ -168,7 +168,7 @@ class ResolutionRequest(BaseModel):
     )
     approved_aggregate_id: int | None = Field(
         default=None,
-        gt=0,
+        ge=0,
         description="SIMS-issued aggregate ID selected by the consumer for binding.",
     )
     shares_identity_with: int | None = Field(

@@ -227,12 +227,25 @@ class TestResolveEndpoint:
         assert response.status_code == 409
         assert "different payload" in response.json()["detail"]
 
-    def test_resolve_rejects_nonpositive_approved_aggregate_id(self):
+    def test_resolve_accepts_approved_aggregate_id_zero(self):
         svc = _make_service_mock()
         client = _make_client(svc)
         body = {
             **self.VALID_BODY,
             "requests": [{**self.VALID_BODY["requests"][0], "approved_aggregate_id": 0}],
+        }
+
+        response = client.post("/identity/resolve", json=body)
+
+        assert response.status_code == 200
+        assert svc.resolve_batch.await_args.kwargs["requests"][0].approved_aggregate_id == 0
+
+    def test_resolve_rejects_negative_approved_aggregate_id(self):
+        svc = _make_service_mock()
+        client = _make_client(svc)
+        body = {
+            **self.VALID_BODY,
+            "requests": [{**self.VALID_BODY["requests"][0], "approved_aggregate_id": -1}],
         }
 
         response = client.post("/identity/resolve", json=body)

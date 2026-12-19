@@ -119,7 +119,7 @@ class CandidateVerificationResult(BaseModel):
     id: str
     outcome: Literal["exists", "not_found", "invalid_candidate", "unsupported_type"]
     entity_type: str | None = None
-    aggregate_id: int | None = Field(default=None, gt=0)
+    aggregate_id: int | None = Field(default=None, ge=0)
 
 
 class VerifyCandidatesResponse(BaseModel):
@@ -302,7 +302,7 @@ class RecordItem(BaseModel):
     """One projected record shared by list and details responses."""
 
     id: str = Field(..., min_length=1)
-    target_id: int = Field(..., gt=0)
+    target_id: int = Field(..., ge=0)
     type: str = Field(..., min_length=1)
     name: str
     description: Optional[str] = None

@@ -130,7 +130,7 @@ async def suggest_entities(prefix: str, entity_type: str = "", limit: int = 10) 
                 entity_id = candidate.get(strategy.get_entity_id_field())
                 label = candidate.get(strategy.get_label_field())
 
-                if entity_id and label:
+                if entity_id is not None and label:
                     results.append(
                         {
                             "id": f"{id_base}{type_key}/{entity_id}",

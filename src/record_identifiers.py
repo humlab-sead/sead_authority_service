@@ -3,7 +3,7 @@
 The reconciliation service exposes records as absolute URIs of the form
 ``<id_base><type>/<integer id>``. Matching, record lists, details lookups, and
 candidate verification all use the helpers here so one record keeps the same
-URI and positive integer ID in every response.
+URI and non-negative integer ID in every response.
 """
 
 from urllib.parse import urlsplit
@@ -24,7 +24,7 @@ def valid_id_base(id_base: str | None) -> bool:
 
 
 def parse_record_uri(candidate_id: str, entity_type: str, id_base: str | None) -> int | None:
-    """Return the positive integer ID encoded in a record URI, or ``None`` when it does not match.
+    """Return the non-negative integer ID encoded in a record URI, or ``None`` when it does not match.
 
     Scheme and host are compared without case sensitivity. A different base path, a
     different type segment, an extra path segment, a query string, or a fragment is
@@ -53,15 +53,14 @@ def parse_record_uri(candidate_id: str, entity_type: str, id_base: str | None) -
     if not separator or type_segment != entity_type or "/" in id_segment or not id_segment.isascii() or not id_segment.isdecimal():
         return None
     try:
-        record_id = int(id_segment)
+        return int(id_segment)
     except ValueError:
         return None
-    return record_id if record_id > 0 else None
 
 
 def within_postgres_integer(record_id: int) -> bool:
     """Return whether ``record_id`` fits a PostgreSQL ``integer`` column."""
-    return 0 < record_id <= POSTGRES_INTEGER_MAX
+    return 0 <= record_id <= POSTGRES_INTEGER_MAX
 
 
 def format_record_uri(id_base: str, id_path: str, target_id: int | str) -> str:
