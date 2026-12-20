@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
 from fastapi.testclient import TestClient
 
 from main import app
@@ -17,8 +18,8 @@ from src.identity.policy import CAPABILITY_VERSION, IdentityPolicy
 
 
 def _make_client() -> TestClient:
-    app.dependency_overrides[get_identity_service] = MagicMock
-    app.dependency_overrides[get_config_dep] = MagicMock
+    app.dependency_overrides[get_identity_service] = lambda: MagicMock()  # pylint: disable=unnecessary-lambda
+    app.dependency_overrides[get_config_dep] = lambda: MagicMock()  # pylint: disable=unnecessary-lambda
     # Pass a zero-arg factory, not the class: FastAPI would otherwise analyze
     # IdentityPolicy.__init__ and treat policy_path as a required query param.
     app.dependency_overrides[get_identity_policy] = lambda: IdentityPolicy()  # pylint: disable=unnecessary-lambda
@@ -35,8 +36,8 @@ def test_real_policy_exposes_expected_capabilities() -> None:
     assert caps["sample"].bind_existing is False
     assert caps["sample"].allocate_new is True
 
-    assert caps["taxa_tree_master"].bind_existing is True
-    assert caps["taxa_tree_master"].allocate_new is False
+    assert caps["taxa"].bind_existing is True
+    assert caps["taxa"].allocate_new is False
 
     assert caps["sample_dimension"].bind_existing is False
     assert caps["sample_dimension"].allocate_new is False
@@ -70,3 +71,27 @@ def test_unconfigured_entity_is_absent_from_capabilities() -> None:
     assert "not_a_real_entity" not in caps
     assert policy.supports("not_a_real_entity", "bind_existing") is False
     assert policy.supports("not_a_real_entity", "allocate_new") is False
+
+
+@pytest.mark.parametrize("entity_type", ["location", "submission_task"])
+@pytest.mark.parametrize(("approved_id", "operation"), [(1, "bind_existing"), (None, "allocate_new")])
+def test_resolve_refuses_a_listed_type_with_operations_off(entity_type: str, approved_id: int | None, operation: str) -> None:
+    client = _make_client()
+    response = client.post(
+        "/identity/resolve",
+        json={
+            "scope_name": "sead://reconciliation",
+            "run_id": "run-1",
+            "submission_name": "batch",
+            "requests": [
+                {
+                    "entity_type": entity_type,
+                    "primary_signal": {"identity_type": "business_key", "identity_value": "A"},
+                    "approved_aggregate_id": approved_id,
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == f"Operation '{operation}' is not supported for entity type '{entity_type}'"

@@ -1,0 +1,146 @@
+# Generated from the Shape Shifter target model and SEAD schema reference. Do not edit.
+# Run `make generate-identity-entity-set` to update it.
+target_model: {name: SEAD Clearinghouse Extended, version: 2.12.0}
+# Entities with a SIMS identity and a table in SEAD.
+entities:
+  - {entity_type: abundance_element, table_name: tbl_abundance_elements, id_column: abundance_element_id, uuid_column: abundance_element_uuid}
+  - {entity_type: activity_type, table_name: tbl_activity_types, id_column: activity_type_id, uuid_column: activity_type_uuid}
+  - {entity_type: age_type, table_name: tbl_age_types, id_column: age_type_id, uuid_column: age_type_uuid}
+  - {entity_type: alt_ref_type, table_name: tbl_alt_ref_types, id_column: alt_ref_type_id, uuid_column: alt_ref_type_uuid}
+  - {entity_type: chronology, table_name: tbl_chronologies, id_column: chronology_id, uuid_column: chronology_uuid}
+  - {entity_type: citation, table_name: tbl_biblio, id_column: biblio_id, uuid_column: biblio_uuid}
+  - {entity_type: colour, table_name: tbl_colours, id_column: colour_id, uuid_column: colour_uuid}
+  - {entity_type: contact, table_name: tbl_contacts, id_column: contact_id, uuid_column: contact_uuid}
+  - {entity_type: contact_type, table_name: tbl_contact_types, id_column: contact_type_id, uuid_column: contact_type_uuid}
+  - {entity_type: coordinate_method_dimension, table_name: tbl_coordinate_method_dimensions, id_column: coordinate_method_dimension_id, uuid_column: coordinate_method_dimension_uuid}
+  - {entity_type: data_provider, table_name: tbl_data_providers, id_column: data_provider_id, uuid_column: data_provider_uuid}
+  - {entity_type: data_type, table_name: tbl_data_types, id_column: data_type_id, uuid_column: data_type_uuid}
+  - {entity_type: data_type_group, table_name: tbl_data_type_groups, id_column: data_type_group_id, uuid_column: data_type_group_uuid}
+  - {entity_type: dataset, table_name: tbl_datasets, id_column: dataset_id, uuid_column: dataset_uuid}
+  - {entity_type: dataset_submission_type, table_name: tbl_dataset_submission_types, id_column: submission_type_id, uuid_column: submission_type_uuid}
+  - {entity_type: dating_lab, table_name: tbl_dating_labs, id_column: dating_lab_id, uuid_column: dating_lab_uuid}
+  - {entity_type: dating_material, table_name: tbl_dating_material, id_column: dating_material_id, uuid_column: dating_material_uuid}
+  - {entity_type: dating_uncertainty, table_name: tbl_dating_uncertainty, id_column: dating_uncertainty_id, uuid_column: dating_uncertainty_uuid}
+  - {entity_type: dendro_lookup, table_name: tbl_dendro_lookup, id_column: dendro_lookup_id, uuid_column: dendro_lookup_uuid}
+  - {entity_type: dimension, table_name: tbl_dimensions, id_column: dimension_id, uuid_column: dimension_uuid}
+  - {entity_type: ecocode_definition, table_name: tbl_ecocode_definitions, id_column: ecocode_definition_id, uuid_column: ecocode_definition_uuid}
+  - {entity_type: ecocode_group, table_name: tbl_ecocode_groups, id_column: ecocode_group_id, uuid_column: ecocode_group_uuid}
+  - {entity_type: ecocode_system, table_name: tbl_ecocode_systems, id_column: ecocode_system_id, uuid_column: ecocode_system_uuid}
+  - {entity_type: feature, table_name: tbl_features, id_column: feature_id, uuid_column: feature_uuid}
+  - {entity_type: feature_type, table_name: tbl_feature_types, id_column: feature_type_id, uuid_column: feature_type_uuid}
+  - {entity_type: horizon, table_name: tbl_horizons, id_column: horizon_id, uuid_column: horizon_uuid}
+  - {entity_type: identification_level, table_name: tbl_identification_levels, id_column: identification_level_id, uuid_column: identification_level_uuid}
+  - {entity_type: language, table_name: tbl_languages, id_column: language_id, uuid_column: language_uuid}
+  - {entity_type: location, table_name: tbl_locations, id_column: location_id, uuid_column: location_uuid}
+  - {entity_type: location_type, table_name: tbl_location_types, id_column: location_type_id, uuid_column: location_type_uuid}
+  - {entity_type: master_dataset, table_name: tbl_dataset_masters, id_column: master_set_id, uuid_column: master_set_uuid}
+  - {entity_type: method, table_name: tbl_methods, id_column: method_id, uuid_column: method_uuid}
+  - {entity_type: method_group, table_name: tbl_method_groups, id_column: method_group_id, uuid_column: method_group_uuid}
+  - {entity_type: modification_type, table_name: tbl_modification_types, id_column: modification_type_id, uuid_column: modification_type_uuid}
+  - {entity_type: project, table_name: tbl_projects, id_column: project_id, uuid_column: project_uuid}
+  - {entity_type: project_stage, table_name: tbl_project_stages, id_column: project_stage_id, uuid_column: project_stage_uuid}
+  - {entity_type: project_type, table_name: tbl_project_types, id_column: project_type_id, uuid_column: project_type_uuid}
+  - {entity_type: property_type, table_name: tbl_property_types, id_column: property_type_id, uuid_column: property_type_uuid}
+  - {entity_type: property_type_group, table_name: tbl_property_type_groups, id_column: property_type_group_id, uuid_column: property_type_group_uuid}
+  - {entity_type: rdb_system, table_name: tbl_rdb_systems, id_column: rdb_system_id, uuid_column: rdb_system_uuid}
+  - {entity_type: record_type, table_name: tbl_record_types, id_column: record_type_id, uuid_column: record_type_uuid}
+  - {entity_type: relative_age_type, table_name: tbl_relative_age_types, id_column: relative_age_type_id, uuid_column: relative_age_type_uuid}
+  - {entity_type: relative_ages, table_name: tbl_relative_ages, id_column: relative_age_id, uuid_column: relative_age_uuid}
+  - {entity_type: sample, table_name: tbl_physical_samples, id_column: physical_sample_id, uuid_column: physical_sample_uuid}
+  - {entity_type: sample_description_type, table_name: tbl_sample_description_types, id_column: sample_description_type_id, uuid_column: sample_description_type_uuid}
+  - {entity_type: sample_group, table_name: tbl_sample_groups, id_column: sample_group_id, uuid_column: sample_group_uuid}
+  - {entity_type: sample_group_description_type, table_name: tbl_sample_group_description_types, id_column: sample_group_description_type_id, uuid_column: sample_group_description_type_uuid}
+  - {entity_type: sample_group_sampling_context, table_name: tbl_sample_group_sampling_contexts, id_column: sampling_context_id, uuid_column: sampling_context_uuid}
+  - {entity_type: sample_location_type, table_name: tbl_sample_location_types, id_column: sample_location_type_id, uuid_column: sample_location_type_uuid}
+  - {entity_type: sample_type, table_name: tbl_sample_types, id_column: sample_type_id, uuid_column: sample_type_uuid}
+  - {entity_type: season, table_name: tbl_seasons, id_column: season_id, uuid_column: season_uuid}
+  - {entity_type: season_type, table_name: tbl_season_types, id_column: season_type_id, uuid_column: season_type_uuid}
+  - {entity_type: site, table_name: tbl_sites, id_column: site_id, uuid_column: site_uuid}
+  - {entity_type: site_type, table_name: tbl_site_types, id_column: site_type_id, uuid_column: site_type_uuid}
+  - {entity_type: site_type_group, table_name: tbl_site_type_groups, id_column: site_type_group_id, uuid_column: site_type_group_uuid}
+  - {entity_type: species_association_type, table_name: tbl_species_association_types, id_column: association_type_id, uuid_column: association_type_uuid}
+  - {entity_type: submission, table_name: tbl_submissions, id_column: submission_id, uuid_column: submission_uuid}
+  - {entity_type: submission_state, table_name: tbl_submission_states, id_column: submission_state_id, uuid_column: submission_state_uuid}
+  - {entity_type: submission_task, table_name: tbl_submission_tasks, id_column: submission_task_id, uuid_column: submission_task_uuid}
+  - {entity_type: submission_task_type, table_name: tbl_submission_task_types, id_column: submission_task_type_id, uuid_column: submission_task_type_uuid}
+  - {entity_type: taxa, table_name: tbl_taxa_tree_master, id_column: taxon_id, uuid_column: taxon_uuid}
+  - {entity_type: taxa_tree_author, table_name: tbl_taxa_tree_authors, id_column: author_id, uuid_column: author_uuid}
+  - {entity_type: taxa_tree_family, table_name: tbl_taxa_tree_families, id_column: family_id, uuid_column: family_uuid}
+  - {entity_type: taxa_tree_genus, table_name: tbl_taxa_tree_genera, id_column: genus_id, uuid_column: genus_uuid}
+  - {entity_type: taxa_tree_order, table_name: tbl_taxa_tree_orders, id_column: order_id, uuid_column: order_uuid}
+  - {entity_type: taxonomic_order_system, table_name: tbl_taxonomic_order_systems, id_column: taxonomic_order_system_id, uuid_column: taxonomic_order_system_uuid}
+  - {entity_type: unit, table_name: tbl_units, id_column: unit_id, uuid_column: unit_uuid}
+  - {entity_type: value_class, table_name: tbl_value_classes, id_column: value_class_id, uuid_column: value_class_uuid}
+  - {entity_type: value_qualifier, table_name: tbl_value_qualifiers, id_column: qualifier_id, uuid_column: qualifier_uuid}
+  - {entity_type: value_qualifier_symbol, table_name: tbl_value_qualifier_symbols, id_column: qualifier_symbol_id, uuid_column: qualifier_symbol_uuid}
+  - {entity_type: value_type, table_name: tbl_value_types, id_column: value_type_id, uuid_column: value_type_uuid}
+# Entities with a SIMS identity but no table in SEAD.
+without_table: [abundance_element_group]
+# Child and derived entities, which have no SIMS identity.
+untracked:
+  - abundance
+  - abundance_ident_level
+  - abundance_modification
+  - abundance_property
+  - analysis_boolean_value
+  - analysis_categorical_value
+  - analysis_dating_range
+  - analysis_entity
+  - analysis_entity_age
+  - analysis_entity_dimension
+  - analysis_entity_prep_method
+  - analysis_identifier
+  - analysis_integer_range
+  - analysis_integer_value
+  - analysis_note
+  - analysis_numerical_range
+  - analysis_numerical_value
+  - analysis_taxon_count
+  - analysis_value
+  - analysis_value_dimension
+  - dataset_contact
+  - dataset_method
+  - dataset_submission
+  - dendro_date
+  - ecocode
+  - feature_property
+  - geochron_reference
+  - geochronology
+  - lithology
+  - measured_value
+  - measured_value_dimension
+  - rdb
+  - rdb_code
+  - relative_age_reference
+  - relative_dating
+  - sample_alt_ref
+  - sample_colour
+  - sample_coordinate
+  - sample_description
+  - sample_dimension
+  - sample_feature
+  - sample_group_coordinate
+  - sample_group_description
+  - sample_group_dimension
+  - sample_group_note
+  - sample_group_reference
+  - sample_horizon
+  - sample_location
+  - sample_note
+  - site_location
+  - site_natgridref
+  - site_other_record
+  - site_preservation_status
+  - site_property
+  - site_reference
+  - site_site_type
+  - species_association
+  - taxa_common_names
+  - taxa_measured_attributes
+  - taxa_reference_specimen
+  - taxa_seasonality
+  - taxa_synonyms
+  - taxonomic_order
+  - taxonomic_order_biblio
+  - taxonomy_note
+  - value_type_item

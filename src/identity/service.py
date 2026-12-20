@@ -506,7 +506,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
             if approved_aggregate_ids is not None:
                 for outcome, approved_aggregate_id in zip(outcomes, approved_aggregate_ids):
                     if approved_aggregate_id is not None:
-                        await self._lock_materialized_approved_identity(
+                        await self._lock_approved_identity(
                             outcome.entity_type,
                             approved_aggregate_id,
                             outcome.tracked_identity_uuid,
@@ -572,13 +572,13 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
 
             return _to_binding_set_response(binding_set, binding_count=len(bindings))
 
-    async def _lock_materialized_approved_identity(
+    async def _lock_approved_identity(
         self,
         entity_type: str,
         aggregate_id: int,
         tracked_identity_uuid: UUID | None = None,
     ) -> TrackedIdentity:
-        """Require and lock a materialized approved identity in the current transaction."""
+        """Lock the approved identity in the current transaction and require that it is not invalidated."""
         if tracked_identity_uuid is None:
             try:
                 identity = await self.tracked_identity_repo.find_by_aggregate_id(entity_type, aggregate_id)
@@ -595,11 +595,8 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
 
         if identity is None:
             raise IdentityBindingConflict(f"No SIMS {entity_type} tracked identity exists for approved aggregate ID {aggregate_id}")
-        if identity.lifecycle_state != TrackedIdentityState.MATERIALIZED:
-            raise IdentityBindingConflict(
-                f"Approved {entity_type} aggregate ID {aggregate_id} must be materialized before it can be bound "
-                f"(current state: {identity.lifecycle_state.value})"
-            )
+        if identity.lifecycle_state == TrackedIdentityState.INVALIDATED:
+            raise IdentityBindingConflict(f"Approved {entity_type} aggregate ID {aggregate_id} is invalidated and cannot be bound")
         return identity
 
     async def _reuse_confirmed_bindings(
@@ -782,7 +779,7 @@ class IdentityService:  # pylint: disable=too-many-instance-attributes
                     )
                 for request in requests:
                     if request.approved_aggregate_id is not None:
-                        await self._lock_materialized_approved_identity(request.entity_type, request.approved_aggregate_id)
+                        await self._lock_approved_identity(request.entity_type, request.approved_aggregate_id)
                 logger.info(f"resolve_batch: replaying stored result for run '{run_id}'")
                 if current_set is None:
                     return existing.result

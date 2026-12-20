@@ -733,7 +733,7 @@ class TestResolveBatch:
             binding_set_repo=binding_set_repo,
         )
 
-        with pytest.raises(IdentityBindingConflict, match="must be materialized"):
+        with pytest.raises(IdentityBindingConflict, match="is invalidated and cannot be bound"):
             await service.resolve_batch("sead://reconciliation", "test-batch", "run-001", [request])
 
         tracked_identity_repo.lock_for_binding.assert_awaited_once_with(TRACKED_UUID, "site", 4321)
@@ -1088,10 +1088,9 @@ class TestBind:
         with pytest.raises(ValueError, match="at least one"):
             await service.bind(SUBMISSION_UUID, [])
 
-    @pytest.mark.parametrize("state", ["allocated", "pending_materialization", "invalidated"])
     @pytest.mark.asyncio
-    async def test_bind_rejects_nonmaterialized_approved_identity(self, state: str) -> None:
-        tracked_identity = _make_tracked_identity(state)
+    async def test_bind_rejects_invalidated_approved_identity(self) -> None:
+        tracked_identity = _make_tracked_identity("invalidated")
         tracked_identity.aggregate_id = 4321
         tracked_identity_repo = AsyncMock()
         tracked_identity_repo.lock_for_binding.return_value = tracked_identity
@@ -1103,7 +1102,7 @@ class TestBind:
             tracked_identity_repo=tracked_identity_repo,
         )
 
-        with pytest.raises(IdentityBindingConflict, match="must be materialized"):
+        with pytest.raises(IdentityBindingConflict, match="aggregate ID 4321 is invalidated and cannot be bound"):
             await service.bind(SUBMISSION_UUID, [self._matched_outcome()], approved_aggregate_ids=[4321])
 
         tracked_identity_repo.lock_for_binding.assert_awaited_once_with(TRACKED_UUID, "site", 4321)
@@ -1122,9 +1121,10 @@ class TestBind:
 
         binding_set_repo.create.assert_not_awaited()
 
+    @pytest.mark.parametrize("state", ["allocated", "pending_materialization", "materialized"])
     @pytest.mark.asyncio
-    async def test_bind_accepts_materialized_approved_identity(self) -> None:
-        tracked_identity = _make_tracked_identity("materialized")
+    async def test_bind_accepts_approved_identity_that_is_not_invalidated(self, state: str) -> None:
+        tracked_identity = _make_tracked_identity(state)
         tracked_identity.aggregate_id = 4321
         tracked_identity_repo = AsyncMock()
         tracked_identity_repo.lock_for_binding.return_value = tracked_identity

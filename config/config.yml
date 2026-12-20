@@ -357,6 +357,15 @@ identity:
   # Path inside the container, resolved from the application root. The file is
   # part of the mounted config/ directory.
   policy_file: "config/identity_policy.yml"
+  # Callers that may register business-key contracts for provider scopes (POST /identity/scope-contracts).
+  # Without a registered contract, SIMS rejects identity resolution for a provider scope.
+  # An unset SIMS_CONTRACT_REGISTRATION_TOKEN disables the caller.
+  contract_registration:
+    callers:
+      - name: "shape-shifter"
+        token: "${SIMS_CONTRACT_REGISTRATION_TOKEN}"
+        scope_prefixes:
+          - "provider://"
 
 mcp:
   version: "0.1.0"

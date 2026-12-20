@@ -265,56 +265,146 @@ rejects targets other than `127.0.0.1:55432/sead_staging`.
 
 ---
 
+## Backfill and Coverage Check
+
+Two commands compare SEAD with SIMS. The backfill registers the existing SEAD rows in SIMS once, at the cutover. The coverage check reports differences at any time after that, and writes nothing.
+
+```bash
+uv run python -m src.scripts.backfill_identities              # trial run, rolled back
+uv run python -m src.scripts.backfill_identities --execute    # write
+uv run python -m src.scripts.check_identity_coverage
+```
+
+Both use `options:database` for SEAD and `options:identity_database` for SIMS, and first print the host, port, database and user of each. Check them before using `--execute`. Settings come from the file named by `CONFIG_FILE` and from the environment, including `.env` or the file named by `ENV_FILE`. Set `CONFIG_FILE=config/config.yml` if no environment file does.
+
+The tables and columns that are compared are listed in `src/identity_backfill/entity_set.yml` (see [Updating the entity set and policy](#updating-the-entity-set-and-policy)). The running service does not use these commands and does not read SEAD for identity work.
+
+### Database roles
+
+The entity set tables below are its 71 tables. The record tables are `tbl_tracked_entity_types` and `tbl_submission_tracked_entities`.
+
+| Command | SEAD role | Identity role |
+|---|---|---|
+| Backfill | `SELECT` on the entity set tables, the record tables, and every sequence in schema `public` that a column owns and the table of that column. It must also be able to lock the entity set and record tables, which takes `UPDATE`, `DELETE` or `TRUNCATE` on them, for example as their owner. `sead_authority` only reads SEAD, so it cannot run the backfill. Nothing is written to SEAD. | `sead_authority` is enough |
+| Coverage check | `SELECT` on the entity set and record tables | `SELECT` on the identity tables |
+
+### Before the backfill
+
+- SEAD is prepared: every tracked row has a UUID, no tracked ID or UUID column has a default, the other ID sequences are not behind their data, and no site has an ID in `4235–5531`. The backfill reports each of these that is not true.
+- Writes to SEAD are stopped. The backfill locks the tables only while its SEAD connection lives, so the lock does not replace a write freeze.
+- Take a [dump of the identity database](#backing-up-the-identity-database).
+
+The backfill is a one-time step. Once SIMS has allocated IDs that are deployed in SEAD, it refuses to run.
+
+### What the backfill does
+
+1. Locks the SEAD tables against changes, then the identity allocators and tracked identities. It waits at most 5 seconds for each lock.
+2. Reports every precondition and conflict, and stops if there is any.
+3. Adds an identity for each SEAD row that has none, with the SEAD ID and UUID, state `materialized` and `created_by` `sead-backfill`.
+4. Sets the allocator of each entity type above the highest ID in the table, its sequence and SIMS. An allocator is never lowered.
+5. Runs the coverage check, and rolls everything back on any finding.
+6. Commits only with `--execute`.
+
+It prints the number of rows added and skipped for each entity type, and the run time. A rerun adds only rows that have no identity. On a local copy of `sead_staging` with 269,524 rows, a run took about 6 seconds (2026-12-19).
+
+### Exit status
+
+The backfill, the coverage check and the [policy check](#updating-the-entity-set-and-policy) use the same status.
+
+| Status | Meaning |
+|---|---|
+| `0` | Clean. Information lines do not change this. |
+| `1` | At least one finding. The backfill has written nothing. |
+| `2` | The command could not run, for example because of a connection error or a lock timeout. |
+
+If the SEAD connection fails after the identities are committed, the backfill exits with `0` and asks you to run the coverage check.
+
+### Findings
+
+A finding line holds a code, an entity type or table, sometimes a detail in parentheses, and then the number of rows and up to 20 of their IDs.
+
+| Code | Reported by | Meaning |
+|---|---|---|
+| `missing_table`, `missing_column` | Both | A table or column of the entity set or the record tables does not exist. |
+| `reserved_site_id` | Backfill | A site has an ID in `4235–5531`, which the Bugs site realignment must have emptied. |
+| `missing_uuid` | Backfill | Rows have no UUID. |
+| `shared_uuid` | Backfill | The UUID of a row is also on another row, in any entity set table. |
+| `column_default` | Backfill | An ID or UUID column still has a default. |
+| `sequence_not_reset` | Backfill | A sequence of a table outside the entity set does not return 1 next, although the table is empty. |
+| `sequence_behind` | Backfill | A sequence of a table outside the entity set would return a value that is not above the highest ID. |
+| `uuid_used_elsewhere` | Backfill | SIMS has the row's UUID for another ID or entity type. |
+| `multiple_identities` | Both | SIMS has more than one identity for the row's entity type and ID. |
+| `uuid_mismatch` | Both | The identity has another UUID than the row. |
+| `invalidated_identity` | Backfill | The row's identity is `invalidated`. |
+| `unfinished_identity` | Backfill | The row's identity is `allocated` or `pending_materialization`. |
+| `missing_identity` | Coverage | A SEAD row has no identity. |
+| `allocator_missing` | Coverage | An entity type has no allocator. |
+| `allocator_behind` | Coverage | The allocator is not above the highest ID in the table and in SIMS. |
+| `recorded_uuid_missing` | Coverage | `tbl_submission_tracked_entities` records a UUID that is not in the table of its entity type. The values listed are UUIDs. |
+| `entity_type_missing`, `entity_type_extra`, `entity_type_differs` | Coverage | `tbl_tracked_entity_types` and the entity set do not list the same types, tables and UUID columns. |
+| `info sims_only` | Coverage | Identities without a SEAD row. This is expected for IDs that are allocated but not yet deployed. |
+
+The backfill also runs the coverage checks before it commits, so it can report a `Coverage` code too.
+
+---
+
 ## Configuration
 
 ### `config/identity_policy.yml`
 
-Loaded once at startup by `src.identity.policy.IdentityPolicy`. This describes the current legacy implementation, which uses per-entity subtype defaults. It is not the target SIMS identity contract: the target uses generic allocator code with independently validated SIMS configuration and does not consume Shape Shifter's target model.
+Read by `src.identity.policy.IdentityPolicy` when a request needs it, so no restart is needed after a change. Entity names are target model entity names, for example `taxa`, not table names. This is the current implementation, not the target SIMS identity contract, which does not consume Shape Shifter's target model.
 
 **Fields per entity entry:**
 
-| Field              | Values                                                  | Meaning                                                                    |
-|--------------------|---------------------------------------------------------|----------------------------------------------------------------------------|
-| `entity_subtype`   | `provider_owned` \| `shared_metadata` \| `relationship` | Classification driving default behaviour                                   |
-| `accept_uuid`      | `true` / `false`                                        | Legacy behavior: whether a caller-supplied UUID is accepted as the Tracked Identity; the target contract retains it as a source key and SIMS mints its own tracked UUID |
-| `allow_allocation` | `true` / `false`                                        | Whether the service may mint a new Tracked Identity when no match is found |
-| `auto_confirm`     | `true` / `false`                                        | Whether Binding Sets are auto-confirmed without manual review (D6)         |
+| Field | Values | Meaning |
+|---|---|---|
+| `entity_subtype` | `provider_owned` \| `shared_metadata` \| `relationship` | Who owns the rows. Reported by `GET /identity/capabilities` and recorded with each allocated identity. |
+| `accept_uuid` | `true` / `false` | Reported by `GET /identity/capabilities`, with no other effect. |
+| `auto_confirm` | `true` / `false` | Whether Binding Sets are confirmed without manual review. |
+| `operations.bind_existing` | `true` / `false` | Whether a request with an `approved_aggregate_id` is accepted. |
+| `operations.allocate_new` | `true` / `false` | Whether SIMS may allocate a new ID. |
 
-**Subtype defaults:**
+A type that is not listed gets the `defaults:` block, and `POST /identity/resolve` refuses it with HTTP 422.
 
-| Subtype           | `accept_uuid` | `allow_allocation` | `auto_confirm` |
-|-------------------|---------------|--------------------|----------------|
-| `provider_owned`  | `false`       | `true`             | `true`         |
-| `shared_metadata` | `true`        | `false`            | `false`        |
-| `relationship`    | `false`       | `false`            | `false`        |
+**Operations in the repository file, 2026-12-19:**
 
-Entities not listed in the file fall back to the `defaults:` block (currently `shared_metadata` conservative defaults: no allocation, no auto-confirm).
+| Operations on | Entity types |
+|---|---|
+| `bind_existing` and `allocate_new` | `site`, `feature_type` |
+| `bind_existing` only | `taxa`, `method`, `data_type`, `unit` |
+| `allocate_new` only | `sample_group`, `sample`, `dataset`, `submission` |
+| None | The other 61 tracked types, and the child types `sample_dimension` and `abundance` |
 
-**Phase coverage as of 2026-04-06:**
+Only site binding and site and sample allocation are verified against a disposable database. The other operations are configuration, not approval to use them. A deployment has its own copy of this file, which a release does not change.
 
-| Entity                                                            | Subtype           | Phase             |
-|-------------------------------------------------------------------|-------------------|-------------------|
-| `site`, `sample_group`, `sample`, `dataset`                       | `provider_owned`  | Phase 1–2 (live)  |
-| `taxa_tree_master`, `feature_type`, `method`, `data_type`, `unit` | `shared_metadata` | Phase 3 (planned) |
-| `sample_dimension`, `abundance`                                   | `relationship`    | Phase 3 (planned) |
+### Updating the entity set and policy
 
-### Refreshing the Legacy Policy from Shape Shifter
+`src/identity_backfill/entity_set.yml` lists each tracked entity type with its table, ID column and UUID column. It is generated from Shape Shifter's target model and SEAD schema reference. Do not edit it by hand.
 
-The current `identity_policy.yml` was seeded from Shape Shifter's `sead_standard_model.yml`. Until the generic SIMS configuration replaces this legacy process:
+1. When either input changes, run `make generate-identity-entity-set`. The inputs are read from a `sead_shape_shifter` checkout next to this one; set `TARGET_MODEL` and `SEAD_COLUMNS` to use other files. `make check-identity-entity-set` reports whether the committed file is current.
+2. Check the policy file, and add or rename the entries it reports:
 
-1. Open `sead_standard_model.yml` in the Shape Shifter repo (`resources/target_models/`).
-2. For each entity, check the `identity_tracking` and `reconciliation` fields.
-3. Update `config/identity_policy.yml` to reflect new or changed entity entries.
-4. Run the unit test suite to verify policy loads correctly: `uv run pytest tests/identity/test_policy.py -v`.
-5. Regenerate `docs/SIMS/SHAPE_SHIFTER_TARGET_MODEL_ENTITY_REPORT.md` from Shape Shifter's superset model:
+   ```bash
+   uv run python -m src.scripts.check_identity_policy                         # repository file
+   uv run python -m src.scripts.check_identity_policy --policy-file <path>    # another file
+   uv run python -m src.scripts.check_identity_policy --url <service URL>     # running service
+   ```
 
-  ```bash
-  cd /path/to/sead_shape_shifter
-  python scripts/generate_target_model_docs.py resources/target_models/sead_standard_model.yml --format sims --output-dir /tmp/sims-docs
-  cp /tmp/sims-docs/sead_standard_model.sims.md /path/to/sead_authority_service/docs/SIMS/SHAPE_SHIFTER_TARGET_MODEL_ENTITY_REPORT.md
-  ```
+   | Code | Meaning |
+   |---|---|
+   | `unknown_entity_type` | The name is not a target model entity. |
+   | `missing_policy_entry` | A tracked type with a SEAD table has no entry. |
+   | `untracked_operation_enabled` | A child or derived type has an operation on. |
+   | `operations_differ` | Only with `--cutover-operations`: the operations of a tracked type are not those decided for the cutover, which are both, except for `sample_group`, `sample`, `dataset` and `submission`, which only allocate. |
 
-There is no automated sync — this is intentional (D5: avoids runtime cross-repo dependency).
+3. Run `uv run pytest tests/identity -q`.
+4. Regenerate `docs/SIMS/SHAPE_SHIFTER_TARGET_MODEL_ENTITY_REPORT.md` from Shape Shifter's superset model:
+
+   ```bash
+   cd /path/to/sead_shape_shifter
+   uv run python scripts/target_model/generate_target_model_docs.py resources/target_models/sead_standard_model.yml --format sims --output-dir /tmp/sims-docs
+   cp /tmp/sims-docs/sead_standard_model.sims.md /path/to/sead_authority_service/docs/SIMS/SHAPE_SHIFTER_TARGET_MODEL_ENTITY_REPORT.md
+   ```
 
 ---
 
@@ -375,7 +465,7 @@ FileNotFoundError: ... config/identity_policy.yml
 
 ### Binding Set stays `proposed` — not auto-confirmed
 
-**Cause:** At least one entity type in the batch has `auto_confirm: false` in the policy (e.g. shared metadata entities like `taxa_tree_master`).  
+**Cause:** At least one entity type in the batch has `auto_confirm: false` in the policy (e.g. shared metadata entities like `taxa`).  
 **Fix:** This is correct behaviour. Use `POST /identity/binding-sets/{id}/confirm` to confirm manually after review, or update the policy if auto-confirm is appropriate for that entity type.
 
 ---

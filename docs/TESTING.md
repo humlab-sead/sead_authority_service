@@ -52,6 +52,14 @@ IDENTITY_SQL_INTEGRATION=1 PGHOST=127.0.0.1 PGPORT=55440 PGUSER=postgres uv run 
 podman stop sead-identity-two-db
 ```
 
+`tests/identity/test_backfill_integration.py` tests the identity backfill and coverage check. It builds its own SEAD and identity databases, prepares the SEAD database with `tests/identity/sql/make_state_s.sql`, and starts the service for one case. It uses the same kind of empty disposable server, and refuses a host that is not a loopback address:
+
+```bash
+podman run --rm -d --name sead-identity-backfill -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55440:5432 docker.io/postgis/postgis:18-3.6
+IDENTITY_SQL_INTEGRATION=1 PGHOST=127.0.0.1 PGPORT=55440 PGUSER=postgres uv run pytest -o addopts='' -q tests/identity/test_backfill_integration.py
+podman stop sead-identity-backfill
+```
+
 Create the source dump and local Podman database with the procedure in [DEVELOPMENT.md](DEVELOPMENT.md#disposable-database-for-integration-tests).
 
 ### Manual testing

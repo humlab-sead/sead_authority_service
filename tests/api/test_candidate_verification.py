@@ -52,7 +52,6 @@ def _client() -> TestClient:
         "https://example.org/sead/id/site/123",
         "https://w3id.org/sead/id/taxon/123",
         "https://w3id.org/sead/id/site/123/extra",
-        "https://w3id.org/sead/id/site/0",
         "https://w3id.org/sead/id/site/-1",
         "https://w3id.org/sead/id/site/not-a-number",
         "https://w3id.org/sead/id/site/%2F123",
@@ -76,6 +75,10 @@ def test_invalid_candidate_uris_are_rejected(candidate_id: str) -> None:
 def test_positive_candidate_uri_returns_integer_id() -> None:
     assert candidate_verification._site_id_from_candidate(f"{ID_BASE}site/123", "site", ID_BASE) == 123
     assert candidate_verification._site_id_from_candidate(f"{ID_BASE}site/123", "site", None) is None
+
+
+def test_zero_candidate_uri_returns_zero() -> None:
+    assert candidate_verification._site_id_from_candidate(f"{ID_BASE}site/0", "site", ID_BASE) == 0
 
 
 @pytest.mark.asyncio
@@ -116,6 +119,20 @@ async def test_batch_preserves_order_and_classifies_candidates(monkeypatch, test
     assert [result.aggregate_id for result in results] == [1, None, None, None, 1]
     assert looked_up == [1, 2, 1]
     assert CountingSiteStrategy.instances == 1
+
+
+@pytest.mark.asyncio
+@with_test_config
+async def test_candidate_with_id_zero_is_verified(monkeypatch, test_provider) -> None:
+    site_exists = AsyncMock(return_value=True)
+    monkeypatch.setattr(candidate_verification.Strategies, "items", {"site": SiteReconciliationStrategy})
+    monkeypatch.setattr(SiteRepository, "site_exists", site_exists)
+
+    results = await candidate_verification.verify_candidate_batch([CandidateVerificationItem(type="site", id=f"{ID_BASE}site/0")])
+
+    assert results[0].outcome == "exists"
+    assert results[0].aggregate_id == 0
+    site_exists.assert_awaited_once_with(0)
 
 
 @pytest.mark.asyncio

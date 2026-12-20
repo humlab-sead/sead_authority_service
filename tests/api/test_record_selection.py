@@ -378,6 +378,19 @@ class TestDetails:
         assert item["name"] == "Alpha"
         assert item["description"] == "desc"
 
+    @pytest.mark.parametrize("params", [{"target_id": "0"}, {"target_id": "000"}, {"id": f"{ID_BASE}feature_type/0"}])
+    @with_test_config
+    def test_lookup_of_record_zero(self, client: TestClient, test_provider: MockConfigProvider, params):
+        _set_selection(test_provider, {"feature_type": {"details_supported": True, "identifier_search_supported": True}})
+        _mock_db(test_provider, fetchone={"target_id": 0, "name": "Undefined", "description": None})
+
+        response = client.get("/records/feature_type/details", params=params)
+
+        assert response.status_code == 200
+        item = response.json()["item"]
+        assert item["target_id"] == 0
+        assert item["id"] == f"{ID_BASE}feature_type/0"
+
     @with_test_config
     def test_uri_lookup_accepts_leading_zeros_and_case(self, client: TestClient, test_provider: MockConfigProvider):
         _set_selection(test_provider, {"feature_type": {"details_supported": True}})
@@ -409,7 +422,7 @@ class TestDetails:
     @pytest.mark.parametrize(
         "candidate_id",
         [
-            f"{ID_BASE}feature_type/0",
+            f"{ID_BASE}feature_type/-1",
             f"{ID_BASE}feature_type/１２３",
             "not-a-uri",
             f"{ID_BASE}country/7",
@@ -457,9 +470,9 @@ class TestDetails:
         assert response.json()["error"]["code"] == "record_not_found"
         cursor.execute.assert_not_awaited()
 
-    @pytest.mark.parametrize("target_id", ["000", "0", "12.5", "-3", "abc"])
+    @pytest.mark.parametrize("target_id", ["-1", "12.5", "-3", "abc"])
     @with_test_config
-    def test_non_positive_and_non_decimal_target_ids_are_rejected(self, client: TestClient, test_provider: MockConfigProvider, target_id):
+    def test_negative_and_non_decimal_target_ids_are_rejected(self, client: TestClient, test_provider: MockConfigProvider, target_id):
         _set_selection(test_provider, {"feature_type": {"identifier_search_supported": True}})
         _mock_db(test_provider)
 
@@ -927,11 +940,14 @@ class TestRecordIdentifierParsing:
     def test_valid_uris_parse(self, candidate_id: str) -> None:
         assert parse_record_uri(candidate_id, "feature_type", ID_BASE) == 1
 
+    def test_zero_uri_parses(self) -> None:
+        assert parse_record_uri(f"{ID_BASE}feature_type/0", "feature_type", ID_BASE) == 0
+
     @pytest.mark.parametrize(
         "candidate_id",
         [
             f"{ID_BASE}country/1",
-            f"{ID_BASE}feature_type/0",
+            f"{ID_BASE}feature_type/-1",
             f"{ID_BASE}feature_type/-2",
             f"{ID_BASE}feature_type/1/extra",
             f"{ID_BASE}feature_type/1?x=1",
