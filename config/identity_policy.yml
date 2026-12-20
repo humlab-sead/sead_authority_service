@@ -14,7 +14,7 @@
 #
 # Notes:
 #   - entity_subtype describes ownership; operations define the capability contract.
-#   - Entity names match tbl_* suffixes in the SEAD standard model.
+#   - Entity names are target model entity names, for example `taxa`, not table names.
 #   - Only site binding and site/sample allocation are currently verified against
 #     a disposable database; the remaining operation flags are configuration, not
 #     deployment approval.
@@ -59,6 +59,14 @@ entities:
       allocate_new: true
     # Allocation fails unless the submission ID allocator has been initialized from existing IDs.
 
+  submission_task:
+    entity_subtype: provider_owned
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
   # ── Shared metadata (reconciled by business key) ──────────────────────────
   # Shape Shifter reconciles these and supplies an approved aggregate ID, or
   # (for site) approves a miss so SIMS can allocate.
@@ -71,7 +79,7 @@ entities:
       bind_existing: true   # Shape Shifter supplies an approved site ID.
       allocate_new: true    # Shape Shifter approves a miss; SIMS assigns a site ID.
 
-  taxa_tree_master:
+  taxa:
     entity_subtype: shared_metadata
     accept_uuid: true
     auto_confirm: false
@@ -109,6 +117,489 @@ entities:
     auto_confirm: false
     operations:
       bind_existing: true
+      allocate_new: false
+
+  # ── Shared metadata with both operations off ──────────────────────────────
+  # Every tracked type has an entry. Operations are turned on at the cutover.
+
+  abundance_element:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  activity_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  age_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  alt_ref_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  chronology:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  citation:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  colour:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  contact:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  contact_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  coordinate_method_dimension:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  data_provider:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  data_type_group:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  dataset_submission_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  dating_lab:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  dating_material:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  dating_uncertainty:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  dendro_lookup:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  dimension:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  ecocode_definition:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  ecocode_group:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  ecocode_system:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  feature:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  horizon:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  identification_level:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  language:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  location:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  location_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  master_dataset:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  method_group:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  modification_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  project:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  project_stage:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  project_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  property_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  property_type_group:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  rdb_system:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  record_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  relative_age_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  relative_ages:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  sample_description_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  sample_group_description_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  sample_group_sampling_context:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  sample_location_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  sample_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  season:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  season_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  site_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  site_type_group:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  species_association_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  submission_state:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  submission_task_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  taxa_tree_author:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  taxa_tree_family:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  taxa_tree_genus:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  taxa_tree_order:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  taxonomic_order_system:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  value_class:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  value_qualifier:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  value_qualifier_symbol:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
+      allocate_new: false
+
+  value_type:
+    entity_subtype: shared_metadata
+    accept_uuid: false
+    auto_confirm: false
+    operations:
+      bind_existing: false
       allocate_new: false
 
   # ── Relationship / child entities (identity derived from parent) ──────────

@@ -170,30 +170,48 @@ async def test_approved_id_states_replay_and_confirmed_binding() -> None:
     tracked_identity = await service.tracked_identity_repo.mint("site", created_by="phase4 integration test")
     scope_name = f"sead://phase4/{uuid4().hex}"
 
-    for state in (
-        TrackedIdentityState.ALLOCATED,
-        TrackedIdentityState.PENDING_MATERIALIZATION,
-        TrackedIdentityState.INVALIDATED,
-    ):
+    assert tracked_identity.aggregate_id is not None
+    for state in (TrackedIdentityState.ALLOCATED, TrackedIdentityState.PENDING_MATERIALIZATION):
         updated = await service.tracked_identity_repo.update_lifecycle_state(tracked_identity.tracked_identity_uuid, state)
         assert updated is not None
-        before_counts = await _sims_row_counts()
-        run_id = f"rejected-{state.value}-{uuid4().hex}"
-        assert tracked_identity is not None
-        assert tracked_identity.aggregate_id is not None
-        payload = {
+
+        response = await _resolve_via_api(
+            service,
+            {
+                "scope_name": scope_name,
+                "run_id": f"accepted-{state.value}-{uuid4().hex}",
+                "submission_name": f"accepted-{state.value}",
+                "requests": [_approved_request(tracked_identity.aggregate_id, f"{state.value}-{uuid4().hex}")],
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.json()["outcomes"][0]["tracked_identity_uuid"] == str(tracked_identity.tracked_identity_uuid)
+        unchanged = await service.tracked_identity_repo.get(tracked_identity.tracked_identity_uuid)
+        assert unchanged is not None
+        assert unchanged.lifecycle_state == state
+
+    updated = await service.tracked_identity_repo.update_lifecycle_state(
+        tracked_identity.tracked_identity_uuid, TrackedIdentityState.INVALIDATED
+    )
+    assert updated is not None
+    before_counts = await _sims_row_counts()
+    run_id = f"rejected-invalidated-{uuid4().hex}"
+
+    response = await _resolve_via_api(
+        service,
+        {
             "scope_name": scope_name,
             "run_id": run_id,
-            "submission_name": f"rejected-{state.value}",
-            "requests": [_approved_request(tracked_identity.aggregate_id, f"{state.value}-{uuid4().hex}")],
-        }
+            "submission_name": "rejected-invalidated",
+            "requests": [_approved_request(tracked_identity.aggregate_id, f"invalidated-{uuid4().hex}")],
+        },
+    )
 
-        response = await _resolve_via_api(service, payload)
-
-        assert response.status_code == 409
-        assert "must be materialized" in response.json()["detail"]
-        assert await _sims_row_counts() == before_counts
-        assert await ResolveBatchRepository().find(scope_name, run_id) is None
+    assert response.status_code == 409
+    assert "is invalidated and cannot be bound" in response.json()["detail"]
+    assert await _sims_row_counts() == before_counts
+    assert await ResolveBatchRepository().find(scope_name, run_id) is None
 
     async with get_identity_connection() as connection, connection.cursor() as cursor:
         await cursor.execute(
@@ -253,6 +271,47 @@ async def test_approved_id_states_replay_and_confirmed_binding() -> None:
 
 @pytest.mark.skipif(not _RUN_INTEGRATION, reason=_SKIP_REASON)
 @pytest.mark.asyncio
+async def test_second_run_binds_id_allocated_by_first_run() -> None:
+    service = IdentityService()
+    scope_name = f"sead://phase3/{uuid4().hex}"
+
+    first_response = await _resolve_via_api(
+        service,
+        {
+            "scope_name": scope_name,
+            "run_id": f"allocate-{uuid4().hex}",
+            "submission_name": "allocate-site",
+            "requests": [
+                {
+                    "entity_type": "site",
+                    "primary_signal": {"identity_type": "business_key", "identity_value": f"first-{uuid4().hex}"},
+                }
+            ],
+        },
+    )
+    assert first_response.status_code == 200
+    allocated = first_response.json()["outcomes"][0]
+    assert allocated["outcome"] == "new"
+
+    second_response = await _resolve_via_api(
+        service,
+        {
+            "scope_name": scope_name,
+            "run_id": f"link-{uuid4().hex}",
+            "submission_name": "link-to-allocated-site",
+            "requests": [_approved_request(allocated["target_id"], f"second-{uuid4().hex}")],
+        },
+    )
+
+    assert second_response.status_code == 200
+    linked = second_response.json()["outcomes"][0]
+    assert linked["outcome"] == "matched"
+    assert linked["target_id"] == allocated["target_id"]
+    assert linked["tracked_identity_uuid"] == allocated["tracked_identity_uuid"]
+
+
+@pytest.mark.skipif(not _RUN_INTEGRATION, reason=_SKIP_REASON)
+@pytest.mark.asyncio
 async def test_approved_state_change_between_resolution_and_binding_is_rejected() -> None:
     service = IdentityService()
     tracked_identity = await _create_materialized_site(service)
@@ -268,7 +327,7 @@ async def test_approved_state_change_between_resolution_and_binding_is_rejected(
     await service.tracked_identity_repo.update_lifecycle_state(tracked_identity.tracked_identity_uuid, TrackedIdentityState.INVALIDATED)
     before_counts = await _sims_row_counts()
 
-    with pytest.raises(IdentityBindingConflict, match="must be materialized"):
+    with pytest.raises(IdentityBindingConflict, match="is invalidated and cannot be bound"):
         await service.bind(None, [outcome], approved_aggregate_ids=[tracked_identity.aggregate_id])
 
     assert await _sims_row_counts() == before_counts

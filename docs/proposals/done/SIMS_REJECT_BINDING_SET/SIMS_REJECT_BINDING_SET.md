@@ -2,7 +2,8 @@
 
 ## Status
 
-- Approved change request (2026-12-16). Implemented on `dev`, not yet merged; see the [task plan](./SIMS_REJECT_BINDING_SET_TASK_PLAN.md#implementation-record).
+- **Implemented and validated** (2026-12-16). Merged into `dev` in pull request #152 and promoted to `staging` in pull request #153. Every acceptance criterion has a passing test, including integration tests against the disposable database; see the [task plan](./SIMS_REJECT_BINDING_SET_TASK_PLAN.md#implementation-record).
+- Follow-up: the Shape Shifter call to reject a set when a Change Request fails is not part of this work.
 - Scope: SIMS binding-set lifecycle, one new endpoint
 - Goal: let a caller release a `proposed` binding set it has abandoned, so the next submission for the same source identities can proceed
 
@@ -108,13 +109,15 @@ Confirm only moves `proposed` to `confirmed`, and returns a confirmed set unchan
 
 ## Acceptance Criteria
 
-- `P-AC-1` `POST /identity/binding-sets/{uuid}/reject` moves a `proposed` set to `rejected`, returns `404` for an unknown set, returns a rejected set unchanged, and returns `409` for any other state without changes.
-- `P-AC-2` After reject, every tracked identity the set minted is `invalidated`. No `materialized` identity and no identity with a binding in another `proposed` or `confirmed` set changes state.
-- `P-AC-3` A resolve with a new `run_id` for the same source identities succeeds after reject.
-- `P-AC-4` A replay of a rejected set's `run_id` returns `409`.
-- `P-AC-5` Confirm returns `409` for a set that is neither `proposed` nor `confirmed`.
-- `P-AC-6` Every `IdentityBindingConflict` raised for a proposed binding names the binding set UUID.
-- `P-AC-7` A replay of a set that was not rejected returns the binding set's current state, with the stored outcomes and aggregate IDs unchanged.
+All seven criteria are met. The test for each is listed under Criteria in the [task plan's implementation record](./SIMS_REJECT_BINDING_SET_TASK_PLAN.md#implementation-record).
+
+- [x] `P-AC-1` `POST /identity/binding-sets/{uuid}/reject` moves a `proposed` set to `rejected`, returns `404` for an unknown set, returns a rejected set unchanged, and returns `409` for any other state without changes.
+- [x] `P-AC-2` After reject, every tracked identity the set minted is `invalidated`. No `materialized` identity and no identity with a binding in another `proposed` or `confirmed` set changes state.
+- [x] `P-AC-3` A resolve with a new `run_id` for the same source identities succeeds after reject.
+- [x] `P-AC-4` A replay of a rejected set's `run_id` returns `409`.
+- [x] `P-AC-5` Confirm returns `409` for a set that is neither `proposed` nor `confirmed`.
+- [x] `P-AC-6` Every `IdentityBindingConflict` raised for a proposed binding names the binding set UUID.
+- [x] `P-AC-7` A replay of a set that was not rejected returns the binding set's current state, with the stored outcomes and aggregate IDs unchanged.
 
 ## Final Recommendation
 

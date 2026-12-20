@@ -87,17 +87,15 @@ def _single_record_identifier(request: Request) -> tuple[str, str]:
 
 
 def _parse_record_target_id(value: str) -> int | None:
-    """Parse a positive ASCII decimal target ID.
+    """Parse a non-negative ASCII decimal target ID.
 
     Returns ``None`` when the digits cannot name a PostgreSQL ``integer`` record, so
     a very long request value is reported as absent instead of raising from ``int()``,
     which limits how many digits it converts at once.
     """
     if not value.isascii() or not value.isdecimal():
-        raise RecordSelectionError("invalid_request", "The 'target_id' value must be a positive integer.")
-    digits: str = value.lstrip("0")
-    if not digits:
-        raise RecordSelectionError("invalid_request", "The 'target_id' value must be a positive integer.")
+        raise RecordSelectionError("invalid_request", "The 'target_id' value must be a non-negative integer.")
+    digits: str = value.lstrip("0") or "0"
     if len(digits) > _POSTGRES_INTEGER_MAX_DIGITS:
         return None
     target_id: int = int(digits)
@@ -470,7 +468,7 @@ async def record_selection_types(config: Config = Depends(get_config_dependency)
 async def record_details(
     request: Request, type: str, config: Config = Depends(get_config_dependency)
 ) -> Response:  # pylint: disable=redefined-builtin
-    """Return one record by URI (`id`) or positive integer ID (`target_id`)."""
+    """Return one record by URI (`id`) or non-negative integer ID (`target_id`)."""
     try:
         policy = load_record_selection_policy()
         flags = policy.flags_for(type)

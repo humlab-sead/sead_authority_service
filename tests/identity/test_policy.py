@@ -354,10 +354,14 @@ class TestRealPolicyFile:
         assert ep.allow_allocation is True
         assert ep.auto_confirm is True
 
-    def test_taxa_tree_master_in_real_policy(self) -> None:
+    def test_taxa_in_real_policy(self) -> None:
         policy = IdentityPolicy()
-        ep = policy.get_entity_policy("taxa_tree_master")
+        assert policy.is_configured("taxa")
+        assert not policy.is_configured("taxa_tree_master")
+        ep = policy.get_entity_policy("taxa")
         assert ep.is_shared_metadata
+        assert ep.bind_existing is True
+        assert ep.allocate_new is False
 
     def test_unknown_entity_falls_back_to_defaults(self) -> None:
         policy = IdentityPolicy()

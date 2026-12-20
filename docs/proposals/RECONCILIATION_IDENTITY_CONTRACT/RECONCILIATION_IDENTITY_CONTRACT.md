@@ -2,9 +2,10 @@
 
 ## Status
 
-- Proposed change request — draft for review, revised after the [Shape Shifter reconciliation review](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/RECONCILIATION_MVP/RECONCILIATION_MVP_REVIEW.md)
+- Implemented. The candidate check, readiness check and OpenRefine fixes are released in v2.1.0. The SIMS state rule for approved IDs is merged into `dev` and not released; v2.1.0 still requires `materialized`.
+- Proposed as a change request, revised after the [Shape Shifter reconciliation review](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/RECONCILIATION_MVP/RECONCILIATION_MVP_REVIEW.md)
 - Scope: Authority Service contracts for read-only checking of reconciliation candidates, database-backed match readiness, and a SIMS state rule for approved IDs.
-- Changed: the SIMS state rule no longer requires `materialized`. The service still enforces the earlier rule until the code is changed.
+- Changed: the SIMS state rule no longer requires `materialized`.
 - Goal: Let a consumer check that a candidate identifies an existing SEAD row before it commits a link, without creating any binding during review.
 
 ## Summary
@@ -42,10 +43,10 @@ Separately, SIMS rejects an `approved_aggregate_id` with no tracked identity but
 
 - `GET /reconcile` serves OpenRefine metadata and `POST /reconcile` returns candidates from registered strategies ([API](../../../src/api/router.py#L58), [matching](../../../src/reconcile.py#L9)). A candidate's `match` flag is based on search similarity ([strategy](../../../src/strategies/strategy.py#L79)).
 - A candidate `id` is built from the configured `id_base`, the strategy type path, and the aggregate ID. A missing `id_base` yields a relative `id` because it is resolved with `or ""` ([strategy](../../../src/strategies/strategy.py#L71)).
-- `GET /identity/capabilities` lists operations per entity type. `POST /identity/resolve` checks an approved ID against SIMS and creates binding records ([identity API](../../../src/api/identity_router.py#L132), [identity service](../../../src/identity/service.py#L194)).
-- SIMS tracks `allocated`, `pending_materialization`, `materialized`, and `invalidated` states. Aggregate-ID lookup and approved-ID resolution do not filter by state ([states](../../../src/identity/types.py#L19), [lookup](../../../src/identity/repository.py#L373)).
-- The configured default query limit overrides the per-query `limit`, and an unknown type becomes HTTP 500 after validation ([matching](../../../src/reconcile.py#L11), [API](../../../src/api/router.py#L226)).
-- In the assessed local environment, `GET /reconcile` listed 13 types but a real `site` match failed with HTTP 500 because `authority.fuzzy_site` was missing. This is a local observation, not a claim about all deployments.
+- `GET /identity/capabilities` lists operations per entity type. `POST /identity/resolve` checks an approved ID against SIMS and creates binding records ([identity API](../../../src/api/identity_router.py), [identity service](../../../src/identity/service.py)).
+- SIMS tracks `allocated`, `pending_materialization`, `materialized`, and `invalidated` states. Approved-ID resolution and binding refuse a missing or `invalidated` identity with HTTP 409 and accept the other states, under a row lock in the binding transaction. `0` is a valid aggregate ID ([states](../../../src/identity/types.py), [identity service](../../../src/identity/service.py)).
+- A per-query `limit` is honored, with the configured default used when none is given. An unknown type is HTTP 422 ([matching](../../../src/reconcile.py), [API](../../../src/api/router.py)).
+- `POST /reconcile/verify-candidates` checks `site` candidates when the identity policy enables `bind_existing` for `site`, and candidates of the record selection types that enable export verification. `GET /reconcile/readiness` reports whether the database-backed `site` match can run ([candidate check](../../../src/api/candidate_verification.py)).
 
 ## Proposed Design
 
@@ -63,7 +64,7 @@ A request holds 1 to 100 items. A consumer with more candidates sends several re
 
 For each item the service:
 
-1. Validates the `id`: an absolute URI with the configured origin and `id_base`, exactly one type path that matches `type`, one positive decimal aggregate ID, and no query or fragment.
+1. Validates the `id`: an absolute URI with the configured origin and `id_base`, exactly one type path that matches `type`, one non-negative decimal aggregate ID, and no query or fragment.
 2. Maps `type` to its SEAD entity type, for supported types only.
 3. Checks that the SEAD row exists.
 

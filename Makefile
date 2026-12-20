@@ -6,6 +6,7 @@ export
 UVICORN_PORT := 8000
 PODMAN_DEPLOYMENT_DIR := deployment/container
 TARGET_MODEL ?= ../sead_shape_shifter/resources/target_models/sead_standard_model.yml
+SEAD_COLUMNS ?= ../sead_shape_shifter/docs/sead/columns.csv
 
 
 test-workflow:
@@ -20,6 +21,14 @@ fetch-openrefine-manifest-types:
 .PHONY: generate-reconciliation-inventory
 generate-reconciliation-inventory:
 	@uv run python -m src.scripts.generate_reconciliation_inventory --target-model "$(TARGET_MODEL)"
+
+.PHONY: generate-identity-entity-set
+generate-identity-entity-set:
+	@uv run python -m src.scripts.generate_identity_entity_set --target-model "$(TARGET_MODEL)" --sead-columns "$(SEAD_COLUMNS)"
+
+.PHONY: check-identity-entity-set
+check-identity-entity-set:
+	@uv run python -m src.scripts.generate_identity_entity_set --target-model "$(TARGET_MODEL)" --sead-columns "$(SEAD_COLUMNS)" --check
 
 .PHONY: generate-schema
 generate-schema:

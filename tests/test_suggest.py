@@ -579,3 +579,28 @@ async def test_suggest_properties_dedup_and_prefix_filter(monkeypatch: pytest.Mo
 
     data = await suggest_module.suggest_properties(prefix="", entity_type="site")
     assert {p["id"] for p in data["result"]} == {"latitude", "country"}
+
+
+@pytest.mark.asyncio
+@with_test_config
+async def test_suggest_entities_keeps_row_with_id_zero(test_provider: MockConfigProvider):
+    """A suggestion with ID 0 is returned; a row without an ID is left out."""
+
+    class ZeroIdStrategy:
+        def get_entity_id_field(self) -> str:
+            return "record_type_id"
+
+        def get_label_field(self) -> str:
+            return "label"
+
+        async def suggest_candidates(self, prefix: str, limit: int) -> list[dict[str, Any]]:
+            return [
+                {"record_type_id": 0, "label": "Undefined", "name_sim": 1.0},
+                {"record_type_id": None, "label": "No ID", "name_sim": 0.5},
+            ]
+
+    with patch.object(suggest_module.Strategies, "items", {"record_type": ZeroIdStrategy}):
+        response = await suggest_module.suggest_entities(prefix="und", entity_type="record_type")
+
+    assert [item["name"] for item in response["result"]] == ["Undefined"]
+    assert response["result"][0]["id"].endswith("record_type/0")
