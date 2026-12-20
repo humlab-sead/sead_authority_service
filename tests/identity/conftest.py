@@ -12,6 +12,7 @@ import os
 import pytest
 
 from src.configuration.setup import setup_config_store, shutdown_connection_pool
+from src.strategies.configured_classifier import initialize_classifiers
 
 _RUN_INTEGRATION = os.environ.get("SIMS_INTEGRATION_DB", "0") == "1"
 
@@ -50,6 +51,8 @@ async def setup_identity_config():
         env_filename="",
         env_prefix="SEAD_AUTHORITY",
     )
+    # Application startup registers the classifiers; httpx.ASGITransport does not run it.
+    initialize_classifiers()
     yield
 
     await shutdown_connection_pool()

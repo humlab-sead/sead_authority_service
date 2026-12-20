@@ -24,7 +24,7 @@ from httpx import ASGITransport, AsyncClient
 
 from main import app
 from src.api.identity_router import get_identity_service
-from src.configuration import get_identity_connection
+from src.configuration import get_connection, get_identity_connection
 from src.identity.models import ChangeDetectionRequest, IdentitySignal, ResolutionRequest
 from src.identity.repository import ResolveBatchRepository
 from src.identity.service import BindingSetStateConflict, IdentityBatchConflict, IdentityBindingConflict, IdentityService
@@ -712,17 +712,37 @@ class TestApprovedExistingAggregateId:
         assert len([identity for identity in final_identities if identity.entity_type == "site"]) == site_identity_count
 
 
+async def _ensure_sample_group_allocator() -> None:
+    """Adds the `sample_group` ID allocator if the disposable database has none.
+
+    The helper script's `bootstrap` creates no such allocator. The first ID is above every sample group ID in SEAD and SIMS.
+    """
+    async with get_connection() as connection, connection.cursor() as cursor:
+        await cursor.execute("SELECT coalesce(max(sample_group_id), 0) FROM public.tbl_sample_groups")
+        row = await cursor.fetchone()
+        assert row is not None
+        highest_sead_id = row[0]
+
+    async with get_identity_connection() as connection, connection.cursor() as cursor:
+        await cursor.execute(
+            """
+            INSERT INTO sead_identity.internal_id_allocators (entity_type, next_internal_id, initialized_at, initialized_by)
+            SELECT 'sample_group', greatest(%s, coalesce(max(aggregate_id), 0)) + 1, now(), 'sims-integration-test'
+            FROM sead_identity.tracked_identities
+            WHERE entity_type = 'sample_group'
+            ON CONFLICT (entity_type) DO NOTHING
+            """,
+            (highest_sead_id,),
+        )
+
+
 class TestResolveAndBindSampleGroup:
     """Phase 2 pilot: provider-owned `sample_group` entities."""
 
     @skip_without_db
     @pytest.mark.asyncio
     async def test_bind_sample_group_auto_confirms(self, service, scope_name):
-        async with get_identity_connection() as connection, connection.cursor() as cursor:
-            await cursor.execute("SELECT 1 FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample_group'")
-            if await cursor.fetchone() is None:
-                pytest.skip("sample_group ID allocator is not bootstrapped in the disposable database")
-
+        await _ensure_sample_group_allocator()
         scope = await service.get_or_create_scope(scope_name, created_by="test")
         sub = await service.create_submission(scope.scope_uuid, "batch-sg", created_by="test")
 
