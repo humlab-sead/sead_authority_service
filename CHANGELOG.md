@@ -1,3 +1,20 @@
+# [2.2.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.1.0...v2.2.0) (2026-12-20)
+
+
+### Bug Fixes
+
+* **identity:** bind any approved ID not invalidated and accept ID 0 ([d6943b0](https://github.com/humlab-sead/sead_authority_service/commit/d6943b0539e3b6bf6c28fdf152d6d6c280c0eaa1)), closes [#110](https://github.com/humlab-sead/sead_authority_service/issues/110)
+* **identity:** keep SEAD locked until the backfill commits ([0c8a4c1](https://github.com/humlab-sead/sead_authority_service/commit/0c8a4c1fedf486c47006bf5b8a196d25e1d5b70d))
+* **config:** let shape shifter register provider scope contracts ([4201259](https://github.com/humlab-sead/sead_authority_service/commit/42012593894f4bb35779303a786f3187523c174d))
+* **identity:** refuse boolean approved IDs and update the design text ([9d9e3d0](https://github.com/humlab-sead/sead_authority_service/commit/9d9e3d0ba2275b4c9bd747f7d7b32f5411803339))
+
+
+### Features
+
+* **identity:** backfill SEAD rows into SIMS and check coverage ([b282279](https://github.com/humlab-sead/sead_authority_service/commit/b282279e5c17c3e4556781dee0629c7dc52be7f2))
+* **identity:** complete the identity policy and add a policy check ([2316e1e](https://github.com/humlab-sead/sead_authority_service/commit/2316e1e0db2068c8d23b756e836aba0a6b84b617))
+* **identity:** generate the identity entity set from the target model ([dda9d5c](https://github.com/humlab-sead/sead_authority_service/commit/dda9d5c68ca7fcc4de35e3a99007ce8de0d9f405))
+
 # [2.1.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.0.2...v2.1.0) (2026-12-16)
 
 
