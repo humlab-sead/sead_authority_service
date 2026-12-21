@@ -17,15 +17,18 @@ from __future__ import annotations
 
 import asyncio
 import os
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+import yaml
 from httpx import ASGITransport, AsyncClient
 
 from main import app
 from src.api.identity_router import get_identity_service
 from src.configuration import get_connection, get_identity_connection
 from src.identity.models import ChangeDetectionRequest, IdentitySignal, ResolutionRequest
+from src.identity.policy import IdentityPolicy
 from src.identity.repository import ResolveBatchRepository
 from src.identity.service import BindingSetStateConflict, IdentityBatchConflict, IdentityBindingConflict, IdentityService
 from src.identity.types import BindingMethod, BindingSetState, ChangeOutcome, IdentityType, TrackedIdentityState
@@ -68,6 +71,21 @@ def _scope_name() -> str:
 def _disposable_service() -> IdentityService:
     """Live IdentityService pointed at the session-configured disposable DB."""
     return IdentityService()
+
+
+def _service_without_taxa_allocation(directory: Path) -> IdentityService:
+    """Returns a live IdentityService that uses the repository policy, but does not allocate `taxa` IDs.
+
+    A new taxon then leaves a proposed binding set without needing a `taxa` ID
+    allocator, which the disposable DB does not have. Writes the changed policy
+    file to `directory`.
+    """
+    repository_policy = Path(__file__).resolve().parents[2] / "config" / "identity_policy.yml"
+    policy = yaml.safe_load(repository_policy.read_text(encoding="utf-8"))
+    policy["entities"]["taxa"]["operations"]["allocate_new"] = False
+    policy_path = directory / "identity_policy.yml"
+    policy_path.write_text(yaml.safe_dump(policy), encoding="utf-8")
+    return IdentityService(policy=IdentityPolicy(policy_path=policy_path))
 
 
 def _site_request(label: str) -> ResolutionRequest:
@@ -763,6 +781,10 @@ class TestResolveAndBindSampleGroup:
 class TestConfirmAndChangeRequest:
     """Test the confirm + associate_change_request lifecycle transitions."""
 
+    @pytest.fixture(name="service")
+    def _service(self, tmp_path: Path) -> IdentityService:
+        return _service_without_taxa_allocation(tmp_path)
+
     @skip_without_db
     @pytest.mark.asyncio
     async def test_confirm_proposed_set_transitions_lifecycle(self, service, scope_name):
@@ -777,9 +799,8 @@ class TestConfirmAndChangeRequest:
                 identity_value="Pinus sylvestris",
             ),
         )
-        # For taxa, allow_allocation=False so bind returns 0 bindings but set is still created
         out = await service.resolve_identity(scope.scope_uuid, req, submission_uuid=sub.submission_uuid)
-        # Taxa has allow_allocation=False — outcome is "new" but bind won't mint a TrackedIdentity.
+        # This class's policy has allocate_new=False for taxa — outcome is "new" but bind won't mint a TrackedIdentity.
         # The BindingSet is still proposed (taxa = shared_metadata, auto_confirm=False).
         bsr = await service.bind(submission_uuid=sub.submission_uuid, outcomes=[out])
         assert bsr.lifecycle_state == BindingSetState.PROPOSED
@@ -1173,6 +1194,10 @@ class TestResolveBatchIdempotency:
 class TestRejectBindingSet:
     """Reject a proposed binding set against the helper-owned disposable DB."""
 
+    @pytest.fixture(name="disposable_service")
+    def _service(self, tmp_path: Path) -> IdentityService:
+        return _service_without_taxa_allocation(tmp_path)
+
     def _batch_request(self, entity_type: str, label: str) -> ResolutionRequest:
         return ResolutionRequest(
             entity_type=entity_type,
@@ -1182,7 +1207,7 @@ class TestRejectBindingSet:
     def _proposed_batch(self) -> list[ResolutionRequest]:
         """Return one new site and one new taxa request.
 
-        Site auto-confirms, but taxa does not, so the batch leaves a
+        Site auto-confirms, but taxa does not and gets no ID here, so the batch leaves a
         proposed binding set that holds one minted site identity.
         """
         return [
