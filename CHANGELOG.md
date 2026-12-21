@@ -1,3 +1,10 @@
+# [2.3.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.2.0...v2.3.0) (2026-12-21)
+
+
+### Features
+
+* **identity:** turn on SIMS operations for the taxonomy types ([c0b8e49](https://github.com/humlab-sead/sead_authority_service/commit/c0b8e498e4a79bd6b8324999cdb8ee12f846b7e9))
+
 # [2.2.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.1.0...v2.2.0) (2026-12-20)
 
 
