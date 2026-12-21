@@ -117,6 +117,19 @@ site ID allocator in the disposable database. The default archive is stored unde
 create it from a source you are authorized to copy and remove it when no
 longer needed.
 
+The container keeps the `authority` schema that `setup` installed. When
+`schema/authority_schema.sql` has changed since, tests can fail, for example on
+a missing result column. Install the current schema again with the password from
+`credentials`:
+
+```bash
+PGPASSWORD=<password> schema/create_schema.sh --schema authority --no-generate --deploy \
+    --database sead_staging --host 127.0.0.1 --port 55432 --user postgres
+```
+
+This drops and recreates the `authority` schema, so use it only on the helper
+database.
+
 For integration tests, set `SIMS_INTEGRATION_DB=1` and both the
 `SEAD_AUTHORITY_OPTIONS_DATABASE_*` and `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*`
 variables to the helper's exact target:

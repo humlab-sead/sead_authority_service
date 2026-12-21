@@ -2,7 +2,7 @@
 
 ## Status
 
-- Implemented. The candidate check, readiness check and OpenRefine fixes are released in v2.1.0. The SIMS state rule for approved IDs is merged into `dev` and not released; v2.1.0 still requires `materialized`.
+- Implemented. The candidate check, readiness check and OpenRefine fixes are released in v2.1.0. The SIMS state rule for approved IDs is released in v2.2.0.
 - Proposed as a change request, revised after the [Shape Shifter reconciliation review](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/RECONCILIATION_MVP/RECONCILIATION_MVP_REVIEW.md)
 - Scope: Authority Service contracts for read-only checking of reconciliation candidates, database-backed match readiness, and a SIMS state rule for approved IDs.
 - Changed: the SIMS state rule no longer requires `materialized`.

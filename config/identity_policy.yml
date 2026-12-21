@@ -85,7 +85,7 @@ entities:
     auto_confirm: false
     operations:
       bind_existing: true
-      allocate_new: false
+      allocate_new: true
 
   feature_type:
     entity_subtype: shared_metadata
@@ -119,8 +119,11 @@ entities:
       bind_existing: true
       allocate_new: false
 
-  # ── Shared metadata with both operations off ──────────────────────────────
-  # Every tracked type has an entry. Operations are turned on at the cutover.
+  # ── Shared metadata added for the cutover ─────────────────────────────────
+  # Every tracked type has an entry. Both operations are off, except for the four
+  # `taxa_tree_*` types. The other operations are turned on at the cutover.
+  # A deployment has its own copy of this file. Do not copy this one to a host
+  # before the identity backfill is done: SIMS has no ID allocators until then.
 
   abundance_element:
     entity_subtype: shared_metadata
@@ -535,32 +538,32 @@ entities:
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   taxa_tree_family:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   taxa_tree_genus:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   taxa_tree_order:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   taxonomic_order_system:
     entity_subtype: shared_metadata

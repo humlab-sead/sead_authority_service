@@ -17,15 +17,18 @@ from __future__ import annotations
 
 import asyncio
 import os
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+import yaml
 from httpx import ASGITransport, AsyncClient
 
 from main import app
 from src.api.identity_router import get_identity_service
-from src.configuration import get_identity_connection
+from src.configuration import get_connection, get_identity_connection
 from src.identity.models import ChangeDetectionRequest, IdentitySignal, ResolutionRequest
+from src.identity.policy import IdentityPolicy
 from src.identity.repository import ResolveBatchRepository
 from src.identity.service import BindingSetStateConflict, IdentityBatchConflict, IdentityBindingConflict, IdentityService
 from src.identity.types import BindingMethod, BindingSetState, ChangeOutcome, IdentityType, TrackedIdentityState
@@ -68,6 +71,21 @@ def _scope_name() -> str:
 def _disposable_service() -> IdentityService:
     """Live IdentityService pointed at the session-configured disposable DB."""
     return IdentityService()
+
+
+def _service_without_taxa_allocation(directory: Path) -> IdentityService:
+    """Returns a live IdentityService that uses the repository policy, but does not allocate `taxa` IDs.
+
+    A new taxon then leaves a proposed binding set without needing a `taxa` ID
+    allocator, which the disposable DB does not have. Writes the changed policy
+    file to `directory`.
+    """
+    repository_policy = Path(__file__).resolve().parents[2] / "config" / "identity_policy.yml"
+    policy = yaml.safe_load(repository_policy.read_text(encoding="utf-8"))
+    policy["entities"]["taxa"]["operations"]["allocate_new"] = False
+    policy_path = directory / "identity_policy.yml"
+    policy_path.write_text(yaml.safe_dump(policy), encoding="utf-8")
+    return IdentityService(policy=IdentityPolicy(policy_path=policy_path))
 
 
 def _site_request(label: str) -> ResolutionRequest:
@@ -712,17 +730,37 @@ class TestApprovedExistingAggregateId:
         assert len([identity for identity in final_identities if identity.entity_type == "site"]) == site_identity_count
 
 
+async def _ensure_sample_group_allocator() -> None:
+    """Adds the `sample_group` ID allocator if the disposable database has none.
+
+    The helper script's `bootstrap` creates no such allocator. The first ID is above every sample group ID in SEAD and SIMS.
+    """
+    async with get_connection() as connection, connection.cursor() as cursor:
+        await cursor.execute("SELECT coalesce(max(sample_group_id), 0) FROM public.tbl_sample_groups")
+        row = await cursor.fetchone()
+        assert row is not None
+        highest_sead_id = row[0]
+
+    async with get_identity_connection() as connection, connection.cursor() as cursor:
+        await cursor.execute(
+            """
+            INSERT INTO sead_identity.internal_id_allocators (entity_type, next_internal_id, initialized_at, initialized_by)
+            SELECT 'sample_group', greatest(%s, coalesce(max(aggregate_id), 0)) + 1, now(), 'sims-integration-test'
+            FROM sead_identity.tracked_identities
+            WHERE entity_type = 'sample_group'
+            ON CONFLICT (entity_type) DO NOTHING
+            """,
+            (highest_sead_id,),
+        )
+
+
 class TestResolveAndBindSampleGroup:
     """Phase 2 pilot: provider-owned `sample_group` entities."""
 
     @skip_without_db
     @pytest.mark.asyncio
     async def test_bind_sample_group_auto_confirms(self, service, scope_name):
-        async with get_identity_connection() as connection, connection.cursor() as cursor:
-            await cursor.execute("SELECT 1 FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample_group'")
-            if await cursor.fetchone() is None:
-                pytest.skip("sample_group ID allocator is not bootstrapped in the disposable database")
-
+        await _ensure_sample_group_allocator()
         scope = await service.get_or_create_scope(scope_name, created_by="test")
         sub = await service.create_submission(scope.scope_uuid, "batch-sg", created_by="test")
 
@@ -743,6 +781,10 @@ class TestResolveAndBindSampleGroup:
 class TestConfirmAndChangeRequest:
     """Test the confirm + associate_change_request lifecycle transitions."""
 
+    @pytest.fixture(name="service")
+    def _service(self, tmp_path: Path) -> IdentityService:
+        return _service_without_taxa_allocation(tmp_path)
+
     @skip_without_db
     @pytest.mark.asyncio
     async def test_confirm_proposed_set_transitions_lifecycle(self, service, scope_name):
@@ -757,9 +799,8 @@ class TestConfirmAndChangeRequest:
                 identity_value="Pinus sylvestris",
             ),
         )
-        # For taxa, allow_allocation=False so bind returns 0 bindings but set is still created
         out = await service.resolve_identity(scope.scope_uuid, req, submission_uuid=sub.submission_uuid)
-        # Taxa has allow_allocation=False — outcome is "new" but bind won't mint a TrackedIdentity.
+        # This class's policy has allocate_new=False for taxa — outcome is "new" but bind won't mint a TrackedIdentity.
         # The BindingSet is still proposed (taxa = shared_metadata, auto_confirm=False).
         bsr = await service.bind(submission_uuid=sub.submission_uuid, outcomes=[out])
         assert bsr.lifecycle_state == BindingSetState.PROPOSED
@@ -1153,6 +1194,10 @@ class TestResolveBatchIdempotency:
 class TestRejectBindingSet:
     """Reject a proposed binding set against the helper-owned disposable DB."""
 
+    @pytest.fixture(name="disposable_service")
+    def _service(self, tmp_path: Path) -> IdentityService:
+        return _service_without_taxa_allocation(tmp_path)
+
     def _batch_request(self, entity_type: str, label: str) -> ResolutionRequest:
         return ResolutionRequest(
             entity_type=entity_type,
@@ -1162,7 +1207,7 @@ class TestRejectBindingSet:
     def _proposed_batch(self) -> list[ResolutionRequest]:
         """Return one new site and one new taxa request.
 
-        Site auto-confirms, but taxa does not, so the batch leaves a
+        Site auto-confirms, but taxa does not and gets no ID here, so the batch leaves a
         proposed binding set that holds one minted site identity.
         """
         return [
