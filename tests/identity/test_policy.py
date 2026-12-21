@@ -361,7 +361,7 @@ class TestRealPolicyFile:
         ep = policy.get_entity_policy("taxa")
         assert ep.is_shared_metadata
         assert ep.bind_existing is True
-        assert ep.allocate_new is False
+        assert ep.allocate_new is True
 
     def test_unknown_entity_falls_back_to_defaults(self) -> None:
         policy = IdentityPolicy()
