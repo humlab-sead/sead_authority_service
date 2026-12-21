@@ -1,3 +1,213 @@
+# [2.3.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.2.0...v2.3.0) (2026-12-21)
+
+
+### Features
+
+* **identity:** turn on SIMS operations for the taxonomy types ([c0b8e49](https://github.com/humlab-sead/sead_authority_service/commit/c0b8e498e4a79bd6b8324999cdb8ee12f846b7e9))
+
+# [2.2.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.1.0...v2.2.0) (2026-12-20)
+
+
+### Bug Fixes
+
+* **identity:** bind any approved ID not invalidated and accept ID 0 ([d6943b0](https://github.com/humlab-sead/sead_authority_service/commit/d6943b0539e3b6bf6c28fdf152d6d6c280c0eaa1)), closes [#110](https://github.com/humlab-sead/sead_authority_service/issues/110)
+* **identity:** keep SEAD locked until the backfill commits ([0c8a4c1](https://github.com/humlab-sead/sead_authority_service/commit/0c8a4c1fedf486c47006bf5b8a196d25e1d5b70d))
+* **config:** let shape shifter register provider scope contracts ([4201259](https://github.com/humlab-sead/sead_authority_service/commit/42012593894f4bb35779303a786f3187523c174d))
+* **identity:** refuse boolean approved IDs and update the design text ([9d9e3d0](https://github.com/humlab-sead/sead_authority_service/commit/9d9e3d0ba2275b4c9bd747f7d7b32f5411803339))
+
+
+### Features
+
+* **identity:** backfill SEAD rows into SIMS and check coverage ([b282279](https://github.com/humlab-sead/sead_authority_service/commit/b282279e5c17c3e4556781dee0629c7dc52be7f2))
+* **identity:** complete the identity policy and add a policy check ([2316e1e](https://github.com/humlab-sead/sead_authority_service/commit/2316e1e0db2068c8d23b756e836aba0a6b84b617))
+* **identity:** generate the identity entity set from the target model ([dda9d5c](https://github.com/humlab-sead/sead_authority_service/commit/dda9d5c68ca7fcc4de35e3a99007ce8de0d9f405))
+
+# [2.1.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.0.2...v2.1.0) (2026-12-16)
+
+
+### Features
+
+* **identity:** reject abandoned proposed binding sets ([a3c043c](https://github.com/humlab-sead/sead_authority_service/commit/a3c043c3e9483ab7c322a47c93694bf83e0124f9))
+
+## [2.0.2](https://github.com/humlab-sead/sead_authority_service/compare/v2.0.1...v2.0.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **config:** allow new feature_type identities as on the host ([6480dcb](https://github.com/humlab-sead/sead_authority_service/commit/6480dcbe25a51b63504fafc72cca8536c3b2fa56))
+
+## [2.0.1](https://github.com/humlab-sead/sead_authority_service/compare/v2.0.0...v2.0.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ci:** keep a moved staging tag from failing the release ([c6a0ce6](https://github.com/humlab-sead/sead_authority_service/commit/c6a0ce693730030ae454778221f5ab72ce20b34f))
+
+# [2.0.0](https://github.com/humlab-sead/sead_authority_service/compare/v1.7.0...v2.0.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* **settings:** add attribution section for commit and PR tracking ([5563c5f](https://github.com/humlab-sead/sead_authority_service/commit/5563c5fd703ba064338a5f2915e94f903ef2a4e0))
+* **identity:** bind a repeated source identity once per batch ([2b45518](https://github.com/humlab-sead/sead_authority_service/commit/2b4551846a93e0bc0daddb969e93a81c98ef12d0)), closes [#83](https://github.com/humlab-sead/sead_authority_service/issues/83)
+* **scripts:** check disposable database readiness over TCP ([da41fae](https://github.com/humlab-sead/sead_authority_service/commit/da41fae3a1ae3b983be66cba4777d91d9be75af6))
+* **identity:** grant the service role access to sead_identity on install ([b910a94](https://github.com/humlab-sead/sead_authority_service/commit/b910a94d18a3241cae2a07f2858cd167e4a83456))
+* **identity:** pass a source label to reference errors ([556d2fe](https://github.com/humlab-sead/sead_authority_service/commit/556d2fe641f9329b1c41697beb18a4ae394dffa8))
+* **api:** report database errors and grant usage on public schema ([e7558b4](https://github.com/humlab-sead/sead_authority_service/commit/e7558b4ad8252ea3aef8183f68b7e3fe919bcd1a))
+* **identity:** validate shared references in bind and avoid duplicate bindings ([ef9fb34](https://github.com/humlab-sead/sead_authority_service/commit/ef9fb342007f3d86c650566c6667c16c0b3da59d))
+
+
+### Features
+
+* **deployment:** add backup and restore of the sead_identity schema ([68318c9](https://github.com/humlab-sead/sead_authority_service/commit/68318c91c94ba2bbb69708059aa41bb9f3a655db))
+* **identity:** add database rebuild script that keeps identities ([7ca1015](https://github.com/humlab-sead/sead_authority_service/commit/7ca1015d7cc794ab2d19ff32a26de44d058a40a4))
+* **config:** connect to the identity database separately ([112996c](https://github.com/humlab-sead/sead_authority_service/commit/112996ce6ff68541d79fbed77d5e9e2b0eeb141a))
+* **deployment:** let the rebuild script skip the authority install ([2b74157](https://github.com/humlab-sead/sead_authority_service/commit/2b74157cab2978df38a8c928e6268fbe04d5a964))
+* **schema:** point identity tools at the identity database ([92dc649](https://github.com/humlab-sead/sead_authority_service/commit/92dc649d7d5669a2d3b10ae20c62de47734bbba5))
+* **schema:** publish deployable schema SQL files with releases ([d22bf6d](https://github.com/humlab-sead/sead_authority_service/commit/d22bf6d7c7aea5de303b860bb40ebab76e903b8a)), closes [#95](https://github.com/humlab-sead/sead_authority_service/issues/95)
+* **suggest:** return record values with the flyout preview ([db33eea](https://github.com/humlab-sead/sead_authority_service/commit/db33eeaed43545f4ee256367fce8dbef06179f28))
+* **identity:** support same-batch shared identities ([6d68aef](https://github.com/humlab-sead/sead_authority_service/commit/6d68aefcf418044406f195c718c418ea2bff0087))
+
+
+### BREAKING CHANGES
+
+* **schema:** identity install, backup and restore tools read
+SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_* and no longer the SEAD variables.
+scripts/rebuild_database_with_identity.sh is now scripts/rebuild_sead_database.sh
+and keeps no identities. Sync the deployment bundle after upgrading.
+* **config:** options:identity_database is required. Before upgrading, add the
+block to a mounted config.yml and the five SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*
+variables to .env. Until the shared identity database is created, set them to the
+current SEAD database.
+
+# [1.7.0](https://github.com/humlab-sead/sead_authority_service/compare/v1.6.0...v1.7.0) (2026-11-24)
+
+
+### Bug Fixes
+
+* **deployment:** add --omit-dir-times to target rsync to suppress spurious directory timestamp diffs ([28ab4d1](https://github.com/humlab-sead/sead_authority_service/commit/28ab4d18da860a948bacaf2fbf45fb72bf32f05e))
+* **reconciliation:** address candidate verification review findings ([6038f1e](https://github.com/humlab-sead/sead_authority_service/commit/6038f1eb3b8a8f98783573c9304e39dfd1e800f3))
+* **reconciliation:** address PR 44 review findings ([13738a3](https://github.com/humlab-sead/sead_authority_service/commit/13738a31b6f06d575dd0f65ceff5c38251ee05d4))
+* **reconciliation:** bound target id parsing and reuse id path ([abefb4f](https://github.com/humlab-sead/sead_authority_service/commit/abefb4ffca4bc38cb56c826a56e80ff3ccafc112))
+* **graphify:** detect LLM runs from .graphify_analysis.json in status ([4b73623](https://github.com/humlab-sead/sead_authority_service/commit/4b736238b7b411a8964d6f9b34fe8c788384b5e8))
+* **deployment:** drop redundant sync banner and suppress make directory messages ([116d9d0](https://github.com/humlab-sead/sead_authority_service/commit/116d9d030a4c77f6233de9f59605aa7e48eb578b))
+* **ci:** grant artifact-metadata to the release image build ([77c2c15](https://github.com/humlab-sead/sead_authority_service/commit/77c2c150e935a74ef79370eec60f833e98fdf96d))
+* **reconciliation:** list only configured types in record discovery ([e58adbb](https://github.com/humlab-sead/sead_authority_service/commit/e58adbb977e5a63bb9070e2be4a5fbaf58b960c0)), closes [#55](https://github.com/humlab-sead/sead_authority_service/issues/55)
+* **config:** make deployment configuration drift-safe ([40ac795](https://github.com/humlab-sead/sead_authority_service/commit/40ac7955227f56a4230a90af72323d2987ab9c61)), closes [#48](https://github.com/humlab-sead/sead_authority_service/issues/48)
+* **build:** make schema targets importable ([6c284ce](https://github.com/humlab-sead/sead_authority_service/commit/6c284cee7f96e12bdab39fe477ab654f7fc3f3fe))
+* **reconciliation:** match whole parent labels for supplied context ([062f33f](https://github.com/humlab-sead/sead_authority_service/commit/062f33fee1460c8cd908d7f94ef06d0df7f4d509))
+* **site:** normalize name_sim to float in fetch_site_by_national_id and add corresponding tests ([037443e](https://github.com/humlab-sead/sead_authority_service/commit/037443e7afff955a997c04ccf56fa7e35ad79a50))
+* **makefile:** pass the generator's --all-entities flag ([ac5cf54](https://github.com/humlab-sead/sead_authority_service/commit/ac5cf54e5357811aecfab117fcda4d6fac66a69f))
+* **identity:** PR 40 review fixes ([99ee4d8](https://github.com/humlab-sead/sead_authority_service/commit/99ee4d8f05b639ab02027ddd0d996ee474d08dea))
+* **identity:** ship policy file with the deployment config bundle ([1443783](https://github.com/humlab-sead/sead_authority_service/commit/14437835b2e66d5bf24a291d26c7fd5d44119436))
+* **sync-to-deploy:** suppress output during rsync and preserve source modification times ([d4ba3a8](https://github.com/humlab-sead/sead_authority_service/commit/d4ba3a85f7b6ca9addc10b585769e8281b678be4))
+* **deployment:** suppress staging rsync itemize output for throwaway temp directory ([8cc10a8](https://github.com/humlab-sead/sead_authority_service/commit/8cc10a8d5de38b2a9faf51f9233cf99ca8a51956))
+* update dependency overrides to use lambda functions for mocks ([0581578](https://github.com/humlab-sead/sead_authority_service/commit/0581578ebd5272e144dbb711dcc1b2cc314030c8))
+* **tests:** update geonames options path in repository config test ([320c267](https://github.com/humlab-sead/sead_authority_service/commit/320c267aeb19ea90dc49f8657dc2b161192c5eab))
+* update permissions for artifact metadata and improve GHCR login process ([1886b67](https://github.com/humlab-sead/sead_authority_service/commit/1886b6783833f18ecf50d5fb2c20644c5460809c))
+
+
+### Features
+
+* add a leaner deploy setup without build tools ([5b5dbd3](https://github.com/humlab-sead/sead_authority_service/commit/5b5dbd36b3667b9f8f1a81fd15acbc721c90efce))
+* **reconciliation:** add bounded record selection for pilot types ([1f3f1b8](https://github.com/humlab-sead/sead_authority_service/commit/1f3f1b8470e44b1d0730fb9d8b00e3318ec588eb))
+* **reconciliation:** add context-scoped classifiers and lookups ([5598304](https://github.com/humlab-sead/sead_authority_service/commit/5598304c7864f20bd35e67dd90a9b38b03a4bbbe)), closes [#59](https://github.com/humlab-sead/sead_authority_service/issues/59)
+* add environment variable for GH_TOKEN in artifact attestation step ([99157e6](https://github.com/humlab-sead/sead_authority_service/commit/99157e6d22ddccf97474a1b71f635d3bf27c69f8))
+* **workflow:** add quiet output, merge command, and promote target ([ffd6dae](https://github.com/humlab-sead/sead_authority_service/commit/ffd6dae88b92e9c3e4d2dbabf9d6ea1580266c5c))
+* **schema:** add read-access grants to authority schema deployment ([4fb9b22](https://github.com/humlab-sead/sead_authority_service/commit/4fb9b22c65e4bfc41619b5984af48cbd1af77339))
+* **schema:** deploy both schemas by default ([465b581](https://github.com/humlab-sead/sead_authority_service/commit/465b581de6aa02a130a559fcb8a459dd8ca69301)), closes [#41](https://github.com/humlab-sead/sead_authority_service/issues/41)
+* **record-selection:** enable all capabilities for all configured types ([3509963](https://github.com/humlab-sead/sead_authority_service/commit/35099632b759df12ecc0a1529130bc38754722d0))
+* **identity:** implement phase 4 reconciliation contract ([986e366](https://github.com/humlab-sead/sead_authority_service/commit/986e3665ab74968cbf7e5f7d6b9a82c1162e7db0))
+* **suggestions:** implement prefix-based candidate suggestions in classifier and repository strategies ([5e19232](https://github.com/humlab-sead/sead_authority_service/commit/5e1923281d33419fb1d7379f48f4458f16e1783d))
+* **reconciliation:** match label substrings in interactive search ([13ccd8e](https://github.com/humlab-sead/sead_authority_service/commit/13ccd8ef0391c410c494a078979ef8b23d0cb5f0)), closes [#61](https://github.com/humlab-sead/sead_authority_service/issues/61)
+* **deployment:** print source and destination before staging sync ([2f71b3b](https://github.com/humlab-sead/sead_authority_service/commit/2f71b3b31d143fdbf50f1f5e1436e131ef39451b))
+* **api:** publish supported reconciliation types in the manifest ([3a9e177](https://github.com/humlab-sead/sead_authority_service/commit/3a9e17754cdb1761117db05efce2094acf7b5d9e))
+* **identity:** register provider-scope business-key contracts ([785aa04](https://github.com/humlab-sead/sead_authority_service/commit/785aa04dfc21db4569d6beb004bae1996a0b439a))
+* **reconciliation:** route classifier entities through one configured path ([0732095](https://github.com/humlab-sead/sead_authority_service/commit/07320952e43c510c6d7e3838fac828f9ced030c6)), closes [#43](https://github.com/humlab-sead/sead_authority_service/issues/43)
+* **llm:** support configurable OpenAI-compatible endpoints ([4ecfe54](https://github.com/humlab-sead/sead_authority_service/commit/4ecfe546de4e8b02dec67d32fafbbba7fc7a8fcd)), closes [#33](https://github.com/humlab-sead/sead_authority_service/issues/33)
+* **ai:** update AI coding assistant instructions for pull request generation ([eb312d5](https://github.com/humlab-sead/sead_authority_service/commit/eb312d5c7ef0921f09f75e6b731b8885d278280a))
+* **workflow:** write promotion PR descriptions straight to GitHub ([cbe361e](https://github.com/humlab-sead/sead_authority_service/commit/cbe361eb9e2c90e6fe3a8be7ad5a78ad85552bde))
+
+# [1.6.0](https://github.com/humlab-sead/sead_authority_service/compare/v1.5.0...v1.6.0) (2026-10-22)
+
+
+### Bug Fixes
+
+* **.gitignore:** add SEAD to ignored files and ensure proper newline at end of file ([5c533b9](https://github.com/humlab-sead/sead_authority_service/commit/5c533b977ebff5d55ee276f1b031523cab5ead04))
+* add type ignore comments for compatibility in various files ([6e1a943](https://github.com/humlab-sead/sead_authority_service/commit/6e1a9434c4059782ae6ea312fce03ca5e361bfe5))
+* **build.sh:** add USER_UID and USER_GID as build arguments for Docker image ([8efe5b6](https://github.com/humlab-sead/sead_authority_service/commit/8efe5b6336b81211537646d58b14ea28e9e3fd68))
+* **sql_queries:** cast query parameters to appropriate types for fuzzy search functions ([7d0bbd6](https://github.com/humlab-sead/sead_authority_service/commit/7d0bbd6be8f5f67155199be0f446852f99dd12b6))
+* **service:** correct type hint for existing binding retrieval in IdentityService ([c377df1](https://github.com/humlab-sead/sead_authority_service/commit/c377df1a7fc563994e44e78373a7c1376a5719e4))
+* disable pylint warning for unused argument in test_get_connection_missing_pool_raises ([2683532](https://github.com/humlab-sead/sead_authority_service/commit/268353225a9161b6baf1c31eacddb2c3aeb4e4f6))
+* **tests:** enhance candidate structure in reconcile queries tests ([8cc0f12](https://github.com/humlab-sead/sead_authority_service/commit/8cc0f12574637247f7337daea8e4954de6f58498))
+* **site:** filter out None values in distance and similarity calculations ([906ab39](https://github.com/humlab-sead/sead_authority_service/commit/906ab39e22b49f1a278d069006d174997289102a))
+* **core:** remove deprecated identity SQL functions\n\nThese functions reference tables from the retired aggregate model design\n(entity_types, entity_dependencies, aggregate_definitions) that do not\nexist. Identity schema will be written fresh when implementation begins." ([5c1efc6](https://github.com/humlab-sead/sead_authority_service/commit/5c1efc633059b0fb892ab757a72556ea46facb78))
+* remove unnecessary await from get_connection in _seed function ([6dc20da](https://github.com/humlab-sead/sead_authority_service/commit/6dc20da36c0437b0ea2ae61795fcd5dda9c40a09))
+* **rag_hybrid:** remove unnecessary await from get_connection in MCP server instance retrieval ([57da2d7](https://github.com/humlab-sead/sead_authority_service/commit/57da2d77ea09c821dda54baae5c03539b96f9d94))
+* **docs:** remove unnecessary newline in settings.json for cleaner configuration ([eee7ad9](https://github.com/humlab-sead/sead_authority_service/commit/eee7ad9cb0c2347d2df1ae461b120a07ad00abfb))
+* **repository:** remove unused 'created_by' field from INSERT statement in BindingRepository ([1bb2af3](https://github.com/humlab-sead/sead_authority_service/commit/1bb2af354328831d0dc6a8cc9b094238595e4cee))
+* **identity:** return target_id in resolution outcomes ([da5244f](https://github.com/humlab-sead/sead_authority_service/commit/da5244fedccf70b62cdcd1d69ec2f9dac33f9884)), closes [#20](https://github.com/humlab-sead/sead_authority_service/issues/20)
+* **tests:** specify parameter types in database query for clarity ([ee49fad](https://github.com/humlab-sead/sead_authority_service/commit/ee49fad72961b6891cead396fec137635a5dcc9f))
+* **tools:** specify parameter types in SQL query for clarity ([31dc617](https://github.com/humlab-sead/sead_authority_service/commit/31dc617d28c0e8a7a20d7bb2bad1818c214c9c6c))
+* update .gitignore to correctly ignore deprecated directories ([f9b87d5](https://github.com/humlab-sead/sead_authority_service/commit/f9b87d559ddad3e3ed3bf34e053361f336af4543))
+* update config.yml for improved environment variable handling and formatting ([71d356c](https://github.com/humlab-sead/sead_authority_service/commit/71d356c6a91b21c4c85a5f3d33c7e264952864ae))
+* **query:** update fuzzy SQL query to use dynamic key for flexibility ([38d57d8](https://github.com/humlab-sead/sead_authority_service/commit/38d57d8e6dbbc22a147e632ec883c304437f4ce3))
+* **tests:** update pytest configuration for test discovery and exclude directories ([d734e2f](https://github.com/humlab-sead/sead_authority_service/commit/d734e2fc0b7bf8b7ad522985d442d6ac90e5b181))
+* **vscode:** update Python analysis and testing configurations in settings ([6ec70c8](https://github.com/humlab-sead/sead_authority_service/commit/6ec70c8b2458a1c19e449437b53a18ce6f759c99))
+* **docs:** update references from sead_superset_model.yml to sead_standard_model.yml ([3da222d](https://github.com/humlab-sead/sead_authority_service/commit/3da222db998e93a56b06658f2e7b54d3b9e0c419))
+* **.gitignore:** update SEAD entry to sead-tools for consistency ([b86fb44](https://github.com/humlab-sead/sead_authority_service/commit/b86fb447d0d2ac930b7fca20df76925b425978ba))
+* **docs:** update service URL in README for clarity ([9367b7e](https://github.com/humlab-sead/sead_authority_service/commit/9367b7eafd7bb699574ef57ce5dd2dc0002c32cd))
+* **vscode:** update SQL formatter to use sqlfluff for improved formatting ([5ad3932](https://github.com/humlab-sead/sead_authority_service/commit/5ad3932c83cd633f8612e69b463ee16dfbe8952f))
+* **tests:** update SQL query in fuzzy search to reflect correct function name ([fe677c1](https://github.com/humlab-sead/sead_authority_service/commit/fe677c16bc084f9dfd1a0021858fd1705c85a893))
+* **tests:** update SQL query in fuzzy search to specify parameter types ([30f0edb](https://github.com/humlab-sead/sead_authority_service/commit/30f0edbf93ca2445fe413351618665758994187e))
+* **build.sh:** update target environment terminology from 'prod' to 'production' ([8205ce2](https://github.com/humlab-sead/sead_authority_service/commit/8205ce22d5601c6433c69c1ae61fe23b166a298a))
+* **tests:** yield when identity integration is disabled ([43a9c60](https://github.com/humlab-sead/sead_authority_service/commit/43a9c60f067088d2df28b47fd1a5951c7a3e7ec6))
+
+
+### Features
+
+* add cinnection pooling ([aa21801](https://github.com/humlab-sead/sead_authority_service/commit/aa2180164ebf46963f1db28277e90ecc5e39f7e2))
+* **docs:** add comprehensive sequence diagrams for SIMS workflows ([be5bd54](https://github.com/humlab-sead/sead_authority_service/commit/be5bd545f23108a8452356e7ce78a78b20686bdf))
+* **docs:** add comprehensive SIMS Operations Guide for deployment and configuration ([a10441f](https://github.com/humlab-sead/sead_authority_service/commit/a10441fac2e740e9ba00e129938a474295151c62))
+* **docker:** add docker-compose configuration and update .gitignore rules ([2484392](https://github.com/humlab-sead/sead_authority_service/commit/2484392231777c1ae5e7dc8324d649b2bc6b07ee))
+* **makefile:** add fetch commands for OpenRefine manifest and types ([12f18d4](https://github.com/humlab-sead/sead_authority_service/commit/12f18d42ffb37b4803061c3ee0e353e0ac314fb0))
+* add git check for branches ahead of dev ([47d2b5e](https://github.com/humlab-sead/sead_authority_service/commit/47d2b5e8b0abda3cbb2386891861f06b8b924000))
+* **tests:** add identity test fixtures for integration testing setup ([7443707](https://github.com/humlab-sead/sead_authority_service/commit/7443707c2ad426a85dd864bbd801ef3e53e051cf))
+* **tests:** add integration tests for reconciliation queries ([c50bc1f](https://github.com/humlab-sead/sead_authority_service/commit/c50bc1fb6c4c43dd5540a60410defc535e4cf22b))
+* **generate_entity_schema:** add option to skip generating semantic search schemas and rename flag for all entities ([3c22881](https://github.com/humlab-sead/sead_authority_service/commit/3c2288121f6079b035541f1456949f173552dc34))
+* **docs:** add quick optimization guide for Docker builds ([5047523](https://github.com/humlab-sead/sead_authority_service/commit/50475237cb4f5ab286d5f009f9aebc701b79e8e4))
+* **docs:** add README for SIMS Identity Module with core operations and testing instructions ([7154a19](https://github.com/humlab-sead/sead_authority_service/commit/7154a19bc92b2947e202652e4140d95a55cc8e32))
+* **schema:** add resolve batch idempotency store ([1252d17](https://github.com/humlab-sead/sead_authority_service/commit/1252d1785567377e72821093a27194c0a0211740))
+* **schema:** add SIMS aggregate ID allocator and rename legacy key ([438e830](https://github.com/humlab-sead/sead_authority_service/commit/438e8301c6487a0a207401982567dfe390f22bc9))
+* **docker:** add USER_UID and USER_GID build arguments for improved user management ([a9c226c](https://github.com/humlab-sead/sead_authority_service/commit/a9c226cd740746f4875f6fd48dff25b676d05f18))
+* added workflow skills ([da3030c](https://github.com/humlab-sead/sead_authority_service/commit/da3030c207f9b517e6077a7a1c80d85e06c06775))
+* **docker:** archive Dockerfile for pgai setup ([b460516](https://github.com/humlab-sead/sead_authority_service/commit/b460516cd8a922e9d2032f9ad363fc541868a102))
+* **docs:** archive SIMS Post-Implementation Documentation Checklist ([ea98421](https://github.com/humlab-sead/sead_authority_service/commit/ea984216bbbc3d3b8496f23a9b15459a5e626abb))
+* **identity:** enforce configured operations and publish capabilities ([ce71d09](https://github.com/humlab-sead/sead_authority_service/commit/ce71d09d22c7f857c78e67efe46dfa8fd896761e))
+* enhance as_candidate method with logging and score calculation improvements ([7614da1](https://github.com/humlab-sead/sead_authority_service/commit/7614da107b19468c66ec33943ca985c2b24460a6))
+* enhance configure_logging function with improved handler options and directory creation ([c770211](https://github.com/humlab-sead/sead_authority_service/commit/c770211cf507573586208246062f5e050001e531))
+* enhance configure_logging tests with directory creation and additional handler options ([9ced770](https://github.com/humlab-sead/sead_authority_service/commit/9ced77063d59cb54ac12d1c893657160c7a5484d))
+* **docs:** enhance create_schema.sh with additional options for single SQL output and semantic deployment ([e237d46](https://github.com/humlab-sead/sead_authority_service/commit/e237d4667c8d1348740e17a7cb69b7a23053ea7c))
+* enhance logging configuration with console and file handlers, including rotation and retention settings ([dd56777](https://github.com/humlab-sead/sead_authority_service/commit/dd567777d9f2aaee9e007fb91bf98f87df5fd39b))
+* enhance logging with backtrace and diagnose options for better error tracking ([9f06a0e](https://github.com/humlab-sead/sead_authority_service/commit/9f06a0e14c75643f913dbe0be8ffbfdaf6c912d8))
+* **docs:** enhance Makefile with schema generation and deployment commands ([471a72e](https://github.com/humlab-sead/sead_authority_service/commit/471a72efcb52cd73737e372c2e47c00677815a22))
+* enhance reconcile_queries with detailed candidate logging and summary ([b3ad32a](https://github.com/humlab-sead/sead_authority_service/commit/b3ad32abfe5714660e59733cb3616f2f2ce4e81e))
+* **docs:** enhance schema deployment and creation scripts with improved documentation and logging ([84ff369](https://github.com/humlab-sead/sead_authority_service/commit/84ff369f9a6abc1c99d0d842cabe0d4a11f71b22))
+* **build.sh:** enhance script to source environment variables from deployment folder's .env ([bf89b73](https://github.com/humlab-sead/sead_authority_service/commit/bf89b73b9d05857517c04951d8b212d704fa61ce))
+* **docs:** enhance SQL scripts with improved formatting and documentation for clarity ([a43218d](https://github.com/humlab-sead/sead_authority_service/commit/a43218d6f5d819b8bc97d1b07666e7305271aa9e))
+* **docs:** enhance TRACKED_ENTITIES.md with policy sync notice and coverage table ([681a11b](https://github.com/humlab-sead/sead_authority_service/commit/681a11b1fefddca71378cb0dd258063a5e69b461))
+* **sql:** generate new schema ([bc9aea8](https://github.com/humlab-sead/sead_authority_service/commit/bc9aea8bafe8153ee4874d52879e972b503f6823))
+* **core:** implement SIMS Phase 1 identity management system ([8210d52](https://github.com/humlab-sead/sead_authority_service/commit/8210d5206d9b7955445dba789cd02013877cd72a))
+* **docs:** improve create_schema.sh with enhanced usage instructions and error handling ([4a9da4a](https://github.com/humlab-sead/sead_authority_service/commit/4a9da4afd2fa71a7eef76c9d3f36ef6f2674f0ad))
+* **docs:** improve entity.sql.jinja2 formatting for better readability ([23f2824](https://github.com/humlab-sead/sead_authority_service/commit/23f282484e300354f8fbd6c8f97af624a4374a4c))
+* **docs:** improve SQL view definitions and documentation formatting for consistency ([02db31e](https://github.com/humlab-sead/sead_authority_service/commit/02db31e5e775b64b2516ddf3071dffc612ab08a8))
+* **core:** integrate SIMS identity management into authority service\n\n- Move SIMS design docs to docs/sims/ (requirements, design, implementation,\n  assessment, tracked entities, reference SQL)\n- Add schema/sql/identity.sql with entity metadata functions\n- Create src/identity/ package for runtime identity policy code\n- Create tests/identity/ package\n\nSIMS is now a module within the authority service rather than a\nseparate repository. The sead_identity_system repo is deprecated." ([9699747](https://github.com/humlab-sead/sead_authority_service/commit/9699747ccc2bb6fe2adae50393c3e3f78c0202f2))
+* **identity:** make resolve batches atomic and replayable ([6d8842a](https://github.com/humlab-sead/sead_authority_service/commit/6d8842a0837a695e5aad3a438d57f28e618fc19a))
+* **identity:** mint aggregate IDs and bind approved existing identities ([8ea6cce](https://github.com/humlab-sead/sead_authority_service/commit/8ea6ccedb6e08b953ffed81a7e45abcf5696ffaa))
+* update create_db_uri to quote password for URI safety ([8e85239](https://github.com/humlab-sead/sead_authority_service/commit/8e852399640615f20b252dfcfee628c10a9b609b))
+* **makefile:** update dev-deploy target to use SEAD_TOOLS_DIR variable ([7ef12d8](https://github.com/humlab-sead/sead_authority_service/commit/7ef12d8ea762a9d659d28322111c25820fd91e12))
+* **docs:** update VSCode settings for improved UI consistency ([0af4827](https://github.com/humlab-sead/sead_authority_service/commit/0af4827d6d1cb9a272ed0d9e9745e9031c4b2b41))
+
 # [1.5.0](https://github.com/humlab-sead/sead_authority_service/compare/v1.4.2...v1.5.0) (2026-01-02)
 
 
