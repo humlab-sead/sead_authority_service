@@ -36,8 +36,10 @@ def test_real_policy_exposes_expected_capabilities() -> None:
     assert caps["sample"].bind_existing is False
     assert caps["sample"].allocate_new is True
 
-    assert caps["taxa"].bind_existing is True
-    assert caps["taxa"].allocate_new is False
+    for entity_type in ("taxa", "taxa_tree_order", "taxa_tree_family", "taxa_tree_genus", "taxa_tree_author"):
+        assert caps[entity_type].bind_existing is True
+        assert caps[entity_type].allocate_new is True
+        assert caps[entity_type].auto_confirm is False
 
     assert caps["sample_dimension"].bind_existing is False
     assert caps["sample_dimension"].allocate_new is False
