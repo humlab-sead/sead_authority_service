@@ -355,7 +355,7 @@ def test_resolve_paths_rejects_neither_mode() -> None:
 def test_compose_validation_uses_defaults_when_asked() -> None:
     lines = create_change_pr.compose_validation(defaults=True, custom=None)
     assert lines == [
-        'uv run pylint -j 0 src tests backend ingesters: exit 0',
+        "uv run pylint -j 0 src tests backend ingesters: exit 0",
         "pytest: all passed",
     ]
 

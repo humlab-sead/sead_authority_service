@@ -12,6 +12,7 @@ from src.configuration import ConfigProvider, get_config_provider, setup_config_
 from src.record_selection import validate_record_selection_configuration
 from src.strategies.configured_classifier import initialize_classifiers
 
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:
