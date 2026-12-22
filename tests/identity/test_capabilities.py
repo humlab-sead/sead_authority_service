@@ -12,9 +12,33 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-from main import app
+from main import app, lifespan
 from src.api.identity_router import get_config_dep, get_identity_policy, get_identity_service
 from src.identity.policy import CAPABILITY_VERSION, IdentityPolicy
+
+
+@pytest.mark.asyncio
+async def test_lifespan_runs_startup_and_shutdown(monkeypatch: pytest.MonkeyPatch) -> None:
+    events: list[str] = []
+    provider = MagicMock()
+    provider.is_configured.return_value = True
+
+    async def setup_config() -> None:
+        events.append("setup")
+
+    async def shutdown_pool() -> None:
+        events.append("shutdown")
+
+    monkeypatch.setattr("main.setup_config_store", setup_config)
+    monkeypatch.setattr("main.get_config_provider", lambda: provider)
+    monkeypatch.setattr("main.initialize_classifiers", lambda: events.append("classifiers"))
+    monkeypatch.setattr("main.validate_record_selection_configuration", lambda: events.append("record_selection"))
+    monkeypatch.setattr("main.shutdown_connection_pool", shutdown_pool)
+
+    async with lifespan(app):
+        events.append("serving")
+
+    assert events == ["setup", "classifiers", "record_selection", "serving", "shutdown"]
 
 
 def _make_client() -> TestClient:
@@ -61,7 +85,7 @@ def test_capability_endpoint_returns_versioned_list() -> None:
         "entity_subtype": "shared_metadata",
         "bind_existing": True,
         "allocate_new": True,
-        "auto_confirm": True,
+        "auto_confirm": False,
         "accept_uuid": False,
     }
 

@@ -27,7 +27,7 @@ entities:
   sample_group:
     entity_subtype: provider_owned
     accept_uuid: false
-    auto_confirm: true
+    auto_confirm: false
     operations:
       bind_existing: false
       allocate_new: true
@@ -35,7 +35,7 @@ entities:
   sample:
     entity_subtype: provider_owned
     accept_uuid: false
-    auto_confirm: true
+    auto_confirm: false
     operations:
       bind_existing: false
       allocate_new: true
@@ -44,7 +44,7 @@ entities:
   dataset:
     entity_subtype: provider_owned
     accept_uuid: false
-    auto_confirm: true
+    auto_confirm: false
     operations:
       bind_existing: false
       allocate_new: true
@@ -53,7 +53,7 @@ entities:
   submission:
     entity_subtype: provider_owned
     accept_uuid: false
-    auto_confirm: true
+    auto_confirm: false
     operations:
       bind_existing: false
       allocate_new: true
@@ -74,7 +74,7 @@ entities:
   site:
     entity_subtype: shared_metadata
     accept_uuid: false
-    auto_confirm: true
+    auto_confirm: false
     operations:
       bind_existing: true   # Shape Shifter supplies an approved site ID.
       allocate_new: true    # Shape Shifter approves a miss; SIMS assigns a site ID.
