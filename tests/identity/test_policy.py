@@ -344,7 +344,7 @@ class TestRealPolicyFile:
         ep = policy.get_entity_policy("site")
         assert ep.is_shared_metadata
         assert ep.allow_allocation is True
-        assert ep.auto_confirm is True
+        assert not ep.auto_confirm
 
     def test_submission_in_real_policy(self) -> None:
         policy = IdentityPolicy()
@@ -352,7 +352,7 @@ class TestRealPolicyFile:
         assert ep.is_provider_owned
         assert ep.accept_uuid is False
         assert ep.allow_allocation is True
-        assert ep.auto_confirm is True
+        assert not ep.auto_confirm
 
     def test_taxa_in_real_policy(self) -> None:
         policy = IdentityPolicy()

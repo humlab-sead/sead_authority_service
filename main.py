@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
@@ -9,15 +12,8 @@ from src.configuration import ConfigProvider, get_config_provider, setup_config_
 from src.record_selection import validate_record_selection_configuration
 from src.strategies.configured_classifier import initialize_classifiers
 
-app = FastAPI(title="SEAD Entity Reconciliation Service")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-
-app.include_router(router)
-app.include_router(identity_router)
-
-
-@app.on_event("startup")
-async def startup():
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:
         logger.info("Starting up application...")
         await setup_config_store()
@@ -36,12 +32,18 @@ async def startup():
         logger.error(f"Failed to start application: {e}")
         raise
 
-
-@app.on_event("shutdown")
-async def shutdown():
     try:
-        if get_config_provider().is_configured():
+        yield
+    finally:
+        try:
+            if get_config_provider().is_configured():
+                await shutdown_connection_pool()
+        except Exception as e:  # pylint: disable=broad-except
+            logger.error(f"Error closing database connection pool: {e}")
 
-            await shutdown_connection_pool()
-    except Exception as e:  # pylint: disable=broad-except
-        logger.error(f"Error closing database connection pool: {e}")
+
+app = FastAPI(title="SEAD Entity Reconciliation Service", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+app.include_router(router)
+app.include_router(identity_router)

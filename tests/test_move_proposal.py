@@ -150,7 +150,7 @@ def test_archive_is_the_top_level_folder_and_can_be_left_again(repo: Path) -> No
 )
 def test_index_with_one_table_and_no_status_sections(repo: Path, destination: str, expected: str) -> None:
     index = repo / "docs/proposals/README.md"
-    index.write_text(INDEX.split("## Future")[0].replace("(TOPIC.md)", "(./TOPIC.md)"), encoding="utf-8")
+    index.write_text(INDEX.split("## Future", maxsplit=1)[0].replace("(TOPIC.md)", "(./TOPIC.md)"), encoding="utf-8")
     git(repo, "commit", "-q", "-am", "index")
 
     result = move(repo, "TOPIC", destination, "--apply", "--status-stdin", stdin="- On hold; no time\n")
