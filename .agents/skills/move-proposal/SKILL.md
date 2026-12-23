@@ -1,41 +1,71 @@
 ---
 name: move-proposal
-description: Move a proposal file or topic folder under docs/proposals, updating affected index entries and relative links. Use when asked to move, archive, defer, shelve, or group a proposal. Do not use for creating, reviewing, or implementing proposals.
+description: Move a proposal file or topic folder under docs/proposals to done/, future/, onhold/, archive/, or into its own subfolder, updating the index and relative links. Use when asked to move, archive, defer, shelve, or group a proposal. Do not use for creating, reviewing, or implementing proposals.
+argument-hint: <proposal> to done|future|onhold|archive|subfolder [PR number, reason or other status facts]
+context: fork
+model: haiku
 ---
 
-# Move a Proposal
+# Move A Proposal
 
-Move one proposal file or topic folder within `docs/proposals/`, keep affected links and index entries valid, and verify the result.
+The request, as the user typed it: "$ARGUMENTS"
 
-## Resolve the move
+It names a proposal and then a destination, sometimes followed by status facts. Proposal names are in capitals with underscores, so `SOME_TOPIC subfolder` is a complete request. If the quotes above are empty, use the user's message instead.
 
-- Use an explicit source and destination supplied by the user or current conversation.
-- For a status request without a destination, inspect the target's existing proposal layout and choose a matching location only when it is clear. Ask one concise question when it is not.
-- Preserve a file or folder's shape unless the user asks to group a standalone file.
-- Treat user-supplied paths as exact. If both `<TOPIC>.md` and `<TOPIC>/` exist, identify which one the request means before moving either.
-- Check `git status --short` before editing and leave unrelated changes untouched.
+The bundled script does the move, the link repairs, the index entry, the link check and the commit. Your part is to choose the arguments, write the status text, and report the result. Two script calls are normally enough. Do not search for links, edit files or run a link check yourself.
 
-## Move and update links
+You may be running without the earlier conversation and without a way to ask questions. If the request does not identify the proposal or the destination, change nothing and reply with what is missing.
 
-1. Read the source document's status and outbound Markdown links. Search for inbound links by its old path and topic name, and identify the nearest README that lists or tracks it. Do not assume every proposal belongs only in `docs/proposals/README.md`.
-2. Move the requested file or folder, preserving repository history when practical.
-3. Update relative links inside moved documents based on the new directory depth. Update links and backticked paths in other documents that point to the old location. Change an index entry only if it lists the moved item.
-4. Use the destination repository's existing index format. Do not add status tables or rows that are not part of its current format.
-5. Do not rewrite proposal content beyond link changes and a status update explicitly requested by the user. Do not invent completion, validation, branch, or PR details.
+## 1. Preview
 
-## Verify
-
-Run the bundled checker on the moved Markdown files when relative links changed:
+Run from the root of `sead_authority_service`, the repository that holds this skill. If the session started in another repository, `cd` there first: other SEAD repositories have a script with the same path, which would act on their own proposals. The first line of the output names the repository; check it.
 
 ```bash
-bash .agents/skills/move-proposal/scripts/check_relative_links.sh <MOVED_FILES>
+python3 .agents/skills/move-proposal/scripts/move_proposal.py <SOURCE> <DESTINATION>
 ```
 
-Then confirm the old path is gone and inspect `git status --short`. Leave changes unstaged and uncommitted unless the user asks for staging or a commit. Report the destination, changed links or index entries, and checker result.
+- `<SOURCE>` is a topic name or a path. Use a path exactly as given.
+- `<DESTINATION>` is `done`, `future`, `onhold`, `archive`, `subfolder`, or a full path under `docs/proposals/`. A nested proposal stays under its parent, for example in `<PARENT>/done/`. The exception is `archive`, which always means `docs/proposals/archive/`; it is for proposals that will not be completed as written, such as superseded, merged or dropped ones. `subfolder` puts a standalone file into a new folder with the same name.
 
-## Limits
+The preview changes nothing. It prints the planned move, the current status block, files that may belong to the proposal, and mentions of the old path that the script does not change. The index in this repository is a list, and moved proposals stay in it. The script changes only the first words of the entry, for example to `done;`. If the rest of the entry then reads as if the work were still planned, say so in the report.
 
-- Move only the requested proposal file or folder and the related link, index, and status text changes.
-- Do not create a new proposal or reorganize unrelated proposal documents.
-- Do not follow external links or infer that linked GitHub work is complete.
-- If repository instructions conflict with the requested move, report the specific conflict and path.
+If the request names companion files, add each one with `--also <PATH>`. Do not add files that the request does not cover; name them in the report.
+
+## 2. Apply
+
+For `subfolder` and other path destinations, keep the status and run the same command with `--apply`.
+
+For `done`, `future`, `onhold` and `archive`, give the new status on standard input:
+
+```bash
+python3 .agents/skills/move-proposal/scripts/move_proposal.py <SOURCE> <DESTINATION> --apply --status-stdin <<'EOF'
+- **Implemented** (merged in [PR #<N>](https://github.com/<OWNER>/<REPO>/pull/<N>)).
+- Validation: <what was checked>
+EOF
+```
+
+The first item replaces the first item of the current status. Any other items are added at the end, and the existing Scope and Goal stay as they are.
+
+| Destination | First item |
+|---|---|
+| `done` | `- **Implemented** (<branch and merged PR, when known>).` |
+| `future` | `- Proposed future change` |
+| `onhold` | `- On hold; <one-line reason>` |
+| `archive` | `- Archived; <one-line reason, such as the proposal that replaces it>` |
+
+- The first item replaces the old one, so carry over what is still true in it, such as branches, related pull requests and links to task plans. Copy links exactly as the preview shows them.
+- If the current first item already says this, leave out `--status-stdin`.
+- If other existing items would become wrong, use `--status-block-stdin` instead. It replaces the whole block, so repeat the items that are still true.
+- If there is no status block, leave the status out and say so in the report.
+
+The status is a lasting record, so write only facts from the request or the current status block. Leave out a PR, branch, validation result or reason that you do not have, and say in the report that it is missing. Do not search Git history, GitHub or the task plans for it. If the request names a PR, check once that it is merged: `gh pr view <N> --json state,headRefName,url`, and link the PR with the returned URL. If that check fails, write what the request says and mention it in the report. If the request says that only part was delivered, state what was delivered and what remains.
+
+## 3. Report
+
+Reply with the new path, the commit hash, the new status text, and anything left for the user: missing facts, companion files, and old-path mentions that the script did not change.
+
+## If the script stops
+
+An error before the move means that nothing was changed. Fix the argument or the status text and run it again. For staged changes, an unclear source or an existing destination, report the message and stop; do not unstage, delete or overwrite anything. If the commit fails, the move is staged; report the hook output and do not bypass the hook.
+
+The user's uncommitted edits are safe: the script commits only its own changes and leaves the rest as they were. An untracked proposal is moved but not committed.

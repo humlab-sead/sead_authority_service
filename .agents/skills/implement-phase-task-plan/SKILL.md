@@ -30,6 +30,16 @@ Before implementing, read:
 - the task plan and its linked proposal and phase plan
 - applicable repository instruction files, including `AGENTS.md`
 
+Skip a file whose current content is already in your context, for example because the tool loaded it automatically.
+
+## Reading Efficiently
+
+Every step processes the whole conversation again, so extra steps and unneeded text add up. These points change how you read, not what you must verify:
+
+- Request independent reads, searches, and read-only checks together in one step. Go one at a time only when one result decides what to read next.
+- Read the task plan, its linked proposal, and its phase plan when present in full. For other large files, find the relevant symbol, section, or test first, then read that part with enough surrounding text to understand it.
+- Read more, up to the whole file, whenever a partial read leaves a caller, contract, or behavior unclear. A missed dependency costs more than the extra text.
+
 ## Preconditions
 
 1. Confirm the selected phase is marked ready in its phase plan.
