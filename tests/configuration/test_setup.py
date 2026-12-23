@@ -417,9 +417,14 @@ async def test_startup_validates_classifier_configuration(monkeypatch: pytest.Mo
     async def fake_setup_config_store() -> None:
         return None
 
-    monkeypatch.setattr(main, "setup_config_store", fake_setup_config_store)
+    async def fake_shutdown_connection_pool() -> None:
+        return None
 
-    await main.startup()
+    monkeypatch.setattr(main, "setup_config_store", fake_setup_config_store)
+    monkeypatch.setattr(main, "shutdown_connection_pool", fake_shutdown_connection_pool)
+
+    async with main.lifespan(main.app):
+        pass
 
 
 @pytest.mark.asyncio
@@ -429,7 +434,12 @@ async def test_startup_fails_on_invalid_classifier_configuration(monkeypatch: py
     async def fake_setup_config_store() -> None:
         return None
 
+    async def fake_shutdown_connection_pool() -> None:
+        return None
+
     monkeypatch.setattr(main, "setup_config_store", fake_setup_config_store)
+    monkeypatch.setattr(main, "shutdown_connection_pool", fake_shutdown_connection_pool)
 
     with pytest.raises(ClassifierConfigurationError):
-        await main.startup()
+        async with main.lifespan(main.app):
+            pass
