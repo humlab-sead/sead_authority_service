@@ -176,7 +176,7 @@ or local image checks.
 From `~/container`:
 
 ```bash
-make up               # start (podman-compose up -d)
+make up               # start
 make down             # stop
 make restart          # restart
 make logs             # follow logs
@@ -185,10 +185,12 @@ make config           # render the resolved compose configuration
 make healthcheck      # curl /is_alive on the host port
 ```
 
-`scripts/container.sh` runs the same compose project and also controls the systemd
-user unit. Its `up` stops with a message when the image or a mounted config file
-is missing, while `make up` pulls a missing image. Run `scripts/container.sh help`
-for its actions.
+These targets, `service-install`, `service-enable` and the systemd unit all call
+`scripts/container.sh`. `up` and `restart` pull the image if it is not present,
+and stop with a message, leaving a running container up, when a mounted config
+file is missing or the pull fails. The script also has service actions without a
+Makefile target, such as `scripts/container.sh service restart`; run
+`scripts/container.sh help` for the list.
 
 Health check by hand:
 
@@ -217,8 +219,7 @@ systemctl --user status sead-authority-service
 journalctl --user -u sead-authority-service
 ```
 
-The unit runs `podman-compose up -d` from `~/container`, the same project the
-Makefile controls.
+The unit runs `scripts/container.sh up` in `~/container`, as `make up` does.
 
 ## Daily `sead_identity` backup
 

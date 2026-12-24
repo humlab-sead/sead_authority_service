@@ -4,9 +4,9 @@
 # Usage: container.sh <action> [service-action]
 #
 # One entry point for every container lifecycle action and systemd service
-# action. It runs the same compose project as the Makefile targets and the
-# systemd unit, from the same runtime directory, so a container started by any of
-# them can be stopped or inspected here.
+# action, so the command behind each action is defined in one place. The Makefile
+# lifecycle and service targets call this script, and the systemd unit starts the
+# container through its up action and stops it through its down action.
 #
 # The runtime directory is the one above this script (~/container for the
 # deployment user). It holds podman-compose.yml, .env, config/ and logs/. Set
@@ -37,7 +37,7 @@ usage() {
 Usage: $(basename -- "${BASH_SOURCE[0]}") <action> [service-action]
 
 Actions:
-  up               Start the container (uses an image that is already present)
+  up               Start the container (pulls the image first if it is not present)
   down             Stop and remove the container
   restart          Stop the container, then start it again
   logs             Follow the container log
@@ -91,8 +91,9 @@ enter_deploy_dir() {
   cd "$DEPLOY_DIR"
 }
 
-# Confirm the inputs the compose file mounts and the image it runs, so a missing
-# one is named here instead of surfacing as a podman or application error.
+# Confirm the inputs the compose file mounts, so a missing one is named here
+# instead of surfacing as a podman or application error, and pull the image if it
+# is not present.
 check_deployment() {
   local config_file image
 
@@ -111,9 +112,9 @@ check_deployment() {
   fi
 
   image="$IMAGE_REF:$(setting SEAD_AUTHORITY_IMAGE_TAG latest)"
-  if ! podman image exists "$image"; then
-    echo "error: image $image not found." >&2
-    echo "       Run 'make pull', or build it from a checkout with 'make -f Makefile.dev build'." >&2
+  if ! podman image exists "$image" && ! podman pull "$image"; then
+    echo "error: image $image is not present and could not be pulled." >&2
+    echo "       Check SEAD_AUTHORITY_IMAGE_TAG, or build it from a checkout with 'make -f Makefile.dev build'." >&2
     exit 1
   fi
 }
@@ -140,7 +141,7 @@ down() {
 }
 
 restart() {
-  # Check before stopping, so a missing input leaves the running container up.
+  # Check and pull before stopping, so a failure leaves the running container up.
   enter_deploy_dir
   check_deployment
   down
@@ -241,9 +242,9 @@ EOF
 # systemd user service
 # ---------------------------------------------------------------------------
 # One entry point for every systemd action, so the unit name and the command
-# behind each action live with the container actions. The unit itself runs
-# podman-compose up and down in the runtime directory. Service actions never
-# invoke Podman or podman-compose.
+# behind each action live with the container actions. The unit itself starts the
+# container through container.sh up and stops it through container.sh down.
+# Service actions never invoke Podman or podman-compose.
 
 SERVICE_NAME="${SERVICE_NAME:-sead-authority-service}"
 # The developer unit is kept in service-dev/ (see Makefile.dev).
@@ -290,8 +291,7 @@ service_install_unit() {
   mkdir -p "$USER_UNIT_DIR"
   cp "$SERVICE_UNIT_FILE" "$USER_UNIT_DIR/"
   systemctl --user daemon-reload
-  echo "✓ Systemd user service installed"
-  echo "Run: scripts/container.sh service enable"
+  echo "✓ Installed $SERVICE_NAME.service. Run 'make service-enable' to start it at boot."
 }
 
 # Dispatch one service action. Called as 'container.sh service <action>'.
@@ -304,7 +304,7 @@ service() {
     # Without lingering, a user service stops at logout and does not start at boot.
     loginctl enable-linger "$(id -un)"
     systemctl --user enable --now "$SERVICE_NAME"
-    echo "✓ Service enabled and started"
+    echo "✓ Enabled $SERVICE_NAME.service with lingering. Check: systemctl --user status $SERVICE_NAME"
     ;;
   disable)
     systemctl --user disable "$SERVICE_NAME"
