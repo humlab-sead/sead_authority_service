@@ -22,7 +22,7 @@ SERVICE_NAME := sead-authority-service
 SERVICE_UNIT := service/$(SERVICE_NAME).service
 SERVICE_DIR := $(HOME)/.config/systemd/user
 BACKUP_UNITS := service/sead-identity-backup.service service/sead-identity-backup.timer
-RUNTIME_FILES := podman-compose.yml Makefile .env.example $(SERVICE_UNIT) $(BACKUP_UNITS) bin/scheduled_identity_backup.sh
+RUNTIME_FILES := podman-compose.yml Makefile .env.example $(SERVICE_UNIT) $(BACKUP_UNITS) bin/scheduled_identity_backup.sh scripts/container.sh
 # The backup script lives in the checkout's scripts/; the synced bundle has a copy in bin/.
 BACKUP_SCRIPT := $(firstword $(wildcard $(BUNDLE_DIR)bin/backup_identity_schema.sh $(BUNDLE_DIR)../../scripts/backup_identity_schema.sh))
 IMAGE_REF := ghcr.io/humlab-sead/sead_authority_service

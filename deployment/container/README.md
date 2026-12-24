@@ -29,6 +29,7 @@ The deployment runtime lives in `~/container` for the deployment user:
 ├── Makefile              # runtime and lifecycle commands
 ├── service/              # systemd user unit source
 ├── bin/                  # sead_identity backup scripts
+├── scripts/container.sh  # container and systemd service actions
 ├── config/               # mounted read-only at /app/config
 └── logs/                 # mounted read-write at /app/logs
 ```
@@ -183,6 +184,11 @@ make status           # container status
 make config           # render the resolved compose configuration
 make healthcheck      # curl /is_alive on the host port
 ```
+
+`scripts/container.sh` runs the same compose project and also controls the systemd
+user unit. Its `up` stops with a message when the image or a mounted config file
+is missing, while `make up` pulls a missing image. Run `scripts/container.sh help`
+for its actions.
 
 Health check by hand:
 

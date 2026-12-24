@@ -14,7 +14,7 @@ include $(MAKEFILE_DEV_DIR)Makefile
 # The developer runtime and unit use separate names and paths from production.
 SERVICE_NAME := sead-authority-service-dev
 SERVICE_UNIT := service-dev/$(SERVICE_NAME).service
-RUNTIME_FILES := podman-compose.yml Makefile .env.example $(SERVICE_UNIT)
+RUNTIME_FILES := podman-compose.yml Makefile .env.example $(SERVICE_UNIT) scripts/container.sh
 
 DEV_IMAGE_TAG ?= $(if $(IMAGE_TAG),$(IMAGE_TAG),dev)
 
