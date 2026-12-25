@@ -22,6 +22,7 @@ reasons:
   dataset: Datasets are tracked aggregates, and no dataset reconciliation strategy is registered.
   dendro_lookup: No dendro_lookup reconciliation strategy or table specification is registered.
   geonames: The external GeoNames strategy is registered as excluded.
+  image_type: No image_type reconciliation strategy or table specification is registered.
   modification_type: The LLM-based strategy is registered as excluded.
   taxa: The registered taxon strategy is a placeholder and is excluded.
   value_qualifier_symbol: This alternate symbol maps to a value qualifier and has no standalone strategy.
@@ -30,20 +31,20 @@ reasons:
 <!-- reconciliation-inventory:generated:start -->
 ## Snapshot Counts
 
-Target-model version: `2.13.0`.
-Model entities: 141. Registered service types: 69.
+Target-model version: `2.14.0`.
+Model entities: 142. Registered service types: 69.
 
 | Role | Count |
 | --- | ---: |
 | bridge | 16 |
-| classifier | 54 |
+| classifier | 55 |
 | fact | 53 |
 | lookup | 18 |
 | service-only | 3 |
 
 | Disposition | Count |
 | --- | ---: |
-| excluded | 9 |
+| excluded | 10 |
 | not-a-target | 69 |
 | supported | 66 |
 
@@ -108,6 +109,7 @@ Model entities: 141. Registered service types: 69.
 | `geochronology` | - | `tbl_geochronology` | fact | not-a-target | - | - | `lab_number`, `notes` | - | - |
 | `horizon` | `horizon` | `tbl_horizons` | classifier | supported | `simple` | `horizon_name` | `description`, `horizon_name` | `method_id` | - |
 | `identification_level` | `identification_level` | `tbl_identification_levels` | classifier | supported | `simple` | `identification_level_name` | `identification_level_abbrev`, `identification_level_name`, `notes` | - | - |
+| `image_type` | - | `tbl_image_types` | classifier | excluded | - | - | `description`, `image_type` | - | No image_type reconciliation strategy or table specification is registered. |
 | `language` | `language` | `tbl_languages` | classifier | supported | `simple` | `language_name_english` | `language_name_english`, `language_name_native` | - | - |
 | `lithology` | - | `tbl_lithology` | fact | not-a-target | - | - | `description`, `lower_boundary` | - | - |
 | `location` | `location` | `tbl_locations` | lookup | supported | - | `location_name` | `location_name` | - | - |
