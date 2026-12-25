@@ -1,6 +1,6 @@
 # Generated from the Shape Shifter target model and SEAD schema reference. Do not edit.
 # Run `make generate-identity-entity-set` to update it.
-target_model: {name: SEAD Clearinghouse Extended, version: 2.12.2}
+target_model: {name: SEAD Clearinghouse Extended, version: 2.13.0}
 # Entities with a SIMS identity and a table in SEAD.
 entities:
   - {entity_type: abundance_element, table_name: tbl_abundance_elements, id_column: abundance_element_id, uuid_column: abundance_element_uuid}
@@ -116,16 +116,19 @@ untracked:
   - sample_alt_ref
   - sample_colour
   - sample_coordinate
+  - sample_desc_type_context
   - sample_description
   - sample_dimension
   - sample_feature
   - sample_group_coordinate
+  - sample_group_desc_type_context
   - sample_group_description
   - sample_group_dimension
   - sample_group_note
   - sample_group_reference
   - sample_horizon
   - sample_location
+  - sample_location_type_context
   - sample_note
   - site_location
   - site_natgridref
