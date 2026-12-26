@@ -40,7 +40,7 @@ For a value with no candidate, the reviewer has to search by hand. A missed reco
 
 - `reconcile_queries` reads `query`, `type`, `properties` and `limit`. `ReconQuery` also declares a `lang` field ("language code for labels") that nothing reads.
 - `feature_type` uses `ConfiguredClassifierStrategy`. It sets `match: true` on an exact normalized label, or on a label similarity of at least `auto_accept_threshold`.
-- [`TranslationService`](../../src/llm/translation/translation.py) and [`TranslationCache`](../../src/llm/translation/cache.py) have unit tests, but no other code calls them. `llm.enable_translation` and `llm.translation_target_lang` are not read.
+- [`TranslationService`](../../../src/llm/translation/translation.py) and [`TranslationCache`](../../../src/llm/translation/cache.py) have unit tests, but no other code calls them. `llm.enable_translation` and `llm.translation_target_lang` are not read.
 
 The early translation code cannot be used as it is:
 
