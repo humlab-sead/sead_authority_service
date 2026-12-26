@@ -2,10 +2,23 @@
 
 ## Status
 
-- **Implemented** in the current candidate; production adoption, existing-data migration, and cutover remain separate operational work.
+- **Implemented** and released in v1.6.0 ([issue #20](https://github.com/humlab-sead/sead_authority_service/issues/20), closed 2026-10-22). Production adoption, existing-data migration, and cutover are separate operational work.
 - Scope: `POST /identity/resolve` request and response contract
 - Goal: Return SIMS-issued aggregate identity values through the current Shape Shifter response boundary
 - Closed 2026-12-26.
+
+## Closing Note
+
+This proposal is kept as a record. The change is released, so "Problem", "Testing And Validation" and "Final Recommendation" below describe work that is now done.
+
+The `target_id` contract still applies: an `int | null` identity value, scoped by entity type. What has changed since this was written:
+
+- SIMS is not the origin of every identity value. The cutover backfill registers the IDs and UUIDs that existing SEAD rows already have. SIMS issues the values for rows added after it.
+- The cutover proposal replaced the SIMS–SEAD trust-contract adoption proposal. The cutover does not touch production.
+- Shape Shifter also writes `tracked_identity_uuid` into new rows.
+- `approved_aggregate_id` accepts `0`, and any identity that is not invalidated.
+
+The current rules are in the [cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/CUTOVER_AND_DEPLOYMENT/SEAD_IDENTITY_CUTOVER.md), [backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) and [identity lifecycle](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md) proposals in `sead_shape_shifter`. Cutover gate 8 covers the first deployment of a generated change request that uses live SIMS allocation; it had not passed when this proposal was closed.
 
 ## Summary
 
@@ -159,7 +172,7 @@ Existing-data migration, deployment checks, competing-writer coordination, and c
 
 ## Planning Handoff
 
-- Use the [completed cross-system identity allocation phase plan](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/CHANGE_REQUEST_INGESTER/done/SIMS_IDENTITY_ALLOCATION/SIMS_IDENTITY_ALLOCATION_PHASE_PLAN.md) for sequencing and integration acceptance.
+- Use the [completed cross-system identity allocation phase plan](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/done/CHANGE_REQUEST_INGESTER/done/SIMS_IDENTITY_ALLOCATION/SIMS_IDENTITY_ALLOCATION_PHASE_PLAN.md) for sequencing and integration acceptance.
 - The Authority Service owns generic identity storage, configuration, allocation, SIMS-store uniqueness, and the response carrying the aggregate identity value.
 - Shape Shifter owns target-model interpretation, reconciliation and approval, capability preflight, and artifact generation. SEAD owns integrity of its own persisted data.
 - The current development task excludes existing-data migration, production validation, deployment, and cutover. Create a separate operational plan for adopting the trust contract with existing SEAD data.

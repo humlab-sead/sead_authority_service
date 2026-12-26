@@ -115,6 +115,8 @@ Represents SIMS' current identity record for a tracked aggregate. This schema in
 
 SIMS mints and stores both `tracked_identity_uuid` and `aggregate_id`. The aggregate ID is unique within its entity type in the SIMS identity store. SIMS does not map it to a consumer table or column.
 
+Each outcome of `POST /identity/resolve` returns `aggregate_id` in the response field `target_id` (`int | null`). The name is kept for the Shape Shifter client and does not refer to a table or column.
+
 **Historical disposable allocator prototype:** Initial verification used per-type allocator setup and a nullable SEAD integer-ID field for selected examples. That prototype does not define the target architecture. The target allocator must use generic SIMS code and validated entity-scoped configuration, mint the configured aggregate identity value and tracked UUID, and enforce uniqueness only in the SIMS identity store. SIMS must not read or allocate from SEAD tables or sequences. The target contract requires consumers to trust and store SIMS-issued values; it does not make SIMS responsible for consumer database integrity.
 
 **Design decision:** Creating historical Binding records for UUIDs that predate SIMS deployment is out of scope. Pre-existing `{entity}_uuid` values are treated as authoritative Tracked Identities without provenance tracking.
