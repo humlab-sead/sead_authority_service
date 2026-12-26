@@ -36,7 +36,7 @@ Separately, SIMS rejects an `approved_aggregate_id` with no tracked identity but
 - Binding, allocating, or writing identities during candidate checks, or replacing `POST /identity/resolve`.
 - Checking SIMS state or `bind_existing` capability in the candidate check.
 - Making SIMS inspect SEAD tables.
-- Adopting existing SEAD rows into SIMS. That is separate operational work with no owner yet, described in [SIMS target ID contract](../SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT.md).
+- Adopting existing SEAD rows into SIMS. That is separate operational work with no owner yet, described in [SIMS target ID contract](../done/SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT.md).
 - Supporting every advertised reconciliation strategy in the first MVP.
 
 ## Current Behavior

@@ -18,10 +18,10 @@ Approved identity-ownership decision; generic identity allocation and the approv
 - [Adopt Existing `site` Rows into SIMS as `materialized`](./archive/SIMS_EXISTING_SITE_ADOPTION.md) — superseded and archived; replaced by the Shape Shifter backfill of all tracked entities
 - [Adopt Provider-Supplied UUIDs As Tracked Identity UUIDs](./future/SIMS_ADOPT_PROVIDER_UUIDS.md) — deferred placeholder; SIMS uses a provider's UUID for a new identity of an entity type that accepts UUIDs
 - [Store `sead_identity` In Its Own Database](./done/SIMS_SHARED_IDENTITY_DATABASE/SIMS_SHARED_IDENTITY_DATABASE.md) — done; one identity database shared by staging and production, never rebuilt with SEAD, reached through a second connection pool
-- [SIMS_TARGET_ID_CONTRACT.md](./SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT.md) — Authority Service contract for the generic SIMS identity value response
+- [SIMS_TARGET_ID_CONTRACT.md](./done/SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT.md) — done; Authority Service contract for the generic SIMS identity value response
 - [Completed cross-system identity allocation phase plan](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/CHANGE_REQUEST_INGESTER/done/SIMS_IDENTITY_ALLOCATION/SIMS_IDENTITY_ALLOCATION_PHASE_PLAN.md) — implementation and validation record for Phases 1–3
-- [SIMS_TARGET_ID_CONTRACT_ISSUE.md](./SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT_ISSUE.md) — issue draft aligned with the generic SIMS identity contract; verify API details before filing
-- [SIMS_TARGET_ID_CONTRACT_PR.md](./SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT_PR.md) — PR draft aligned with the generic SIMS identity contract; update implementation and test evidence before use
+- [SIMS_TARGET_ID_CONTRACT_ISSUE.md](./done/SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT_ISSUE.md) — issue draft aligned with the generic SIMS identity contract; verify API details before filing
+- [SIMS_TARGET_ID_CONTRACT_PR.md](./done/SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT_PR.md) — PR draft aligned with the generic SIMS identity contract; update implementation and test evidence before use
 
 ## Current Status
 

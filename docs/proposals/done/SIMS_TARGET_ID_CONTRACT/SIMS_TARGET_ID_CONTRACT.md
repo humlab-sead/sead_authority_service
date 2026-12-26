@@ -2,9 +2,10 @@
 
 ## Status
 
-- The generic allocation path is implemented in the current candidate. Production adoption, existing-data migration, and cutover remain separate operational work.
+- **Implemented** in the current candidate; production adoption, existing-data migration, and cutover remain separate operational work.
 - Scope: `POST /identity/resolve` request and response contract
 - Goal: Return SIMS-issued aggregate identity values through the current Shape Shifter response boundary
+- Closed 2026-12-26.
 
 ## Summary
 
