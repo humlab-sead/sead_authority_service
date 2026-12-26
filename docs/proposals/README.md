@@ -10,7 +10,7 @@ Approved identity-ownership decision; generic identity allocation and the approv
 
 ## Documents
 
-- [Tier 2: Context-Scoped Classification and Lookup Reconciliation](./CLASSIFIER_FUZZY_RECONCILIATION_TIER_2/CLASSIFIER_FUZZY_RECONCILIATION_TIER_2.md) — confirmed feature; fixes limit-sensitive duplicate ambiguity and adds parent-context matching and configured lookup reconciliation
+- [Tier 2: Context-Scoped Classification and Lookup Reconciliation](./done/CLASSIFIER_FUZZY_RECONCILIATION_TIER_2/CLASSIFIER_FUZZY_RECONCILIATION_TIER_2.md) — done; fixes limit-sensitive duplicate ambiguity and adds parent-context matching and configured lookup reconciliation
 - [One Contract for Simple Classifiers — Enabling a Type](./done/SIMPLE_CLASSIFIER_CONTRACT/SIMPLE_CLASSIFIER_CONTRACT_HANDOFF.md) — handoff note; the ordered steps to enable one simple classifier, the error each misconfiguration produces, and the open rollout decisions
 - [Verify Reconciliation Candidates and Match Readiness](./RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md) — implemented; add a read-only candidate check (URI validation and SEAD row existence), database-backed match readiness, and a state rule for approved IDs at SIMS binding for the Shape Shifter reconciliation MVP
 - [Reject A Proposed Binding Set](./done/SIMS_REJECT_BINDING_SET/SIMS_REJECT_BINDING_SET.md) — done; a reject endpoint that releases a `proposed` binding set left by a failed submission and invalidates the identities only it minted; confirm no longer revives a rejected set, the conflict error names the blocking set, and a replay returns the set's current state
