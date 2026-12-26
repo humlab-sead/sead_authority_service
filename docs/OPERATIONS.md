@@ -173,8 +173,8 @@ make status
 ```
 
 `make service-enable` enables systemd lingering for the deployment user and
-starts `sead-authority-service.service`. The unit runs the same Compose project
-from `~/container` as the Makefile.
+starts `sead-authority-service.service`. The unit and the Makefile targets both
+start the container through `scripts/container.sh` in `~/container`.
 
 To deploy a new approved image tag, update `SEAD_AUTHORITY_IMAGE_TAG` in
 `~/container/.env`, then pull, restart, and verify:

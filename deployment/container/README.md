@@ -29,6 +29,7 @@ The deployment runtime lives in `~/container` for the deployment user:
 ├── Makefile              # runtime and lifecycle commands
 ├── service/              # systemd user unit source
 ├── bin/                  # sead_identity backup scripts
+├── scripts/container.sh  # container and systemd service actions
 ├── config/               # mounted read-only at /app/config
 └── logs/                 # mounted read-write at /app/logs
 ```
@@ -175,7 +176,7 @@ or local image checks.
 From `~/container`:
 
 ```bash
-make up               # start (podman-compose up -d)
+make up               # start
 make down             # stop
 make restart          # restart
 make logs             # follow logs
@@ -183,6 +184,13 @@ make status           # container status
 make config           # render the resolved compose configuration
 make healthcheck      # curl /is_alive on the host port
 ```
+
+These targets, `service-install`, `service-enable` and the systemd unit all call
+`scripts/container.sh`. `up` and `restart` pull the image if it is not present,
+and stop with a message, leaving a running container up, when a mounted config
+file is missing or the pull fails. The script also has service actions without a
+Makefile target, such as `scripts/container.sh service restart`; run
+`scripts/container.sh help` for the list.
 
 Health check by hand:
 
@@ -211,8 +219,7 @@ systemctl --user status sead-authority-service
 journalctl --user -u sead-authority-service
 ```
 
-The unit runs `podman-compose up -d` from `~/container`, the same project the
-Makefile controls.
+The unit runs `scripts/container.sh up` in `~/container`, as `make up` does.
 
 ## Daily `sead_identity` backup
 

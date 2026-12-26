@@ -2,12 +2,13 @@
 
 ## Status
 
-- Confirmed feature / change request
-- Tier 2 of a two-tier change. Tier 1, [Fuzzy Reconciliation for Classifier Entities](../done/CLASSIFIER_FUZZY_RECONCILIATION/CLASSIFIER_FUZZY_RECONCILIATION.md), is implemented and validated across Phases 1–3. Its completion records include disposable-database and HTTP checks; production deployment was out of scope. See the [Phase 1](../done/CLASSIFIER_FUZZY_RECONCILIATION/CLASSIFIER_FUZZY_RECONCILIATION_PHASE_1_TASK_PLAN.md), [Phase 2](../done/CLASSIFIER_FUZZY_RECONCILIATION/CLASSIFIER_FUZZY_RECONCILIATION_PHASE_2_TASK_PLAN.md), and [Phase 3](../done/CLASSIFIER_FUZZY_RECONCILIATION/CLASSIFIER_FUZZY_RECONCILIATION_PHASE_3_TASK_PLAN.md) task plans.
-- The completed [One Contract for Simple Classifiers](../done/SIMPLE_CLASSIFIER_CONTRACT/SIMPLE_CLASSIFIER_CONTRACT.md) is the baseline for generated views and functions.
+- **Implemented** (branch and merged PR not recorded in the request).
+- Tier 2 of a two-tier change. Tier 1, [Fuzzy Reconciliation for Classifier Entities](../CLASSIFIER_FUZZY_RECONCILIATION/CLASSIFIER_FUZZY_RECONCILIATION.md), is implemented and validated across Phases 1–3. Its completion records include disposable-database and HTTP checks; production deployment was out of scope. See the [Phase 1](../CLASSIFIER_FUZZY_RECONCILIATION/CLASSIFIER_FUZZY_RECONCILIATION_PHASE_1_TASK_PLAN.md), [Phase 2](../CLASSIFIER_FUZZY_RECONCILIATION/CLASSIFIER_FUZZY_RECONCILIATION_PHASE_2_TASK_PLAN.md), and [Phase 3](../CLASSIFIER_FUZZY_RECONCILIATION/CLASSIFIER_FUZZY_RECONCILIATION_PHASE_3_TASK_PLAN.md) task plans.
+- The completed [One Contract for Simple Classifiers](../SIMPLE_CLASSIFIER_CONTRACT/SIMPLE_CLASSIFIER_CONTRACT.md) is the baseline for generated views and functions.
 - Acceptance criteria use the `P2-AC-<N>` prefix to distinguish them from tier-1 criteria.
 - Scope: safe duplicate handling, parent-context matching, and configured lookup reconciliation
 - Goal: extend the configured path without adding per-entity strategy classes or generic SQL-label expressions
+- Confirmed feature / change request
 
 ## Summary
 

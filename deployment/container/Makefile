@@ -16,19 +16,19 @@ ENV_TEMPLATE ?= $(BUNDLE_DIR).env.example
 CONFIG_SOURCE_DIR ?= $(BUNDLE_DIR)../../config
 CONFIG_FILES := config.yml entities.yml prompts.yml identity_policy.yml
 SYNC_CONFIG ?= false
-COMPOSE_FILE := podman-compose.yml
-COMPOSE := podman-compose -f $(COMPOSE_FILE)
 SERVICE_NAME := sead-authority-service
 SERVICE_UNIT := service/$(SERVICE_NAME).service
 SERVICE_DIR := $(HOME)/.config/systemd/user
 BACKUP_UNITS := service/sead-identity-backup.service service/sead-identity-backup.timer
-RUNTIME_FILES := podman-compose.yml Makefile .env.example $(SERVICE_UNIT) $(BACKUP_UNITS) bin/scheduled_identity_backup.sh
+RUNTIME_FILES := podman-compose.yml Makefile .env.example $(SERVICE_UNIT) $(BACKUP_UNITS) bin/scheduled_identity_backup.sh scripts/container.sh
 # The backup script lives in the checkout's scripts/; the synced bundle has a copy in bin/.
 BACKUP_SCRIPT := $(firstword $(wildcard $(BUNDLE_DIR)bin/backup_identity_schema.sh $(BUNDLE_DIR)../../scripts/backup_identity_schema.sh))
 IMAGE_REF := ghcr.io/humlab-sead/sead_authority_service
 
 # Runtime values come from the deployment .env when present.
 ENV_FILE := $(DEPLOY_DIR)/.env
+# Lifecycle and service targets call this script, which holds the command behind each action.
+CONTAINER_SH = DEPLOY_DIR="$(DEPLOY_DIR)" "$(BUNDLE_DIR)scripts/container.sh"
 SEAD_AUTHORITY_PORT := $(shell sed -n 's/^SEAD_AUTHORITY_PORT=\(.*\)/\1/p' $(ENV_FILE) 2>/dev/null | tail -1)
 IMAGE_TAG := $(shell sed -n 's/^SEAD_AUTHORITY_IMAGE_TAG=\(.*\)/\1/p' $(ENV_FILE) 2>/dev/null | tail -1)
 
@@ -121,32 +121,32 @@ pull:
 	podman pull $(IMAGE_REF):$(if $(IMAGE_TAG),$(IMAGE_TAG),latest)
 
 # ---------------------------------------------------------------------------
-# Lifecycle (run the compose project from the deployment directory)
+# Lifecycle (scripts/container.sh runs the compose project in the deployment directory)
 # ---------------------------------------------------------------------------
 
 .PHONY: up
 up:
-	@cd $(DEPLOY_DIR) && $(COMPOSE) up -d
+	@$(CONTAINER_SH) up
 
 .PHONY: down
 down:
-	@cd $(DEPLOY_DIR) && $(COMPOSE) down
+	@$(CONTAINER_SH) down
 
 .PHONY: restart
 restart:
-	@cd $(DEPLOY_DIR) && $(COMPOSE) down && $(COMPOSE) up -d
+	@$(CONTAINER_SH) restart
 
 .PHONY: logs
 logs:
-	@cd $(DEPLOY_DIR) && $(COMPOSE) logs -f sead-authority-service
+	@$(CONTAINER_SH) logs
 
 .PHONY: status
 status:
-	@cd $(DEPLOY_DIR) && $(COMPOSE) ps
+	@$(CONTAINER_SH) status
 
 .PHONY: config
 config:
-	@cd $(DEPLOY_DIR) && $(COMPOSE) config
+	@$(CONTAINER_SH) config
 
 .PHONY: healthcheck
 healthcheck:
@@ -159,16 +159,11 @@ healthcheck:
 
 .PHONY: service-install
 service-install:
-	mkdir -p $(SERVICE_DIR)
-	cp $(BUNDLE_DIR)$(SERVICE_UNIT) $(SERVICE_DIR)/
-	systemctl --user daemon-reload
-	@echo "Installed $(SERVICE_NAME).service. Run 'make service-enable' to start it at boot."
+	@SERVICE_NAME="$(SERVICE_NAME)" SERVICE_UNIT_FILE="$(BUNDLE_DIR)$(SERVICE_UNIT)" $(CONTAINER_SH) service install
 
 .PHONY: service-enable
 service-enable:
-	loginctl enable-linger $$USER
-	systemctl --user enable --now $(SERVICE_NAME).service
-	@echo "Enabled $(SERVICE_NAME).service with lingering. Check: systemctl --user status $(SERVICE_NAME)"
+	@SERVICE_NAME="$(SERVICE_NAME)" $(CONTAINER_SH) service enable
 
 # ---------------------------------------------------------------------------
 # sead_identity backups (settings: see bin/scheduled_identity_backup.sh)

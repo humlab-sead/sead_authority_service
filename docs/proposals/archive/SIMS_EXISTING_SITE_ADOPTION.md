@@ -8,7 +8,7 @@
 
 ## Summary
 
-SIMS binds an existing ID only when a tracked identity exists for it. Existing `site` rows were created before SIMS and have none. The [SIMS target ID contract](../SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT.md) requires every tracked SEAD entity to have a SIMS identity and leaves existing-data adoption as separate operational work. This proposal is that work for `site` only.
+SIMS binds an existing ID only when a tracked identity exists for it. Existing `site` rows were created before SIMS and have none. The [SIMS target ID contract](../done/SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT.md) requires every tracked SEAD entity to have a SIMS identity and leaves existing-data adoption as separate operational work. This proposal is that work for `site` only.
 
 Run an idempotent backfill that creates one `materialized` tracked identity per existing `site_id`, with `aggregate_id` equal to that `site_id`, and initializes the `site` allocator above the highest existing ID. Run a check afterward that every SEAD site has an identity and every `site` identity has a SEAD row.
 
