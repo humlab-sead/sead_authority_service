@@ -19,7 +19,7 @@ The actual staging and production firewall, proxy, and network rules have not be
 ## Scope
 
 - Network exposure, authentication and authorization for the Authority Service HTTP API.
-- Request, batch, and result limits for reconciliation and identity operations.
+- Request, batch, and result limits for reconciliation and identity operations, and controls for concurrent expensive work where needed.
 - CORS, secret handling, transport protection, security logging, and dependency review.
 - Coordinated changes for Shape Shifter and SIMS operator clients that call the service.
 - A targeted assessment of additional risks and their severity before declaring the baseline complete.
@@ -36,6 +36,7 @@ The actual staging and production firewall, proxy, and network rules have not be
 - The [Podman configuration](../../../deployment/container/podman-compose.yml) publishes port 8024 by default without a host address. The [operations guide](../../OPERATIONS.md) expects TLS to terminate at a trusted proxy; deployed controls are unknown.
 - [Identity resolution and binding-set rejection](../../../src/api/identity_router.py) have no caller authentication dependency. Provider-scope resolution requires a registered contract; [internal scopes do not](../../../src/identity/service.py). The separate [contract-registration policy](../../../src/identity/contracts.py) checks a caller token and allowed scope prefix.
 - The [reconciliation request model](../../../src/api/model.py) limits an explicitly requested candidate count to 1–500 but does not cap the number of queries. Candidate verification has a 100-item batch limit. [Identity resolution](../../../src/api/identity_router.py) requires at least one request but has no batch maximum. No general application-level JSON body limit was found. Some [LLM results](../../../src/strategies/llm/llm_strategy.py) can combine individually limited candidate lists.
+- The [reconciliation endpoint](../../../src/api/router.py) accepts JSON and form-encoded requests, even though OpenRefine access is deferred by this proposal. The [contract-registration configuration parser](../../../src/identity/contracts.py) logs entire invalid caller entries when a name or scope prefix is missing; an entry can contain a registration token.
 - [CORS](../../../main.py) allows all origins, methods, and headers. The [README](../../../README.md) documents OpenRefine use with a local service URL. Whether a deployed OpenRefine client needs an external route or calls the service directly from a browser is unverified.
 
 These are findings from a scoped review, not a complete security audit.
@@ -82,7 +83,9 @@ Store tokens in the deployment's protected secret configuration, never in URLs o
 
 ### Bound API work
 
-Set documented limits for HTTP body bytes, reconciliation query batches, identity batches, nested input, and returned candidates. Enforce a body limit even when a request is streamed or has no `Content-Length`. Bound expensive reconciliation work as needed. Choose values from representative workloads before enforcement rather than assuming a safe batch size.
+Set documented limits for HTTP body bytes, reconciliation query batches, identity batches, nested input, and returned candidates. Enforce a body limit even when a request is streamed or has no `Content-Length`. Choose values from representative workloads before enforcement rather than assuming a safe batch size.
+
+Check representative concurrent traffic in staging for each expensive reconciliation strategy enabled in the deployment. Set execution timeouts or concurrency limits where the check identifies a need, then repeat the check. Deployed database and LLM capacity has not been verified.
 
 Reject oversized or invalid requests with clear client errors before identity writes. Preserve supported request and response contracts, existing candidate-verification limits, and SIMS batch atomicity, idempotency, and `shares_identity_with` references. Do not silently split an identity batch: doing so could change those guarantees.
 
@@ -90,7 +93,7 @@ Reject oversized or invalid requests with clear client errors before identity wr
 
 Disable CORS if no approved rollout client calls the service directly from a browser. Otherwise allow only approved origins, methods, and headers. CORS is not an access-control mechanism. Assess any OpenRefine-specific CORS needs separately when its access is proposed.
 
-Record authentication failures and operational errors without logging credentials or unnecessary request data. Review database permissions, deployment configuration, dependencies, and other relevant API risks; rank confirmed findings by impact and likelihood. Address newly confirmed critical or high findings before lower-severity work, or document an explicit, time-limited risk acceptance with a mitigation.
+Record authentication failures and operational errors without logging credentials or unnecessary request data. Report invalid contract-registration configuration without logging raw caller entries or their secrets, including malformed non-mapping entries. Review database permissions, deployment configuration, dependencies, and other relevant API risks; rank confirmed findings by impact and likelihood. Address newly confirmed critical or high findings before lower-severity work, or document an explicit, time-limited risk acceptance with a mitigation.
 
 ## Alternatives Considered
 
@@ -113,16 +116,20 @@ After production cutover and after every rollback that changes routing, verify f
 
 For each SIMS operation, verify that a caller with the grant succeeds where the existing operation rules allow it and a caller without the grant is denied without writes. Exercise all-scope grants across at least two source scopes, binding sets with and without a submission, and change detection for a tracked identity. Test contract registration separately with permitted and unauthorized scope prefixes, and confirm that it rejects an invalid registration token even when the general operation grant is present.
 
-Exercise request and result limits at the selected boundary and just above it, including streamed bodies without `Content-Length`. Confirm rejected identity requests write nothing. Run reconciliation protocol, Shape Shifter, and SIMS regression tests, including retries and shared-identity references. Check that logs do not contain tokens.
+Exercise request and result limits at the selected boundary and just above it, including streamed bodies without `Content-Length`. Test the body cap for every supported request encoding, including JSON and form-encoded reconciliation, without enabling OpenRefine access. Confirm rejected identity requests write nothing. Run reconciliation protocol, Shape Shifter, and SIMS regression tests, including retries and shared-identity references.
+
+Before the staging concurrency check, document the representative workload mix, concurrency, duration, and pass/fail thresholds for latency, errors, and database and LLM capacity where used. Record the results for each expensive strategy and repeat the check after adding any needed timeout or concurrency limits. Use non-production resources and record any differences that limit conclusions about deployed capacity.
+
+Check that logs omit both the existing contract-registration token and the new bearer tokens, including when registration configuration has missing names, missing scope prefixes, or malformed non-mapping entries. Confirm that invalid entries still produce useful warnings without their raw contents.
 
 ## Acceptance Criteria
 
 - `P-AC-1` The staged deployment has no public path to the API, and approved backend and SIMS operator connections work through documented private paths. After production cutover and every rollback that changes routing, recorded checks confirm that the service is unreachable from outside the trusted network through its public hostname and published host port, while the Shape Shifter backend and an approved SIMS-only operator CLI work through their approved paths. Verify the proposed SIMS Client when deployed.
 - `P-AC-2` Every API route is authenticated and authorized for its caller, except explicitly documented non-sensitive health checks; missing configuration does not permit anonymous access.
 - `P-AC-3` Contract registration still checks the caller token and scope prefix, and identity resolution retains its provider-contract rules, atomicity, idempotency, and shared-identity behavior.
-- `P-AC-4` Documented body, batch, nested-input, and result limits are enforced and tested at and above their boundaries; rejected identity batches cause no writes.
+- `P-AC-4` Documented body, batch, nested-input, and result limits are enforced and tested at and above their boundaries, including the body cap for each supported request encoding; rejected identity batches cause no writes. A recorded staging check of representative concurrent traffic meets predefined latency, error, and database and LLM capacity thresholds for each expensive strategy enabled in the deployment, using execution timeouts or concurrency limits where needed.
 - `P-AC-5` CORS is disabled or restricted to documented, approved browser clients, and Shape Shifter reconciliation workflows continue to work.
-- `P-AC-6` Caller secrets can be provisioned, rotated, and revoked without appearing in URLs or logs; traffic across untrusted networks protects them in transit.
+- `P-AC-6` Caller secrets can be provisioned, rotated, and revoked without appearing in URLs or logs; traffic across untrusted networks protects them in transit. Tests confirm logs omit both registration and bearer tokens, including for invalid contract-registration configuration, while retaining useful warnings.
 - `P-AC-7` The targeted security assessment covers deployment access, API authorization, resource exhaustion, secrets, database permissions, and dependencies. Confirmed critical and high findings are fixed or have an explicit, time-limited risk acceptance and mitigation.
 - `P-AC-8` Staging validation demonstrates the controls and a rollout and rollback procedure that does not restore public access or bypass the existing contract-registration check. Production checks are recorded as required by `P-AC-1`.
 - `P-AC-9` Each approved SIMS caller's grants are documented, and it can perform only those operations. Each grant applies across source scopes, including to binding sets without a submission and to tracked identities. Contract registration remains subject to `P-AC-3`.
@@ -134,7 +141,7 @@ Exercise request and result limits at the selected boundary and just above it, i
 - Preserve identity batch semantics, Shape Shifter reconciliation, and the reconciliation protocol contracts. Do not use an authentication bypass as a public migration fallback.
 - Before planning network changes, verify host and container topology, proxy routes, and operator access. Before production cutover, identify the external test location, public hostname, published host port, approved client paths, and production-safe checks for the backend and temporary SIMS operator CLI. Identify any affected OpenRefine or browser users before rollout; enabling their access is deferred.
 - When the proposed SIMS Client is deployed, validate it on its approved path and retire the temporary client. A later OpenRefine proposal must assess credential support, network access, and any browser or CORS requirements without bypassing authentication.
-- Before planning request-limit work, agree on measured workload sizes, numerical limits, and how callers report oversized requests. Confirm the secret distribution and rotation procedure before authentication enforcement.
+- Before planning request-limit work, agree on measured workload sizes, numerical limits, and how callers report oversized requests. Before the staging concurrency check, define its workload and pass/fail thresholds and identify production-capacity differences. Confirm the secret distribution and rotation procedure before authentication enforcement.
 - Validate each increment in staging; assess new findings as they are discovered rather than waiting for the end of the work.
 
 ## Recommended Delivery Order
