@@ -4,17 +4,17 @@ Source: [approved security hardening proposal](./SECURITY_HARDENING.md).
 
 ## Summary
 
-Phase 0 is complete: the host firewall already blocks other hosts from the production service. Next, verify the rest of the deployment and select the remaining private access paths, authenticate callers, limit API work, and validate the complete baseline. Address newly confirmed critical or high risks according to their severity rather than waiting for the phase that would otherwise cover them.
+Phases 0 and 1 are complete: the host firewall already blocks other hosts from the production service, and the private access paths are selected. Next, complete those paths, authenticate callers, limit API work, and validate the complete baseline. Address newly confirmed critical or high risks according to their severity rather than waiting for the phase that would otherwise cover them.
 
 ## Problem
 
-The checked-in deployment publishes the API port without a host address, and the API does not generally authenticate callers or bound request work. The production host firewall blocks the port from other hosts, but it is the only network barrier. The staging deployment, upstream network, and remaining client paths are not yet verified.
+The checked-in deployment publishes the API port without a host address, and the API does not generally authenticate callers or bound request work. The production host firewall blocks the port from other hosts, but it is the only network barrier. Staging is not installed.
 
 ## Scope
 
 This plan covers Authority Service deployment and API controls, the required Shape Shifter and SIMS operator-client changes, staging validation, and production cutover and rollback checks.
 
-It does not enable OpenRefine access, redesign SIMS identity or reconciliation, or introduce a general user account system. OpenRefine access requires separate approval.
+It does not enable OpenRefine access, redesign SIMS identity or reconciliation, or introduce a general user account system. OpenRefine access requires separate approval. The LLM integration is out of scope (decided 2026-12-28), so the LLM capacity checks in Phase 4 do not apply.
 
 ## Current Position
 
@@ -103,7 +103,7 @@ Establish how the service and its clients communicate, and select the private pa
 
 **Readiness**
 
-Ready for a task plan; execution requires access to the deployment information and test locations.
+Complete, 2026-12-28. Both acceptance criteria are met; the results are in the [Phase 1 task plan](./SECURITY_HARDENING_PHASE_1_TASK_PLAN.md).
 
 ### Phase 2: Complete Private Access Paths
 
@@ -141,7 +141,7 @@ Contain staging, give approved operator clients a private path, and keep contain
 
 **Readiness**
 
-Requires the Phase 1 private-path decision, external test arrangements, and an approved, available SIMS-only operator CLI.
+Ready for a task plan. The private paths are selected and both test locations are available. Staging is a disposable instance with its own disposable identity database, removed after this work; there must not be two permanent instances. Phase 2 builds the temporary SIMS-only operator CLI, a simple read-only script, before the cutover checks. It must also decide which service address test Shape Shifter uses after the disposable instance is removed.
 
 ### Phase 3: Authenticate and Authorize Callers
 

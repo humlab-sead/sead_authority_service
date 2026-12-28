@@ -6,7 +6,7 @@
 
 **Goal:** Establish how the service and its clients communicate, and select the private paths that Phase 0 does not already settle.
 
-**Readiness:** Validated, 2026-12-28. The checks were run or tested during planning where that was safe. The decisions still open are outputs of this phase, not conditions for starting it.
+**Readiness:** Validated, 2026-12-28. All tasks and checks are complete.
 
 **Sources:** [approved proposal](./SECURITY_HARDENING.md) (`P-AC-1`, `P-AC-7`, `P-AC-8`), [phase plan](./SECURITY_HARDENING_PHASE_PLAN.md) (Phase 1, `VM-1`), and the completed [Phase 0 task plan](./SECURITY_HARDENING_PHASE_0_TASK_PLAN.md).
 
@@ -24,8 +24,8 @@
 
 **Acceptance criteria:**
 
-1. [ ] `PH1-AC-1` (from `P-AC-1`, `P-AC-8`) The inventory records the applicable host, container, proxy, IPv4, and IPv6 paths, approved clients, external test location, and production-safe checks; a private access approach is selected.
-2. [ ] `PH1-AC-2` (from `P-AC-7`) The assessment records and ranks findings identified so far across deployment access, API authorization, resource exhaustion, secrets, database permissions, and dependencies.
+1. [x] `PH1-AC-1` (from `P-AC-1`, `P-AC-8`) The inventory records the applicable host, container, proxy, IPv4, and IPv6 paths, approved clients, external test location, and production-safe checks; a private access approach is selected.
+2. [x] `PH1-AC-2` (from `P-AC-7`) The assessment records and ranks findings identified so far across deployment access, API authorization, resource exhaustion, secrets, database permissions, and dependencies.
 
 ## Repository Findings
 
@@ -80,21 +80,21 @@ Areas 1 and 3 can run in parallel. Report a confirmed critical or high finding a
 
 **Dependencies:** None.
 
-* [ ] `T1.1` **Change:** Record the host, container, and firewall paths.
+* [x] `T1.1` **Change:** Record the host, container, and firewall paths.
   * **Target:** Access inventory, rows 1–5.
   * **Current → required:** Known from planning, except for the database ports → confirmed on the day of execution.
   * **Implementation:** Run `V-1` and `V-3`. For the two database ports that the service uses, record whether the firewall accepts connections from other hosts, and which kind of network. A host that can reach the identity database directly bypasses the API's controls, although it still needs database credentials.
   * **Constraints:** Do not reload, restart, or stop `nftables.service`; this could remove Docker's rules.
   * **Validation:** `V-1`, `V-3`.
 
-* [ ] `T1.2` **Change:** Test all public names from outside the host.
+* [x] `T1.2` **Change:** Test all public names from outside the host.
   * **Target:** Access inventory, row 6.
   * **Current → required:** Phase 0 tested the service port on one name → the service port and the proxy ports tested on all three names.
   * **Implementation:** Run `V-2` from both test locations.
   * **Constraints:** A request from the deployment host to its own address is not an outside test. Do not use a public port-scanning site.
   * **Validation:** `V-2`. If any name returns the service's response, treat it as a confirmed exposure and report it at once.
 
-* [ ] `T1.3` **Change:** Confirm the clients.
+* [x] `T1.3` **Change:** Confirm the clients.
   * **Target:** Client inventory.
   * **Current → required:** Shape Shifter confirmed; other use unknown → every client is approved, retired, or recorded as absent.
   * **Implementation:** Run `V-4`. Ask the maintainer whether anyone uses OpenRefine, a browser, scripts, or an SSH tunnel with the deployed service, and who needs SIMS operator access.
@@ -111,21 +111,21 @@ Areas 1 and 3 can run in parallel. Report a confirmed critical or high finding a
 
 **Dependencies:** `T1.1`–`T1.3`.
 
-* [ ] `T2.1` **Change:** Select a private path for each approved client.
+* [x] `T2.1` **Change:** Select a private path for each approved client.
   * **Target:** Decisions `D-1`–`D-4`.
   * **Current → required:** Only the production Shape Shifter path is settled → each client and environment has one approved path.
   * **Implementation:** Check each recommendation against the Area 1 results, then have the maintainer approve or replace it.
   * **Constraints:** Do not bind the port to loopback only; the Shape Shifter container cannot reach it there. Do not open an OpenRefine route.
   * **Validation:** `V-5`.
 
-* [ ] `T2.2` **Change:** Decide how the temporary SIMS-only operator tool will be provided.
+* [x] `T2.2` **Change:** Decide how the temporary SIMS-only operator tool will be provided.
   * **Target:** Decision `D-5`.
   * **Current → required:** No tool exists → its location, owner, permitted operations, and approver are recorded.
   * **Implementation:** Have the maintainer approve or replace the recommendation. Do not build the tool in this phase.
   * **Constraints:** The tool must not call the reconciliation API. It must be able to send a bearer token by Phase 3, without taking it as a command argument.
   * **Validation:** `V-5`.
 
-* [ ] `T2.3` **Change:** Confirm the production-safe checks and test locations for later phases.
+* [x] `T2.3` **Change:** Confirm the production-safe checks and test locations for later phases.
   * **Target:** [Production-safe checks](#production-safe-checks).
   * **Current → required:** Proposed list → confirmed list with both test locations available for the Phase 2 cutover.
   * **Validation:** `V-2`, `V-5`.
@@ -140,27 +140,27 @@ Areas 1 and 3 can run in parallel. Report a confirmed critical or high finding a
 
 **Dependencies:** None for `T3.1`–`T3.3`. `T3.4` needs those tasks and Area 1.
 
-* [ ] `T3.1` **Change:** Confirm the API authorization and resource exhaustion findings.
+* [x] `T3.1` **Change:** Confirm the API authorization and resource exhaustion findings.
   * **Target:** `R-1`, `R-3`, `R-4`, `R-9`, `R-10`.
   * **Current → required:** Read from code during planning → confirmed against the deployed release.
   * **Implementation:** Run `V-4` to confirm that the deployed routes match the inventory. For `R-4`, confirm in the source of the deployed release that excluded types are still callable, and whether its LLM and GeoNames settings are filled in.
   * **Constraints:** Confirm `R-3` and `R-4` by reading code. Do not send oversized or LLM requests to production.
   * **Validation:** `V-4`.
 
-* [ ] `T3.2` **Change:** Check secrets, logs, and database permissions.
+* [x] `T3.2` **Change:** Check secrets, logs, and database permissions.
   * **Target:** `R-5`, `R-6`, `R-8`.
   * **Current → required:** Deployed state unverified → recorded result for each.
   * **Implementation:** Run `V-6` and `V-7`. For `R-6`, confirm the two logging settings in the mounted `config.yml` and check who can read the log directory. Compare the `V-7` result with the two grant files.
   * **Constraints:** `V-7` uses the service's own credentials in a read-only session. Never print secret values. If a secret is found where it should not be, record only that it was found, tell the maintainer, and replace the secret.
   * **Validation:** `V-6`, `V-7`.
 
-* [ ] `T3.3` **Change:** Audit dependencies.
+* [x] `T3.3` **Change:** Audit dependencies.
   * **Target:** `R-7`.
   * **Current → required:** Python packages audited on 2026-12-28; operating system packages in the image not checked → current result, with the unchecked part recorded.
   * **Implementation:** Run `V-8`. Record the image creation date and that operating system packages were not scanned.
   * **Validation:** `V-8`.
 
-* [ ] `T3.4` **Change:** Rank and assign the findings.
+* [x] `T3.4` **Change:** Rank and assign the findings.
   * **Target:** Risk record.
   * **Current → required:** Proposed ranks → approved ranks, each with a phase or a dated risk acceptance.
   * **Implementation:** Use this scale:
@@ -217,7 +217,7 @@ The account's shell startup file prints `make: *** container` and `fatal: not a 
 ```bash
 ss -ltn "( sport = :$PORT )"
 as_service "podman ps --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}'"
-sudo grep -rnE "proxy_pass|server +[0-9a-z.]+:" /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/nginx/snippets
+sudo grep -RnE "proxy_pass|server +[0-9a-z.]+:" /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/nginx/snippets
 sudo ls -la /data/test-authority-service.sead.se/container    # missing until staging is installed
 ```
 
@@ -311,34 +311,35 @@ Entries marked "To confirm" or "Proposed" come from planning and are completed b
 
 | # | Path | State on 2026-12-28 | Task | Confirmed |
 |---|---|---|---|---|
-| 1 | Other hosts → production port, IPv4 and IPv6 | Blocked by the host firewall (Phase 0) | `T1.1` | To confirm |
-| 2 | Processes on the deployment host → production port | Open, without caller authentication | `T1.1` | To confirm |
-| 3 | Shape Shifter container → production port | Open through the internal address; in use | `T1.1` | To confirm |
-| 4 | Local NGINX → service | No route | `T1.1` | To confirm |
-| 5 | Other hosts → the two database ports | Listening on all interfaces; firewall rules not checked | `T1.1` | To confirm |
-| 6 | Public names → service, on the service port and proxy ports | One name tested on the service port; no response | `T1.2` | To confirm |
-| 7 | Staging | Not installed; no path exists | `T1.1` | To confirm |
+| 1 | Other hosts → production port, IPv4 and IPv6 | Blocked by the host firewall (Phase 0) | `T1.1` | 2026-12-28 |
+| 2 | Processes on the deployment host → production port | Open, without caller authentication | `T1.1` | 2026-12-28 |
+| 3 | Shape Shifter container → production port | Open through the internal address; in use | `T1.1` | 2026-12-28: both APIs answer |
+| 4 | Local NGINX → service | No route | `T1.1` | 2026-12-28 |
+| 5 | Other hosts → the two database ports | Listening on all interfaces (confirmed 2026-12-28); blocked by the host firewall from every other host | `T1.1` | 2026-12-28 |
+| 6 | Public names → service, on the service port and proxy ports | From both test locations, all three names: no response on the service port, and the proxy ports never return the service's response | `T1.2` | 2026-12-28 |
+| 7 | Staging | Not installed; no path exists | `T1.1` | 2026-12-28 |
 
 ### Client inventory
 
 | Client | Uses | State on 2026-12-28 | Task | Confirmed |
 |---|---|---|---|---|
-| Shape Shifter, production | Both APIs | In use; approved by the proposal | `T1.3` | To confirm |
-| Shape Shifter, test | Both APIs | Running, but its service address does not work | `T1.3` | To confirm |
-| SIMS operators | SIMS API | People and needs not listed | `T1.3` | To confirm |
-| SIMS Client | SIMS API | Not implemented | `T1.3` | To confirm |
-| OpenRefine | Reconciliation API | No use of the deployed service known; not approved | `T1.3` | To confirm |
-| Browsers | Any | No use known | `T1.3` | To confirm |
+| Shape Shifter, production | Both APIs | In use; approved by the proposal | `T1.3` | Maintainer, 2026-12-28: approved. Users with the assigned privilege read and write through the SIMS API (two people) or read through the reconciliation API |
+| Shape Shifter, test | Both APIs | Running, but its service address does not work | `T1.3` | Maintainer, 2026-12-28: same use as production. Connection refused for both APIs |
+| SIMS operators | SIMS API | Two people, read and write | `T1.3` | Maintainer, 2026-12-28: approved. They will use the SIMS Client. The names are kept out of this public document |
+| SIMS Client | SIMS API | Not implemented | `T1.3` | Maintainer, 2026-12-28: approved for reading and writing when it is available |
+| OpenRefine | Reconciliation API | No use of the deployed service known; not approved | `T1.3` | Maintainer, 2026-12-28: no current use. Possible later for reading only, without SIMS; needs its own approval |
+| Browsers | Any | No use known | `T1.3` | Maintainer, 2026-12-28: not among the clients listed |
 
 ### Decisions
 
 | ID | Decision | Recommendation | Reason | Approved by, date |
 |---|---|---|---|---|
-| `D-1` | Production Shape Shifter path | Keep the internal host address | It works, stays on the host, and Phase 0 tested it | Proposed |
-| `D-2` | Staging path | Install staging on the same host under its existing account, with its own port and no firewall opening. Test Shape Shifter uses the internal host address. | Uses the same containment as production and needs no new network | Proposed |
-| `D-3` | Identity database for staging | Use a disposable identity database for the write tests in Phases 2–4 | The proposal requires it, and `.env.example` forbids a test instance from using the shared one. This differs from the earlier intention that staging shares the real identity database, so the maintainer must confirm it. | Proposed |
-| `D-4` | SIMS operator path | SSH tunnel to the deployment host | Encrypted, tied to a named account, and tested in Phase 0 | Proposed |
-| `D-5` | Temporary SIMS-only operator tool | A small Python script in this repository's `scripts/` directory, built in Phase 2 and used through the tunnel. Limit it to reading capabilities, scopes, and binding sets unless `T1.3` shows that operators need more. | Reviewed like other code, and enough for the cutover checks. Retire it when the SIMS Client is verified. | Proposed |
+| `D-1` | Production Shape Shifter path | Keep the internal host address | It works, stays on the host, and Phase 0 tested it | Maintainer, 2026-12-28 |
+| `D-2` | Staging path | Install staging on the same host under its existing account, with its own port and no firewall opening. Test Shape Shifter uses the internal host address. | Uses the same containment as production and needs no new network | Maintainer, 2026-12-28, with a limit: there must not be two permanent instances. The staging instance is a disposable container used for this work and removed afterwards |
+| `D-3` | Identity database for staging | Use a disposable identity database for the write tests in Phases 2–4 | The proposal requires it, and `.env.example` forbids a test instance from using the shared one. This differs from the earlier intention that staging shares the real identity database, so the maintainer must confirm it. | Maintainer, 2026-12-28: approved for the disposable instance |
+| `D-4` | SIMS operator path | SSH tunnel to the deployment host | Encrypted, tied to a named account, and tested in Phase 0 | Maintainer, 2026-12-28: approved. Operators may also log in to the deployment host from the university network and call the service there |
+| `D-5` | Temporary SIMS-only operator tool | The simplest possible read-only Python script in this repository's `scripts/` directory, built in Phase 2, owned by this repository's maintainer, and used over the `D-4` path. It reads capabilities, scopes, and binding sets, and does nothing else. | The SIMS Client will be the read and write tool, but its proposal does not allow an early read-only delivery: no use of the shared identity database before the hardening is complete. Retire the script when the SIMS Client is verified. | Maintainer, 2026-12-28: a simple script, unless the SIMS Client proposal allows an early read-only delivery. It does not |
+| `D-6` | LLM integration | Out of scope for the security hardening | Only an internal LLM server is used | Maintainer, 2026-12-28 |
 
 ### Production-safe checks
 
@@ -349,22 +350,36 @@ Entries marked "To confirm" or "Proposed" come from planning and are completed b
 | SIMS API | Shape Shifter container; operator tool through the tunnel | `GET /identity/capabilities`, `GET /identity/scopes` |
 | Service health | Deployment host | `GET /is_alive` |
 
-**Test locations:** a host on the organization network and a device outside it without VPN, as in Phase 0. Availability for the Phase 2 cutover: To confirm (`T2.3`).
+**Test locations:** a host on the organization network and a device outside it without VPN, as in Phase 0. The maintainer confirmed on 2026-12-28 that both will be available for the Phase 2 cutover.
 
 ### Risk record
 
-| ID | Area | Finding | Proposed rank | Planned in | Status |
+| ID | Area | Finding | Rank | Planned in | Status |
 |---|---|---|---|---|---|
-| `R-1` | API authorization | No route requires general caller authentication, so any process on the host can change identity records | High | Phase 3 | To confirm |
-| `R-2` | Deployment access | The host firewall is the only network barrier; one wrong rule would expose the service | Medium | Phase 2 | To confirm |
-| `R-3` | Resource exhaustion | Request bodies, query batches, and identity batches have no general limit | Medium | Phase 4 | To confirm |
-| `R-4` | Resource exhaustion | Types marked as excluded can still be requested and can trigger paid or external calls | Medium | Phase 4 | To confirm |
-| `R-5` | Secrets | Invalid contract-registration entries are logged with their token | Medium | Phase 3 | To confirm |
-| `R-6` | Secrets | Full queries, and variable values in error tracebacks, are written to the logs | Medium | Phase 3 | To confirm |
-| `R-7` | Dependencies | `uv.lock` has packages with known vulnerabilities, the image ignores the lock file, and nothing scans automatically | Medium | Phase 5 | To confirm |
-| `R-8` | Database permissions | The privileges of the service role have not been compared with the grant files | Not ranked | Phase 5 | To confirm |
-| `R-9` | API authorization | CORS allows every origin, method, and header | Low | Phase 5 | To confirm |
-| `R-10` | API authorization | Error responses include internal exception text | Low | Phase 5 | To confirm |
+| `R-1` | API authorization | No route requires general caller authentication, so any process on the host can change identity records | High | Phase 3 | Confirmed 2026-12-28; rank approved by the maintainer |
+| `R-2` | Deployment access | The host firewall is the only network barrier; one wrong rule would expose the service | Medium | Phase 2 | Rank approved by the maintainer 2026-12-28; finding confirmed (`V-3`) |
+| `R-3` | Resource exhaustion | Request bodies, query batches, and identity batches have no general limit | Medium | Phase 4 | Confirmed 2026-12-28; rank approved by the maintainer |
+| `R-4` | Resource exhaustion | Types marked as excluded can still be requested and can trigger paid or external calls | Low | Phase 4 | Confirmed 2026-12-28; ranked Low by the maintainer, because only locally hosted LLMs will be used, so there are no paid LLM calls. The LLM part is out of scope (`D-6`); Phase 4 covers GeoNames, an external service. |
+| `R-5` | Secrets | Invalid contract-registration entries are logged with their token | Medium | Phase 3 | Confirmed 2026-12-28; rank approved by the maintainer |
+| `R-6` | Secrets | Full queries, and variable values in error tracebacks, are written to the logs | Medium | Phase 3 | Confirmed 2026-12-28; rank approved by the maintainer. Both logging settings are active. The retained logs contain 87 tracebacks, but none of the four configured secrets. Only the service account and its group can open the log directory. |
+| `R-7` | Dependencies | `uv.lock` has packages with known vulnerabilities, the image ignores the lock file, and nothing scans automatically | Medium | Phase 5 | Confirmed 2026-12-28; rank approved by the maintainer. Operating system packages in the image were not scanned. |
+| `R-8` | Database permissions | The service role has only the privileges in the grant files. Remaining point: every database role can read the `authority` schema, by design | Low | Phase 5 | Confirmed 2026-12-28; rank approved by the maintainer |
+| `R-9` | API authorization | CORS allows every origin, method, and header | Low | Phase 5 | Confirmed 2026-12-28; rank approved by the maintainer |
+| `R-10` | API authorization | Error responses include internal exception text | Low | Phase 5 | Confirmed 2026-12-28; rank approved by the maintainer |
+| `R-11` | Secrets | The configured LLM server is contacted over unencrypted HTTP, at an address outside the deployment host's network | Not ranked: out of scope (`D-6`) | None | Setting confirmed 2026-12-28. The maintainer states that it is an internal server. Recorded only |
+
+### Validation results
+
+| ID | Date | Outcome |
+|---|---|---|
+| `V-1` | 2026-12-28 | Pass. One production container runs release `v2.4.0`. No enabled NGINX site forwards to it, and local requests for all three names return 404. Staging is not installed. The planned search did not follow the symbolic links in `sites-enabled`, so it could not have found a route; `grep -r` is corrected to `grep -R` above, and the result comes from the corrected search. |
+| `V-2` | 2026-12-28 | Pass for all three names from both locations: the organization network, and a phone hotspot outside it without VPN. The service port timed out. HTTP returned the NGINX 404 page. HTTPS returned the 404 page of the SEAD Browser, because NGINX sends HTTPS requests for names without their own site to that site; its footer has partner logos, such as Lund University. DNS gives each name an IPv4 address and no IPv6 address. |
+| `V-3` | 2026-12-28 | Pass, from the running rules supplied by the operator. Incoming and forwarded traffic is dropped by default. No rule accepts the service port or either database port from another host. The boot files were compared with the running rules in Phase 0 the same day and not again. |
+| `V-4` | 2026-12-28 | Pass. 26 operations. The deployed source is identical to `v2.4.0`. The log covers 80 minutes, from the container start at 19:10, and shows only health checks, metadata reads, and documentation pages. That is too short to say anything about other clients. |
+| `V-5` | 2026-12-28 | Pass. Nothing is left to confirm or approve, and the document has no addresses or credentials. The maintainer confirmed the results. |
+| `V-6` | 2026-12-28 | Pass. Git has only test values, checksums, and example files. `.env` and `.pgpass` have mode `600`; the configuration and log directories have mode `750`. |
+| `V-7` | 2026-12-28 | Pass. No administrative attributes, owned tables, `CREATE`, `DELETE`, or `TRUNCATE`. The role cannot write to the SEAD database. In the identity schema it can insert and update in 11 of 12 tables; the exception is `schema_migrations`, as intended. |
+| `V-8` | 2026-12-28 | Recorded. Deployed: no known vulnerabilities in 45 packages. `uv.lock`: 10 known vulnerabilities in 4 packages. The image was created on 2026-12-23. |
 
 ## Deliverables
 
@@ -379,21 +394,21 @@ Entries marked "To confirm" or "Proposed" come from planning and are completed b
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| Area 1 | Not started | None | Needs the operator's `sudo` password and both test locations |
-| Area 2 | Not started | Area 1 | Needs the maintainer |
-| Area 3 | Not started | None; `T3.4` needs Area 1 | |
+| Area 1 | Done | None | Completed 2026-12-28 |
+| Area 2 | Done | Area 1 | Completed 2026-12-28. The Area 1 results support the selected paths |
+| Area 3 | Done | None; `T3.4` needs Area 1 | Completed 2026-12-28. `R-1`–`R-10` ranked; `R-11` is out of scope. No new critical or high finding |
 
 ## Definition Of Done
 
-- [ ] Both acceptance criteria have recorded results.
-- [ ] `V-1`–`V-8` have been run, with date and outcome recorded.
-- [ ] Every approved client has one approved private path, and OpenRefine remains disabled.
-- [ ] Every confirmed critical or high finding has been reported and has a planned fix or a time-limited acceptance.
-- [ ] The phase plan's Phase 1 and Phase 2 readiness entries reflect the results.
-- [ ] This document contains no addresses, port numbers in results, credentials, or exploit details.
+- [x] Both acceptance criteria have recorded results.
+- [x] `V-1`–`V-8` have been run, with date and outcome recorded.
+- [x] Every approved client has one approved private path, and OpenRefine remains disabled.
+- [x] Every confirmed critical or high finding has been reported and has a planned fix or a time-limited acceptance.
+- [x] The phase plan's Phase 1 and Phase 2 readiness entries reflect the results.
+- [x] This document contains no addresses, port numbers in results, credentials, or exploit details.
 
 ## Risks And Open Questions
 
 - **Absent clients cannot be proven from logs.** The log has no caller identity and is cleared when the container is recreated. The client inventory depends on the maintainer's answer.
-- **`D-3` affects Phase 2.** If staging must use the shared identity database, tests that write identities need another place to run, because identities created there are permanent.
+- **Test Shape Shifter has no permanent service address.** It can use the disposable instance during Phases 2–5. Phase 2 must decide what it uses after that instance is removed.
 - **Results can become outdated.** Repeat `V-1` and `V-3` if the firewall, NGINX, or containers change before the Phase 2 cutover.

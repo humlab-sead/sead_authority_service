@@ -29,6 +29,7 @@ The actual staging and production firewall, proxy, and network rules have not be
 - Redesigning SIMS identity policy, reconciliation matching, or the OpenRefine protocol.
 - Enabling OpenRefine access during this rollout, including opening an external route or implementing its authentication integration.
 - Introducing a general user account system or a new identity provider.
+- Securing or load-testing the LLM integration, which uses an internal server (decided 2026-12-28). The LLM capacity checks mentioned below, including in `P-AC-4`, therefore do not apply.
 - Claiming a formal security certification or fixing unrelated issues without a risk assessment.
 
 ## Current Behavior
