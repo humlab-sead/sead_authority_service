@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed change. This proposal defines a practical security baseline for the Authority Service and a severity-based order for reaching it.
+Approved 2026-12-27. This proposal defines a practical security baseline for the Authority Service and a severity-based order for reaching it.
 
 ## Summary
 
@@ -137,7 +137,7 @@ Check that logs omit both the existing contract-registration token and the new b
 
 ## Planning Handoff
 
-- If approved, use network restriction and caller authentication together. Assign SIMS operation grants per caller across all scopes, while retaining the additional registration token and scope-prefix check. Deploy client credential support before enforcing the new authentication requirement.
+- Use network restriction and caller authentication together. Assign SIMS operation grants per caller across all scopes, while retaining the additional registration token and scope-prefix check. Deploy client credential support before enforcing the new authentication requirement.
 - Preserve identity batch semantics, Shape Shifter reconciliation, and the reconciliation protocol contracts. Do not use an authentication bypass as a public migration fallback.
 - Before planning network changes, verify host and container topology, proxy routes, and operator access. Before production cutover, identify the external test location, public hostname, published host port, approved client paths, and production-safe checks for the backend and temporary SIMS operator CLI. Identify any affected OpenRefine or browser users before rollout; enabling their access is deferred.
 - When the proposed SIMS Client is deployed, validate it on its approved path and retire the temporary client. A later OpenRefine proposal must assess credential support, network access, and any browser or CORS requirements without bypassing authentication.
@@ -155,4 +155,4 @@ Reorder work when a newly verified finding has greater severity or a dependency 
 
 ## Final Recommendation
 
-Approve the baseline and prepare a separate phase plan. Start by verifying and restricting deployed network access, then add caller authentication without changing SIMS identity guarantees.
+Prepare a separate phase plan for the approved baseline. Start by verifying and restricting deployed network access, then add caller authentication without changing SIMS identity guarantees.
