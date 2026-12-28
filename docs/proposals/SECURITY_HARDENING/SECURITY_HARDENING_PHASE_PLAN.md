@@ -4,7 +4,7 @@ Source: [approved security hardening proposal](./SECURITY_HARDENING.md).
 
 ## Summary
 
-First, confirm that other hosts cannot reach the production service (Phase 0). The host firewall already blocks them; only a check after a service restart remains. Then verify the rest of the deployment and select the remaining private access paths, authenticate callers, limit API work, and validate the complete baseline. Address newly confirmed critical or high risks according to their severity rather than waiting for the phase that would otherwise cover them.
+Phase 0 is complete: the host firewall already blocks other hosts from the production service. Next, verify the rest of the deployment and select the remaining private access paths, authenticate callers, limit API work, and validate the complete baseline. Address newly confirmed critical or high risks according to their severity rather than waiting for the phase that would otherwise cover them.
 
 ## Problem
 
@@ -20,7 +20,7 @@ It does not enable OpenRefine access, redesign SIMS identity or reconciliation, 
 
 - The proposal was approved on 2026-12-27. It requires private network paths and per-caller authentication and operation grants, not either control alone.
 - The checked-in Podman configuration publishes the default port without a host address.
-- On 2026-12-27, the production service listened on all host interfaces, and no reverse-proxy route to it was found on the deployment host. On 2026-12-28, the host firewall was found to drop incoming traffic by default over IPv4 and IPv6, and no rule accepts the service port from another host. The rules load at boot. Tests from the organization network and from outside it got no response from the port.
+- On 2026-12-27, the production service listened on all host interfaces, and no reverse-proxy route to it was found on the deployment host. On 2026-12-28, the host firewall was found to drop incoming traffic by default over IPv4 and IPv6, and no rule accepts the service port from another host. The rules load at boot. Tests from the organization network and from outside it got no response from the port, before and after a service restart.
 - On 2026-12-27, the production Shape Shifter container already called the service over an internal address of the deployment host. That container could reach ports published on all interfaces, but not ports bound to loopback only.
 - Shape Shifter is the only SIMS client in use (stated by the maintainer, 2026-12-27).
 - The application allows all CORS origins, methods, and headers. Identity resolution has no batch maximum; reconciliation limits an explicitly requested candidate count but does not cap its query batch.
@@ -66,7 +66,7 @@ Confirm that other hosts cannot reach the production service while Shape Shifter
 
 **Readiness**
 
-In progress. `PH0-AC-1` and `PH0-AC-2` were met on 2026-12-28. For `PH0-AC-3`, the boot configuration is confirmed; the check after a restart waits for the next planned deployment and does not block Phase 1.
+Complete, 2026-12-28. All three acceptance criteria are met.
 
 ### Phase 1: Verify Deployment and Select Private Paths
 

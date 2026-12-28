@@ -6,7 +6,7 @@
 
 **Goal:** Confirm that other hosts cannot reach the production service while Shape Shifter keeps working.
 
-**Readiness:** Validated, 2026-12-28. The host firewall already blocks the published port from other hosts (`T1.3`), so no new rule is needed. Only the checks in Area 3 remain.
+**Readiness:** Validated, 2026-12-28. The host firewall already blocks the published port from other hosts (`T1.3`), so no new rule was needed. All tasks and checks are complete.
 
 **Sources:** [approved proposal](./SECURITY_HARDENING.md) (`P-AC-1`, `P-AC-8`) and [phase plan](./SECURITY_HARDENING_PHASE_PLAN.md) (Phase 0, `VM-0`).
 
@@ -24,7 +24,7 @@
 
 1. [x] `PH0-AC-1` (from `P-AC-1`) From another host on the organization network and from outside that network, requests to the service's public hostname and published port get no response, over each applicable IP version.
 2. [x] `PH0-AC-2` (from `P-AC-1`) From the Shape Shifter container, non-destructive requests to both the reconciliation API and the SIMS API succeed.
-3. [ ] `PH0-AC-3` (from `P-AC-8`) The block is part of the firewall configuration loaded at boot, and restarting or redeploying the service does not reopen access.
+3. [x] `PH0-AC-3` (from `P-AC-8`) The block is part of the firewall configuration loaded at boot, and restarting or redeploying the service does not reopen access.
 
 ## Repository Findings
 
@@ -145,14 +145,15 @@ Run the host commands in one shell on the deployment host, because later steps u
   * **Validation:** `V-1`, `V-5`.
   * **Result, 2026-12-28:** The internal-name test and `V-5` passed. The tunnel needs a network from which the host accepts SSH: an attempt from another network timed out.
 
-* [ ] `T3.2` **Change:** Restart the service and repeat the tests.
+* [x] `T3.2` **Change:** Restart the service and repeat the tests.
   * **Target:** Authority Service container.
   * **Current → required:** Behavior after a restart unverified → containment and Shape Shifter access unchanged.
   * **Implementation:** As the Authority Service deployment account, run `cd ~/container && make restart && make healthcheck`. Repeat `V-1` and `V-2`.
   * **Constraints:** The restart briefly interrupts the service, so this can wait for the next planned deployment. First confirm that no change request or reconciliation is running in Shape Shifter. Keep the image tag and port unchanged.
   * **Validation:** `V-1`, `V-2`.
+  * **Result, 2026-12-28:** The container was recreated and the service reported alive on the host. `V-1` passed from both locations, and `V-2` passed.
 
-* [ ] `T3.3` **Change:** Record the results and update the checklists here.
+* [x] `T3.3` **Change:** Record the results and update the checklists here.
   * **Target:** This document.
   * **Current → required:** Empty results table → date and outcome for every check.
   * **Validation:** Every row is filled in, with no addresses or credentials.
@@ -216,11 +217,11 @@ PY
 
 | Check | Starting state, 2026-12-28 | Repeat (`T3.1`) | After a restart (`T3.2`) |
 |---|---|---|---|
-| `V-1`, organization network, public hostname | No response; control answered (404) | Not needed | |
-| `V-1`, organization network, internal name | Inconclusive; control also timed out | 2026-12-28: pass; no response, SSH control connected | |
-| `V-1`, outside network, public hostname | No response; control answered (404) | Not needed | |
+| `V-1`, organization network, public hostname | No response; control answered (404) | Not needed | 2026-12-28: pass; no response, control answered (404) |
+| `V-1`, organization network, internal name | Inconclusive; control also timed out | 2026-12-28: pass; no response, SSH control connected | 2026-12-28: pass; no response, SSH control connected |
+| `V-1`, outside network, public hostname | No response; control answered (404) | Not needed | 2026-12-28: pass; no response, control answered (404) |
 | `V-1`, IPv6 | Not applicable: no IPv6 address in DNS | Not needed | Not applicable |
-| `V-2` | Pass; four `200` responses, readiness `true` | Not needed | |
+| `V-2` | Pass; four `200` responses, readiness `true` | Not needed | 2026-12-28: pass; four `200` responses, readiness `true` |
 | `V-3` | Pass | Not needed | Not applicable |
 | `V-5` | Not run | 2026-12-28: pass, reported by the operator | Not applicable |
 
@@ -237,14 +238,14 @@ PY
 |---|---|---|---|
 | Area 1 | Done | None | Completed 2026-12-28 |
 | Area 2 | Done | `T1.3` | Cancelled: the existing firewall already blocks the port |
-| Area 3 | In progress | `T1.3` | `T3.1` done 2026-12-28; the restart test (`T3.2`) and its record (`T3.3`) remain |
+| Area 3 | Done | `T1.3` | Completed 2026-12-28 |
 
 ## Definition Of Done
 
-- [ ] All three acceptance criteria have recorded results.
+- [x] All three acceptance criteria have recorded results.
 - [x] The existing block is active and included in the boot configuration.
-- [ ] Shape Shifter reaches both APIs after the service restart.
-- [ ] Deviations are recorded for Phase 1.
+- [x] Shape Shifter reaches both APIs after the service restart.
+- [x] Deviations are recorded for Phase 1.
 
 ## Risks And Open Questions
 
