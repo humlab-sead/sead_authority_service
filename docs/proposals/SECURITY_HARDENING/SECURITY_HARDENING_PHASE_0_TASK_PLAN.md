@@ -2,18 +2,18 @@
 
 ## Phase Summary
 
-**Phase:** 0, Contain Production Network Access (Urgent)
+**Phase:** 0, Confirm Production Network Containment
 
-**Goal:** Stop other hosts from reaching the production service while Shape Shifter keeps working.
+**Goal:** Confirm that other hosts cannot reach the production service while Shape Shifter keeps working.
 
-**Readiness:** Validated. The rule and its commands do not depend on an open decision. The rule was tested in an isolated network namespace on the deployment host, not on the live firewall.
+**Readiness:** Validated, 2026-12-28. The host firewall already blocks the published port from other hosts (`T1.3`), so no new rule is needed. Only the checks in Area 3 remain.
 
 **Sources:** [approved proposal](./SECURITY_HARDENING.md) (`P-AC-1`, `P-AC-8`) and [phase plan](./SECURITY_HARDENING_PHASE_PLAN.md) (Phase 0, `VM-0`).
 
 **Needed to carry it out:**
 
 - An operator with `sudo` on the deployment host, who can also run commands as the Authority Service and Shape Shifter deployment accounts.
-- Two test locations: another host on the organization network, and a device outside it, such as a laptop on a mobile connection without VPN. If one is missing, still apply the rule and leave `PH0-AC-1` open.
+- Two test locations: another host on the organization network, and a device outside it without VPN. Both were available on 2026-12-28.
 
 **Constraints:**
 
@@ -22,33 +22,39 @@
 
 **Acceptance criteria:**
 
-1. [ ] `PH0-AC-1` (from `P-AC-1`) From another host on the organization network and from outside that network, requests to the service's public hostname and published port get no response, over each applicable IP version.
-2. [ ] `PH0-AC-2` (from `P-AC-1`) From the Shape Shifter container, non-destructive requests to both the reconciliation API and the SIMS API succeed.
-3. [ ] `PH0-AC-3` (from `P-AC-8`) The rule is part of the firewall configuration loaded at boot, and restarting or redeploying the service does not reopen access.
+1. [x] `PH0-AC-1` (from `P-AC-1`) From another host on the organization network and from outside that network, requests to the service's public hostname and published port get no response, over each applicable IP version.
+2. [x] `PH0-AC-2` (from `P-AC-1`) From the Shape Shifter container, non-destructive requests to both the reconciliation API and the SIMS API succeed.
+3. [ ] `PH0-AC-3` (from `P-AC-8`) The block is part of the firewall configuration loaded at boot, and restarting or redeploying the service does not reopen access.
 
 ## Repository Findings
 
-**Repository basis:** branch `security-hardening-december-2026`, commit `a40225e`, 2026-12-28. The uncommitted proposal and phase plan were used. Host facts come from read-only checks made without root on the deployment host the same day.
+**Repository basis:** branch `security-hardening-december-2026`, commit `a40225e`, 2026-12-28. The uncommitted proposal and phase plan were used. Host facts come from checks on the deployment host the same day, including firewall output supplied by the operator.
 
 | Evidence | Finding | Planning implication |
 |---|---|---|
 | `deployment/container/podman-compose.yml`, `ports` | Publishes `SEAD_AUTHORITY_PORT` without a host address. The live port listens on all IPv4 and IPv6 interfaces. | Filter in the host firewall, not in the Compose file. |
-| `/etc/nftables.conf`, `nftables.service` | The service is enabled and active, and loads this file at boot. `ufw` is disabled. The file and `/etc/nftables.d` are readable by root only, so their contents are **unknown**. | Use nftables. Put the rule in its own table, which works whatever the other tables contain. Inspect the file before editing (`T1.2`). |
-| `nftables.service`, `ExecReload` and `ExecStop` | Reload runs the whole boot file again; stop flushes all rules. Docker also runs on this host and adds rules at runtime. | Load only the new file. Do not reload, restart, or stop `nftables.service`: this could remove Docker's rules. |
-| Network interfaces and DNS | The public hostname resolves to an address that is not on the host, so something upstream forwards traffic. What it forwards is unknown. The hostname has no IPv6 address and the host has no global IPv6 address. | Test from outside before the change. IPv6 is currently limited to the local network segment, but the rule still covers it. |
-| Phase plan, Current Position; check on 2026-12-27 | Shape Shifter's requests arrive on the host's loopback interface (`lo`), although a port bound to `127.0.0.1` refuses them. | Accept by interface (`lo`), not by source address. |
+| `/etc/nftables.conf`, `nftables.service` | The service is enabled and active, and loads this file at boot. `ufw` is disabled. It runs `flush ruleset`, then includes `/etc/nftables/inet-filter` and `/etc/nftables.d/*.nft`. | The existing rules load at boot. |
+| `/etc/nftables.d/` listing; running tables | The directory holds rule files for organization networks, SSH, HTTP, and monitoring, and a last file named `Z99reject.nft`. The running firewall has an `inet filter` table. Read on 2026-12-28: incoming traffic is dropped by default over IPv4 and IPv6, loopback is accepted, and no rule accepts new connections to the service port from another host. | The existing firewall is the containment. Do not add a second rule for the port. |
+| `nftables.service`, `ExecReload` and `ExecStop` | Reload runs the whole boot file again; stop flushes all rules. Docker also runs on this host and adds rules at runtime. | Do not reload, restart, or stop `nftables.service`: this could remove Docker's rules. |
+| Network interfaces and DNS | The public hostname resolves to an address that is not on the host, so something upstream forwards traffic. It forwards port 80; whether it forwards the service port is unknown. The hostname has no IPv6 address and the host has no global IPv6 address. | The host blocks the port whether or not something upstream also does. External IPv6 tests do not apply. |
+| Phase plan, Current Position; check on 2026-12-27 | Shape Shifter's requests arrive on the host's loopback interface (`lo`), although a port bound to `127.0.0.1` refuses them. | The firewall's loopback rule is what keeps Shape Shifter working. |
 | Shape Shifter `deployment/container/podman-compose.yml` | The container receives `backend.env` as environment variables and includes Python. | Test the service URLs that the container actually uses. |
 | `deployment/container/scripts/container.sh::restart` | Checks the image, then runs `down` and `up`, which recreates the container. | `make restart` also tests a redeployment on the same port. |
 
-**Rule test, 2026-12-28:** With the `T2.1` rule loaded in an isolated namespace, connections from another namespace failed over IPv4 and IPv6. Connections from the same namespace, to loopback and to its own interface address, succeeded over both. Loading the file twice left one copy of the rule.
+**Assessment of the starting checks, 2026-12-28:**
+
+- **Public hostname:** From both locations the service port timed out while port 80 answered. The service was therefore not reachable through its public hostname from either location, before any change.
+- **Host's internal name:** The test from the organization network is inconclusive. The service port timed out, but so did the port 80 control request, so nothing showed that this location can reach that address. A repeat the same day with the SSH control passed: SSH connected and the service port gave no response.
+- **Shape Shifter:** Both APIs answered from the container, and site matching reported ready.
+- **Firewall:** The host blocks the port for every other host, not only for the two tested. The outside requests timed out instead of being rejected at once, so something upstream may block them as well.
 
 ## Scope
 
-**In scope:** one nftables rule for the production port, its entry in the boot configuration, and the recorded checks.
+**In scope:** review of the host firewall and the recorded checks.
 
 **Out of scope:** application code, the Compose file, Shape Shifter settings, NGINX, upstream firewalls, staging, and caller authentication. Phase 2 adds the containment to the deployment documentation.
 
-**Affected:** any client on another host that calls the port directly loses access. Whether such a client exists is unverified. Processes on the deployment host keep access.
+**Affected:** no client loses access, because nothing changes. Other hosts were already blocked. Processes on the deployment host keep access.
 
 ## Work Breakdown
 
@@ -62,7 +68,7 @@ Run the host commands in one shell on the deployment host, because later steps u
 
 **Dependencies:** None.
 
-* [ ] `T1.1` **Change:** Record what can reach the service now.
+* [x] `T1.1` **Change:** Record what can reach the service now.
   * **Target:** Results table below.
   * **Current → required:** Outside reachability is unknown → one recorded result for each location.
   * **Implementation:** Find the port, then run `V-1` from both locations and `V-2` from the Shape Shifter container.
@@ -79,7 +85,7 @@ Run the host commands in one shell on the deployment host, because later steps u
   * **Constraints:** A request from the deployment host to its own address is not an outside test. Do not use a public port-scanning site; it would receive the service's address. If a location already gets no response, record that: its later result does not show that the new rule works.
   * **Validation:** `V-1`, `V-2`. If `V-2` fails now, stop: Shape Shifter has an existing fault.
 
-* [ ] `T1.2` **Change:** Inspect and back up the boot configuration.
+* [x] `T1.2` **Change:** Inspect and back up the boot configuration.
   * **Target:** `/etc/nftables.conf`, `/etc/nftables.d/`.
   * **Current → required:** Contents unknown → contents reviewed and a dated backup present.
   * **Implementation:**
@@ -94,65 +100,35 @@ Run the host commands in one shell on the deployment host, because later steps u
 
   * **Constraints:** Stop if the check fails, or if `inet sead_authority_service` already exists.
   * **Validation:** The check exits 0 and the backup exists.
+  * **Result:** The check printed no errors, no `sead_authority_service` table existed, and the backup is present.
 
-**Completion evidence:** Baseline results are recorded and the backup exists.
-
-### Area 2: Block other hosts, now and after a reboot
-
-**Objective:** Only connections arriving on `lo` reach the published port.
-
-**Affected code:** `/etc/nftables.d/sead-authority-service.nft` `NEW`, `/etc/nftables.conf`. Both are host files outside this repository.
-
-**Dependencies:** Area 1. A missing test location does not delay this area.
-
-* [ ] `T2.1` **Change:** Create the rule file and load it.
-  * **Target:** `/etc/nftables.d/sead-authority-service.nft` `NEW`.
-  * **Current → required:** The port accepts connections on every interface → it drops those that do not arrive on `lo`.
-  * **Implementation:**
+* [x] `T1.3` **Change:** Establish whether the host firewall already blocks the port.
+  * **Target:** `/etc/nftables/inet-filter`, `/etc/nftables.d/*.nft`, and the running `inet filter` table.
+  * **Current → required:** File names known, contents unread → a recorded decision on Area 2.
+  * **Implementation:** These commands only read:
 
     ```bash
-    sudo tee /etc/nftables.d/sead-authority-service.nft >/dev/null <<NFT
-    # Only this host may reach the SEAD Authority Service port.
-    # The first two lines let this file be loaded again without duplicating rules.
-    table inet sead_authority_service
-    delete table inet sead_authority_service
-
-    table inet sead_authority_service {
-        chain input {
-            type filter hook input priority filter - 10; policy accept;
-            iifname != "lo" tcp dport $PORT counter drop
-        }
-    }
-    NFT
-    sudo nft -c -f /etc/nftables.d/sead-authority-service.nft &&
-      sudo nft -f /etc/nftables.d/sead-authority-service.nft
-    sudo nft list table inet sead_authority_service
+    sudo sh -c 'tail -n +1 /etc/nftables/inet-filter /etc/nftables.d/*.nft'
+    sudo nft list table inet filter
     ```
 
-  * **Constraints:** `inet` covers IPv4 and IPv6. Keep `policy accept`, so that this table affects no other port, including SSH. The rule also drops packets of connections that are already open from other hosts.
-  * **Validation:** The listing shows the real port number. Then run `V-2` at once. If it fails, roll back and stop.
+    Compare the boot files with the running table, then decide:
 
-* [ ] `T2.2` **Change:** Load the rule at boot.
-  * **Target:** `/etc/nftables.conf`.
-  * **Current → required:** The rule exists only in the running firewall → the boot file includes it.
-  * **Implementation:** If an existing `include` already matches the new file, change nothing. Otherwise add this as the last line, after any `flush ruleset`:
+    | What the rules show | Next step |
+    |---|---|
+    | Incoming traffic is dropped or rejected by default, and no rule accepts the service port from another host, in both the boot files and the running table | Skip Area 2. The existing firewall is the containment. |
+    | Any rule accepts the port from another host, including a rule that accepts all traffic from a listed network | Do Area 2. |
+    | There is no default drop or reject, or the running table differs from the boot files in a way that affects the port | Do Area 2, and report the difference. |
 
-    ```
-    include "/etc/nftables.d/sead-authority-service.nft"
-    ```
-
-  * **Constraints:** Do not change other lines. Do not reload or restart `nftables.service`.
+  * **Constraints:** Do not copy the rules or network addresses into this document; record only the decision and reason.
   * **Validation:** `V-3`.
+  * **Result, 2026-12-28:** Skip Area 2. The first row applies: the default is to drop, no rule accepts the port from another host, and the running table matches the boot files.
 
-**Rollback:** Use this only if Shape Shifter loses access, because it reopens the port to other hosts. If `T2.2` added the `include` line, remove that line first.
+**Completion evidence:** Baseline results and the Area 2 decision are recorded, and the backup exists.
 
-```bash
-sudo nft delete table inet sead_authority_service
-sudo rm /etc/nftables.d/sead-authority-service.nft
-sudo nft -c -f /etc/nftables.conf
-```
+### Area 2: Block other hosts (not needed)
 
-**Completion evidence:** The rule is active, `V-2` passes, and `V-3` shows that the boot file loads it.
+`T1.3` showed that the existing firewall already does this. `T2.1` and `T2.2`, which would have added a rule for the port, are cancelled. An earlier version of this plan in the Git history contains the rule.
 
 ### Area 3: Confirm the containment
 
@@ -160,19 +136,20 @@ sudo nft -c -f /etc/nftables.conf
 
 **Affected code:** Results table in this document.
 
-**Dependencies:** Area 2.
+**Dependencies:** `T1.3`.
 
-* [ ] `T3.1` **Change:** Test the contained service.
+* [x] `T3.1` **Change:** Test the contained service.
   * **Target:** Production service.
-  * **Current → required:** Rule loaded but untested from outside → no response from either location.
-  * **Implementation:** Run `V-1` from both locations and compare the rule's packet counter before and after (`V-4`). Run `V-5` from an operator's computer.
-  * **Validation:** `V-1`, `V-4`, `V-5`.
+  * **Current → required:** Internal-name test inconclusive → no response, with a working control.
+  * **Implementation:** Repeat the internal-name test with the SSH control. Run `V-5` from an operator's computer.
+  * **Validation:** `V-1`, `V-5`.
+  * **Result, 2026-12-28:** The internal-name test and `V-5` passed. The tunnel needs a network from which the host accepts SSH: an attempt from another network timed out.
 
 * [ ] `T3.2` **Change:** Restart the service and repeat the tests.
   * **Target:** Authority Service container.
   * **Current → required:** Behavior after a restart unverified → containment and Shape Shifter access unchanged.
   * **Implementation:** As the Authority Service deployment account, run `cd ~/container && make restart && make healthcheck`. Repeat `V-1` and `V-2`.
-  * **Constraints:** The restart briefly interrupts the service. First confirm that no change request or reconciliation is running in Shape Shifter. Keep the image tag and port unchanged.
+  * **Constraints:** The restart briefly interrupts the service, so this can wait for the next planned deployment. First confirm that no change request or reconciliation is running in Shape Shifter. Keep the image tag and port unchanged.
   * **Validation:** `V-1`, `V-2`.
 
 * [ ] `T3.3` **Change:** Record the results and update the checklists here.
@@ -186,23 +163,22 @@ sudo nft -c -f /etc/nftables.conf
 
 | Criterion | Task IDs | Validation IDs | Expected evidence |
 |---|---|---|---|
-| `PH0-AC-1` | `T1.1`, `T2.1`, `T3.1`, `T3.2` | `V-1`, `V-4` | No response from either location, before and after the restart |
-| `PH0-AC-2` | `T1.1`, `T2.1`, `T3.2` | `V-2` | Both APIs answer from the Shape Shifter container |
-| `PH0-AC-3` | `T1.2`, `T2.2`, `T3.2` | `V-1`, `V-3` | The boot file loads the rule; access stays closed after the restart |
+| `PH0-AC-1` | `T1.1`, `T1.3`, `T3.1`, `T3.2` | `V-1`, `V-3` | No response from either location, before and after the restart |
+| `PH0-AC-2` | `T1.1`, `T3.2` | `V-2` | Both APIs answer from the Shape Shifter container |
+| `PH0-AC-3` | `T1.2`, `T1.3`, `T3.2` | `V-1`, `V-3` | The boot files contain the block; access stays closed after the restart |
 
 ## Validation And Testing
 
 | ID | Check and target | Command or method | Covers | Expected result | Baseline |
 |---|---|---|---|---|---|
-| `V-1` | Reachability from both locations | Outside test below | `PH0-AC-1`, `PH0-AC-3` | After the change: service requests time out, control request connects | Not run: needs other hosts |
-| `V-2` | Both APIs from Shape Shifter | Container test below | `PH0-AC-2` | Four lines starting with `200`; readiness contains `"ready":true` | Not run: needs the Shape Shifter account |
-| `V-3` | Boot configuration | Boot test below | `PH0-AC-3` | `enabled`, and the table is listed with the correct port | Partial: service is enabled; files need root |
-| `V-4` | The rule drops the outside requests | `sudo nft list table inet sead_authority_service` before and after `V-1` | `PH0-AC-1` | Packet count rises for locations that had access at baseline | Not run: rule absent |
-| `V-5` | Operator access through SSH | `ssh -N -L 18024:localhost:<port> <user>@<host>`, then `curl -fsS http://localhost:18024/is_alive` in another terminal | Operator access | `{"status":"alive"}` | Not run: needs an operator computer |
+| `V-1` | Reachability from both locations | Outside test below | `PH0-AC-1`, `PH0-AC-3` | Service requests get no HTTP response, control request connects | Pass from both locations, including the internal name on repeat |
+| `V-2` | Both APIs from Shape Shifter | Container test below | `PH0-AC-2` | Four lines starting with `200`; readiness contains `"ready":true` | Pass |
+| `V-3` | Boot configuration | Commands in `T1.3`; `systemctl is-enabled nftables` | `PH0-AC-1`, `PH0-AC-3` | `enabled`; default drop, and no rule accepts the port from another host, in both the boot files and the running table | Pass |
+| `V-5` | Operator access through SSH | `ssh -N -L 18024:localhost:<port> <user>@<host>`, then `curl -fsS http://localhost:18024/is_alive` in another terminal | Operator access | `{"status":"alive"}` | Pass |
 
 No application tests are needed, because no repository code changes.
 
-**Outside test (`V-1`).** Run from each location. On the organization network, repeat with the host's internal name.
+**Outside test (`V-1`).** Run from each location. On the organization network, repeat with the host's internal name and use the SSH control instead, because port 80 does not answer there.
 
 ```bash
 SERVICE_HOST=<public hostname>; PORT=<published port>
@@ -210,9 +186,11 @@ dig +short A "$SERVICE_HOST"; dig +short AAAA "$SERVICE_HOST"
 curl -4 -sS -m 10 -o /dev/null -w '%{http_code}\n' "http://$SERVICE_HOST:$PORT/is_alive"
 # Control: shows that this location can reach the public address at all.
 curl -4 -sS -m 10 -o /dev/null -w '%{http_code}\n' "http://$SERVICE_HOST/"
+# Control for the internal name.
+nc -vz -w 10 "$SERVICE_HOST" 22
 ```
 
-`000` with a timeout means no response. Any other HTTP status, including an error status, means that the service is reachable. If the control request fails, the location proves nothing; use another one. If `AAAA` returns an address, repeat with `curl -6`; otherwise record IPv6 as not applicable.
+`000` with a timeout, or with an immediate `No route to host` from the firewall's reject rule, means that the service is not reachable. Any other HTTP status, including an error status, means that the service is reachable. If the control request fails, the location proves nothing; use another one. If `AAAA` returns an address, repeat with `curl -6`; otherwise record IPv6 as not applicable.
 
 **Container test (`V-2`).** Run as the Shape Shifter deployment account. Take the container name from `podman ps`. All requests are reads.
 
@@ -234,52 +212,41 @@ for base, path in (
 PY
 ```
 
-**Boot test (`V-3`).** Loads the boot file into a temporary, empty network namespace. The live firewall does not change.
-
-```bash
-systemctl is-enabled nftables
-sudo nft -c -f /etc/nftables.conf
-sudo unshare -n sh -c 'nft -f /etc/nftables.conf && nft list table inet sead_authority_service'
-```
-
-If the last command fails only because an existing rule names a network interface that the empty namespace lacks, record that. Then use the second command together with the `include` line as the check.
-
 ### Results
 
-| Check | Before the change | After the change | After the restart |
+| Check | Starting state, 2026-12-28 | Repeat (`T3.1`) | After a restart (`T3.2`) |
 |---|---|---|---|
-| `V-1`, organization network | | | |
-| `V-1`, outside network | | | |
-| `V-2` | | | |
-| `V-3` | Not applicable | | Not applicable |
-| `V-4` | Not applicable | | Not applicable |
-| `V-5` | Not applicable | | Not applicable |
+| `V-1`, organization network, public hostname | No response; control answered (404) | Not needed | |
+| `V-1`, organization network, internal name | Inconclusive; control also timed out | 2026-12-28: pass; no response, SSH control connected | |
+| `V-1`, outside network, public hostname | No response; control answered (404) | Not needed | |
+| `V-1`, IPv6 | Not applicable: no IPv6 address in DNS | Not needed | Not applicable |
+| `V-2` | Pass; four `200` responses, readiness `true` | Not needed | |
+| `V-3` | Pass | Not needed | Not applicable |
+| `V-5` | Not run | 2026-12-28: pass, reported by the operator | Not applicable |
 
 ## Deliverables
 
 | Deliverable | Target | Task IDs | Completion evidence |
 |---|---|---|---|
-| Firewall rule | `/etc/nftables.d/sead-authority-service.nft` `NEW` (host) | `T2.1` | Rule listed in the running firewall |
-| Boot configuration | `/etc/nftables.conf` (host) | `T1.2`, `T2.2` | `V-3` passes |
+| Area 2 decision | This document, Progress Tracker | `T1.3` | Decision and reason recorded |
 | Record of checks | This document, Results | `T1.1`, `T3.1`–`T3.3` | All rows filled in |
 
 ## Progress Tracker
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| Area 1 | Not started | None | |
-| Area 2 | Not started | Area 1 | |
-| Area 3 | Not started | Area 2 | |
+| Area 1 | Done | None | Completed 2026-12-28 |
+| Area 2 | Done | `T1.3` | Cancelled: the existing firewall already blocks the port |
+| Area 3 | In progress | `T1.3` | `T3.1` done 2026-12-28; the restart test (`T3.2`) and its record (`T3.3`) remain |
 
 ## Definition Of Done
 
 - [ ] All three acceptance criteria have recorded results.
-- [ ] The rule is active and included in the boot configuration.
+- [x] The existing block is active and included in the boot configuration.
 - [ ] Shape Shifter reaches both APIs after the service restart.
-- [ ] Deviations, and any client that lost access, are recorded for Phase 1.
+- [ ] Deviations are recorded for Phase 1.
 
 ## Risks And Open Questions
 
-- **The rule covers one port.** Changing `SEAD_AUTHORITY_PORT`, or starting another instance on a different port, leaves the new port open. Update the rule file and repeat the checks before a port change. Phase 2 covers staging.
-- **An unknown direct client may stop working.** Do not reopen the port for it. Offer the SSH tunnel and record the client for Phase 1.
-- **No reboot is planned.** `V-3` tests the boot file without one. Confirm that the table is present after the next scheduled reboot.
+- **The containment depends on the host firewall.** The service still listens on all interfaces. Stopping `nftables.service`, or adding a rule that accepts the port or all traffic from a network, would expose it. Repeat `V-3` after firewall changes. Phase 2 records this in the deployment documentation.
+- **No reboot is planned.** `V-3` compares the boot files with the running rules. Repeat `V-1` after the next scheduled reboot.

@@ -4,11 +4,11 @@ Source: [approved security hardening proposal](./SECURITY_HARDENING.md).
 
 ## Summary
 
-First, urgently, close network access to the production service from other hosts (Phase 0). Then verify the deployment and select the remaining private access paths, authenticate callers, limit API work, and validate the complete baseline. Address newly confirmed critical or high risks according to their severity rather than waiting for the phase that would otherwise cover them.
+First, confirm that other hosts cannot reach the production service (Phase 0). The host firewall already blocks them; only a check after a service restart remains. Then verify the rest of the deployment and select the remaining private access paths, authenticate callers, limit API work, and validate the complete baseline. Address newly confirmed critical or high risks according to their severity rather than waiting for the phase that would otherwise cover them.
 
 ## Problem
 
-The checked-in deployment publishes the API port without a host address, and the API does not generally authenticate callers or bound request work. The deployed firewall, proxy, network topology, and client paths are not yet verified.
+The checked-in deployment publishes the API port without a host address, and the API does not generally authenticate callers or bound request work. The production host firewall blocks the port from other hosts, but it is the only network barrier. The staging deployment, upstream network, and remaining client paths are not yet verified.
 
 ## Scope
 
@@ -20,7 +20,7 @@ It does not enable OpenRefine access, redesign SIMS identity or reconciliation, 
 
 - The proposal was approved on 2026-12-27. It requires private network paths and per-caller authentication and operation grants, not either control alone.
 - The checked-in Podman configuration publishes the default port without a host address.
-- On 2026-12-27, the production service listened on all host interfaces, and no reverse-proxy route to it was found on the deployment host. Its host firewall rules and its reachability from other hosts had not been checked.
+- On 2026-12-27, the production service listened on all host interfaces, and no reverse-proxy route to it was found on the deployment host. On 2026-12-28, the host firewall was found to drop incoming traffic by default over IPv4 and IPv6, and no rule accepts the service port from another host. The rules load at boot. Tests from the organization network and from outside it got no response from the port.
 - On 2026-12-27, the production Shape Shifter container already called the service over an internal address of the deployment host. That container could reach ports published on all interfaces, but not ports bound to loopback only.
 - Shape Shifter is the only SIMS client in use (stated by the maintainer, 2026-12-27).
 - The application allows all CORS origins, methods, and headers. Identity resolution has no batch maximum; reconciliation limits an explicitly requested candidate count but does not cap its query batch.
@@ -29,44 +29,44 @@ It does not enable OpenRefine access, redesign SIMS identity or reconciliation, 
 
 ## Phase Plan
 
-### Phase 0: Contain Production Network Access (Urgent)
+### Phase 0: Confirm Production Network Containment
 
 **Goal**
 
-Stop other hosts from reaching the production service while Shape Shifter keeps working. Do this before any other work in this plan.
+Confirm that other hosts cannot reach the production service while Shape Shifter keeps working.
 
 **Focus**
 
-- Check from outside the deployment host what can currently reach the published port.
-- Add a host firewall rule, loaded at boot, that drops connections to the published port unless they come from the deployment host itself. Cover IPv4 and IPv6.
+- Check from outside the deployment host what can reach the published port, and read the host firewall rules.
+- Rely on the existing host firewall, which drops incoming traffic by default. Do not add a separate rule for the port.
 - Keep Shape Shifter on its existing internal address; no Shape Shifter change is needed. Do not bind the published port to loopback, because the Shape Shifter container cannot reach it there.
-- Operators who need direct access use an SSH tunnel to the deployment host.
+- Operators who need direct access use an SSH tunnel to the deployment host, from a network from which the host accepts SSH.
 
 **Depends On**
 
-- Root access on the deployment host. It does not wait for any other phase.
+- Root access on the deployment host to read the firewall rules. It does not wait for any other phase.
 
 **Outputs**
 
-- A production service reachable only from the deployment host, including the Shape Shifter container on it, and a record of the checks.
+- Confirmation that the production service is reachable only from the deployment host, including the Shape Shifter container on it, and a record of the checks in the [Phase 0 task plan](./SECURITY_HARDENING_PHASE_0_TASK_PLAN.md).
 
 **Acceptance Criteria**
 
 - `PH0-AC-1` (from `P-AC-1`) From another host on the organization network and from outside that network, requests to the service's public hostname and published port get no response, over each applicable IP version.
 - `PH0-AC-2` (from `P-AC-1`) From the Shape Shifter container, non-destructive requests to both the reconciliation API and the SIMS API succeed.
-- `PH0-AC-3` (from `P-AC-8`) The rule is part of the firewall configuration loaded at boot, and restarting or redeploying the service does not reopen access.
+- `PH0-AC-3` (from `P-AC-8`) The block is part of the firewall configuration loaded at boot, and restarting or redeploying the service does not reopen access.
 
 **Validation Milestones**
 
-- `VM-0` Test from outside the deployment host before and after the change, and from the Shape Shifter container after it (`PH0-AC-1`, `PH0-AC-2`). A request made on the deployment host to its own address is not an outside test. Confirm that the boot configuration includes the rule and repeat the outside test after a service restart (`PH0-AC-3`).
+- `VM-0` Test from outside the deployment host and from the Shape Shifter container (`PH0-AC-1`, `PH0-AC-2`). A request made on the deployment host to its own address is not an outside test. Confirm that the boot configuration contains the block and repeat the tests after a service restart (`PH0-AC-3`).
 
 **Task-Plan Handoff**
 
-- Small enough to carry out without a separate task plan. It does not wait for client credentials or the temporary SIMS-only CLI. Whether anyone calls the reconciliation API directly over the network is unverified; such a caller loses access. This phase does not identify callers: any process on the deployment host can still call the service until Phase 3.
+- The task plan holds the results. This phase does not identify callers: any process on the deployment host can still call the service until Phase 3.
 
 **Readiness**
 
-Ready to carry out now.
+In progress. `PH0-AC-1` and `PH0-AC-2` were met on 2026-12-28. For `PH0-AC-3`, the boot configuration is confirmed; the check after a restart waits for the next planned deployment and does not block Phase 1.
 
 ### Phase 1: Verify Deployment and Select Private Paths
 
@@ -113,8 +113,8 @@ Contain staging, give approved operator clients a private path, and keep contain
 
 **Focus**
 
-- Apply the selected private network or tunnel arrangement in staging. Keep the Phase 0 rule in production unless a replacement has been verified from outside the deployment host.
-- Record the containment in the deployment documentation and prepare the rollout and rollback procedure.
+- Apply the selected private network or tunnel arrangement in staging. Keep the existing host firewall block in production unless a replacement has been verified from outside the deployment host.
+- Record in the deployment documentation that the containment depends on the host firewall, and prepare the rollout and rollback procedure.
 - Make the approved temporary SIMS-only CLI available for operator checks. Do not enable OpenRefine as part of this rollout.
 - Check containment and approved client access after production cutover and every rollback that changes routing.
 
