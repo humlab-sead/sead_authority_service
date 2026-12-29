@@ -1,7 +1,7 @@
 # SIMS Identity Policy Configuration
 #
-# Controls per-entity-type identity behaviour. Loaded once at startup by
-# src.identity.policy.IdentityPolicy.
+# Controls per-entity-type identity behaviour. src.identity.policy.IdentityPolicy
+# reads this file for each request, so a change needs no restart.
 #
 # Fields per entity:
 #   entity_subtype:    provider_owned | shared_metadata | relationship
@@ -15,14 +15,15 @@
 # Notes:
 #   - entity_subtype describes ownership; operations define the capability contract.
 #   - Entity names are target model entity names, for example `taxa`, not table names.
-#   - Only site binding and site/sample allocation are currently verified against
-#     a disposable database; the remaining operation flags are configuration, not
-#     deployment approval.
+#   - The operations of the tracked types are cutover decision D15, under Open
+#     Questions in the sead_shape_shifter document
+#     docs/proposals/CUTOVER_AND_DEPLOYMENT/SEAD_IDENTITY_CUTOVER.md.
 
 entities:
 
   # ── Provider-owned (aggregate roots) ──────────────────────────────────────
-  # SIMS mints a new tracked aggregate per submission; no approved-existing binding.
+  # SIMS mints a new tracked aggregate per submission. Only `submission_task` can
+  # also bind an existing row.
 
   sample_group:
     entity_subtype: provider_owned
@@ -64,12 +65,12 @@ entities:
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   # ── Shared metadata (reconciled by business key) ──────────────────────────
   # Shape Shifter reconciles these and supplies an approved aggregate ID, or
-  # (for site) approves a miss so SIMS can allocate.
+  # approves a miss so SIMS can allocate.
 
   site:
     entity_subtype: shared_metadata
@@ -101,7 +102,7 @@ entities:
     auto_confirm: false
     operations:
       bind_existing: true
-      allocate_new: false
+      allocate_new: true
 
   data_type:
     entity_subtype: shared_metadata
@@ -109,7 +110,7 @@ entities:
     auto_confirm: false
     operations:
       bind_existing: true
-      allocate_new: false
+      allocate_new: true
 
   unit:
     entity_subtype: shared_metadata
@@ -117,421 +118,420 @@ entities:
     auto_confirm: false
     operations:
       bind_existing: true
-      allocate_new: false
+      allocate_new: true
 
   # ── Shared metadata added for the cutover ─────────────────────────────────
-  # Every tracked type has an entry. Both operations are off, except for the four
-  # `taxa_tree_*` types. The other operations are turned on at the cutover.
+  # Every tracked type has an entry, with the operations decided for the cutover.
   # A deployment has its own copy of this file. Do not copy this one to a host
-  # before the identity backfill is done: SIMS has no ID allocators until then.
+  # before its identity database is backfilled: SIMS has no ID allocators until then.
 
   abundance_element:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   activity_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   age_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   alt_ref_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   chronology:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   citation:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   colour:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   contact:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   contact_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   coordinate_method_dimension:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   data_provider:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   data_type_group:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   dataset_submission_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   dating_lab:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   dating_material:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   dating_uncertainty:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   dendro_lookup:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   dimension:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   ecocode_definition:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   ecocode_group:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   ecocode_system:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   feature:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   horizon:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   identification_level:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   language:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   location:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   location_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   master_dataset:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   method_group:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   modification_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   project:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   project_stage:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   project_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   property_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   property_type_group:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   rdb_system:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   record_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   relative_age_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   relative_ages:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   sample_description_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   sample_group_description_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   sample_group_sampling_context:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   sample_location_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   sample_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   season:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   season_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   site_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   site_type_group:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   species_association_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   submission_state:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   submission_task_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   taxa_tree_author:
     entity_subtype: shared_metadata
@@ -570,40 +570,40 @@ entities:
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   value_class:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   value_qualifier:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   value_qualifier_symbol:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   value_type:
     entity_subtype: shared_metadata
     accept_uuid: false
     auto_confirm: false
     operations:
-      bind_existing: false
-      allocate_new: false
+      bind_existing: true
+      allocate_new: true
 
   # ── Relationship / child entities (identity derived from parent) ──────────
   # Not tracked in SIMS; no identity operations are supported.

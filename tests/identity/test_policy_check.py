@@ -129,11 +129,9 @@ class TestCommand:
         assert main(["--policy-file", str(path)]) == 1
         assert "untracked_operation_enabled: abundance (bind_existing)" in capsys.readouterr().out
 
-    def test_repository_file_is_not_ready_for_cutover_operations(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert main(["--cutover-operations"]) == 1
-        output = capsys.readouterr().out
-        assert "operations_differ: location" in output
-        assert "operations_differ: site\n" not in output
+    def test_repository_file_passes_with_cutover_operations(self, capsys: pytest.CaptureFixture[str]) -> None:
+        assert main(["--cutover-operations"]) == 0
+        assert "No findings" in capsys.readouterr().out
 
     def test_file_with_the_decided_operations_passes(self, tmp_path: Path) -> None:
         path = _policy_file(tmp_path / "policy.yml", _cutover_operations())
