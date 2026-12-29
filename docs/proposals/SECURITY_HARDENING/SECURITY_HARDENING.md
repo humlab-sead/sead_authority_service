@@ -61,7 +61,7 @@ The client matrix sets the maximum API access for each client; individual caller
 
 The [SIMS Client](https://github.com/humlab-sead/sead_change_control/issues/509) is a proposed change-control CLI and is not yet implemented. Until it is available, use an approved temporary SIMS-only operator CLI with its own caller credential. Verify the proposed client when it is deployed, then retire the temporary client's access.
 
-Preserve the reconciliation protocol's request and response contracts, and allow a new reconciliation-only caller to be configured without changing an application hardcoded client list. A future OpenRefine client requires separate approval, a compatible way to supply credentials, and an approved network path. It may use a private path; neither public access nor a browser connection is assumed. Do not add an anonymous bypass or weaken SIMS authorization for it.
+Preserve the reconciliation protocol's request and response contracts, and allow a new reconciliation-only caller to be configured without changing an application hardcoded client list. A future OpenRefine client requires separate approval, a compatible way to supply credentials, and an approved network path; see [Future path for OpenRefine](#future-path-for-openrefine). Do not add an anonymous bypass or weaken SIMS authorization for it.
 
 For SIMS, grant operations per caller without restricting those grants by source scope. The following matrix applies to each approved caller, including the Shape Shifter backend and operator tools. Each listed action requires its own grant; a caller does not receive the other actions automatically.
 
@@ -81,6 +81,23 @@ Binding-set and change-detection authorization depends on the caller's operation
 Identify each supported caller and document and configure its required grants before enforcement. A grant to read SIMS metadata does not grant identity writes, and no caller receives an operation merely because it appears in the matrix.
 
 Store tokens in the deployment's protected secret configuration, never in URLs or logs. Support revocation and rotation. Protect tokens in transit with TLS or an authenticated tunnel when traffic crosses an untrusted network; retain the existing trusted-proxy arrangement where appropriate.
+
+### Future path for OpenRefine
+
+OpenRefine may become a client later. The main use case is data providers who reconcile their own data before they deliver it. They work outside the trusted network, and OpenRefine has [no built-in way](https://github.com/OpenRefine/OpenRefine/issues/2015) to send credentials to a reconciliation service. This section describes a path that fits the baseline. It does not approve or plan it.
+
+```
+Provider's OpenRefine → HTTPS → reconciliation gateway → private path → Authority Service
+```
+
+- **The Authority Service stays private.** Only a separate gateway is public. It forwards reconciliation routes only and has no route to SIMS.
+- **The gateway is an ordinary caller.** It has its own bearer token with the reconciliation grant only. Adding it needs configuration, not a change to the authentication design.
+- **Each provider has a personal key.** The provider enters a gateway address that contains the key, so an unmodified OpenRefine can be used. The key is valid only at the gateway, expires, and can be revoked. It is not an Authority Service token.
+- **The gateway protects the service.** It limits requests per provider, handles browser requests (CORS), and keeps provider keys out of its logs. The limits in [Bound API work](#bound-api-work) still apply behind it.
+
+A key in an address can leak through browser history, shared projects, or logs. The rule against tokens in URLs still applies to Authority Service tokens. The later proposal must decide whether this risk is acceptable for a key that gives only temporary reconciliation access. It must also confirm that OpenRefine keeps the key in all its requests, and that the links in the service description point to the gateway.
+
+The [OpenRefine Authenticator](https://github.com/RefinePro/OpenRefine_Authenticator) extension can add credentials to requests, but it states support for OpenRefine 3.3 only and every provider would have to install it. Do not depend on it unless a later check shows that it works with current versions.
 
 ### Bound API work
 
@@ -141,7 +158,7 @@ Check that logs omit both the existing contract-registration token and the new b
 - Use network restriction and caller authentication together. Assign SIMS operation grants per caller across all scopes, while retaining the additional registration token and scope-prefix check. Deploy client credential support before enforcing the new authentication requirement.
 - Preserve identity batch semantics, Shape Shifter reconciliation, and the reconciliation protocol contracts. Do not use an authentication bypass as a public migration fallback.
 - Before planning network changes, verify host and container topology, proxy routes, and operator access. Before production cutover, identify the external test location, public hostname, published host port, approved client paths, and production-safe checks for the backend and temporary SIMS operator CLI. Identify any affected OpenRefine or browser users before rollout; enabling their access is deferred.
-- When the proposed SIMS Client is deployed, validate it on its approved path and retire the temporary client. A later OpenRefine proposal must assess credential support, network access, and any browser or CORS requirements without bypassing authentication.
+- When the proposed SIMS Client is deployed, validate it on its approved path and retire the temporary client. A later OpenRefine proposal must assess credential support, network access, and any browser or CORS requirements without bypassing authentication, starting from the [described path](#future-path-for-openrefine). Work on this baseline must not rule that path out.
 - Before planning request-limit work, agree on measured workload sizes, numerical limits, and how callers report oversized requests. Before the staging concurrency check, define its workload and pass/fail thresholds and identify production-capacity differences. Confirm the secret distribution and rotation procedure before authentication enforcement.
 - Validate each increment in staging; assess new findings as they are discovered rather than waiting for the end of the work.
 

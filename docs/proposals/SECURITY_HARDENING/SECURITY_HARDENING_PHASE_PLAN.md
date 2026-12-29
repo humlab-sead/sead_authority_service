@@ -180,7 +180,7 @@ Require caller credentials and operation grants without changing SIMS or reconci
 
 **Readiness**
 
-The Phase 1 and 2 outputs are available. Decisions on caller grants, health-check exceptions, and secret handling are still required. The Phase 2 rollback text must be updated, because a release without caller authentication is no longer an acceptable rollback target after this phase.
+Ready for a task plan. The Phase 1 and 2 outputs are available, and the maintainer approved the decisions on caller grants, health-check exceptions, and secret handling on 2026-12-29. They are recorded in the [Phase 3 task plan](./SECURITY_HARDENING_PHASE_3_TASK_PLAN.md#decisions) as `D-8`–`D-10`. The Phase 2 rollback text must be updated, because a release without caller authentication is no longer an acceptable rollback target after this phase.
 
 ### Phase 4: Bound Requests and Expensive Work
 
