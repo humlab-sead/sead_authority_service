@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+import httpx
 import pytest
 import yaml
 from fastapi.testclient import TestClient
@@ -16,7 +17,7 @@ from src.identity_backfill import policy_check
 from src.identity_backfill.entity_set import EntitySet, TrackedEntity, load_entity_set
 from src.identity_backfill.policy_check import check_policy, parse_capabilities, read_policy_file
 from src.scripts.check_identity_policy import main
-from tests.conftest import API_HEADERS
+from tests.conftest import API_TOKEN
 
 CREATE_ONLY = ("sample_group", "sample", "dataset", "submission")
 
@@ -162,12 +163,12 @@ def _serve_policy(monkeypatch: pytest.MonkeyPatch) -> Callable[[Path], list[str]
 
     def serve(path: Path) -> list[str]:
         monkeypatch.setitem(app.dependency_overrides, get_identity_policy, lambda: IdentityPolicy(policy_path=path))
-        client = TestClient(app, headers=API_HEADERS)
+        client = TestClient(app)
         urls: list[str] = []
 
-        def get(url: str, **_kwargs: object):
+        def get(url: str, *, headers: dict[str, str], **_kwargs: object):
             urls.append(url)
-            return client.get(url.removeprefix("http://authority.test"))
+            return client.get(url.removeprefix("http://authority.test"), headers=headers)
 
         monkeypatch.setattr(policy_check.httpx, "get", get)
         return urls
@@ -175,10 +176,19 @@ def _serve_policy(monkeypatch: pytest.MonkeyPatch) -> Callable[[Path], list[str]
     return serve
 
 
+@pytest.fixture(name="token_file")
+def _token_file(tmp_path: Path) -> Path:
+    """Writes the token that the `api_caller` fixture accepts to a file that only its owner can read."""
+    path = tmp_path / "token"
+    path.write_text(f"{API_TOKEN}\n", encoding="utf-8")
+    path.chmod(0o600)
+    return path
+
+
 @pytest.mark.usefixtures("api_caller")
 class TestRunningService:
     def test_capabilities_give_the_same_findings_as_the_file(
-        self, tmp_path: Path, serve_policy: Callable[[Path], list[str]], capsys: pytest.CaptureFixture[str]
+        self, tmp_path: Path, token_file: Path, serve_policy: Callable[[Path], list[str]], capsys: pytest.CaptureFixture[str]
     ) -> None:
         operations = {**_cutover_operations(), "abundance": (False, True), "taxa_tree_master": OFF, "site": OFF}
         del operations["location"]
@@ -187,19 +197,80 @@ class TestRunningService:
         assert main(["--policy-file", str(path), "--cutover-operations"]) == 1
         from_file = capsys.readouterr().out.splitlines()[1:]
         urls = serve_policy(path)
-        assert main(["--url", "http://authority.test/", "--cutover-operations"]) == 1
+        assert main(["--url", "http://authority.test/", "--token-file", str(token_file), "--cutover-operations"]) == 1
         from_service = capsys.readouterr().out.splitlines()[1:]
 
         assert urls == ["http://authority.test/identity/capabilities"]
         assert from_service == from_file
         assert len(from_file) == 5  # four findings and the count
 
-    def test_http_error_gives_exit_status_2(self, serve_policy: Callable[[Path], list[str]], tmp_path: Path) -> None:
+    def test_http_error_gives_exit_status_2(self, serve_policy: Callable[[Path], list[str]], tmp_path: Path, token_file: Path) -> None:
         serve_policy(_policy_file(tmp_path / "policy.yml", {}))
 
-        assert main(["--url", "http://authority.test/wrong-prefix"]) == 2
+        assert main(["--url", "http://authority.test/wrong-prefix", "--token-file", str(token_file)]) == 2
+
+    def test_without_a_token_file_no_token_is_sent(
+        self, serve_policy: Callable[[Path], list[str]], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        serve_policy(_policy_file(tmp_path / "policy.yml", _cutover_operations()))
+
+        assert main(["--url", "http://authority.test"]) == 2
+        error = capsys.readouterr().err
+        assert "401" in error
+        assert "--token-file" in error
 
     def test_parse_capabilities_ignores_fields_it_does_not_use(self) -> None:
         payload = {"entities": [{"entity_type": "site", "bind_existing": True, "allocate_new": False, "added_later": 1}]}
 
         assert parse_capabilities(payload) == {"site": policy_check.Operations(True, False)}
+
+
+class TestToken:
+    def test_proxies_and_redirects_are_not_used(self, monkeypatch: pytest.MonkeyPatch, token_file: Path) -> None:
+        """Either could send the token to another host."""
+        sent: list[dict[str, object]] = []
+
+        def get(url: str, **kwargs: object) -> httpx.Response:
+            sent.append(kwargs)
+            return httpx.Response(302, headers={"Location": "http://elsewhere.test/"}, request=httpx.Request("GET", url))
+
+        monkeypatch.setattr(policy_check.httpx, "get", get)
+
+        assert main(["--url", "http://authority.test", "--token-file", str(token_file)]) == 2
+        assert len(sent) == 1
+        assert sent[0]["headers"] == {"Authorization": f"Bearer {API_TOKEN}"}
+        assert sent[0]["follow_redirects"] is False
+        assert sent[0]["trust_env"] is False
+
+    @pytest.mark.parametrize(
+        ("content", "mode", "message"),
+        [
+            (b"s3cret\n", 0o644, "chmod 600"),
+            (b"", 0o600, "one line"),
+            (b"s3cret\nsecond\n", 0o600, "one line"),
+            (b"s3cret word\n", 0o600, "valid token"),
+            ("s3cret\u00e5\n".encode(), 0o600, "valid token"),
+        ],
+    )
+    def test_unusable_token_file_stops_the_check_before_the_request(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], content: bytes, mode: int, message: str
+    ) -> None:
+        monkeypatch.setattr(policy_check.httpx, "get", lambda *_args, **_kwargs: pytest.fail("a request was sent"))
+        path = tmp_path / "token"
+        path.write_bytes(content)
+        path.chmod(mode)
+
+        assert main(["--url", "http://authority.test", "--token-file", str(path)]) == 2
+        output = capsys.readouterr()
+        assert message in output.err
+        assert "s3cret" not in output.out + output.err
+
+    def test_missing_token_file_gives_exit_status_2(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        assert main(["--url", "http://authority.test", "--token-file", str(tmp_path / "absent")]) == 2
+        assert "absent" in capsys.readouterr().err
+
+    def test_token_file_without_url_is_refused(self, token_file: Path) -> None:
+        with pytest.raises(SystemExit) as raised:
+            main(["--token-file", str(token_file)])
+
+        assert raised.value.code == 2
