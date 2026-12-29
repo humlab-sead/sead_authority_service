@@ -66,28 +66,34 @@ A routing change is any change to the port, published address, firewall, NGINX, 
 
    The service port must give `000`, which means no response. Any HTTP status there, including 401 or 403, or `{"status":"alive"}` from any request, is a failure, because the service was reached. If ports 80 and 443 do not answer for a name, the location proves nothing about that name; use another one. If a name has an IPv6 address, repeat with `curl -6`. From the organization network, also test the host's internal name on the service port, with `nc -vz -w 10 <internal name> 22` to show that the host can be reached.
 
-2. **Shape Shifter test.** Run it as the Shape Shifter deployment account. It must print three lines starting with `200`, and the readiness line must contain `"ready":true`. It sends the token that Shape Shifter itself uses:
+2. **Shape Shifter test.** Run it as the Shape Shifter deployment account. It must print three lines starting with `200` and exit with code 0, and the readiness line must contain `"ready":true`. It sends the token that Shape Shifter itself uses:
 
    ```bash
    podman exec -i <container> python - <<'PY'
    import os
-   import urllib.request
+   import sys
+
+   import httpx
 
    recon = os.environ["SHAPE_SHIFTER_RECONCILIATION_SERVICE_URL"].rstrip("/")
    sims = os.environ["SHAPE_SHIFTER_SIMS_SERVICE_URL"].rstrip("/")
    headers = {"Authorization": "Bearer " + os.environ["SHAPE_SHIFTER_AUTHORITY_SERVICE_TOKEN"]}
-   for base, path in (
-       (recon, "/reconcile"),
-       (recon, "/reconcile/readiness?type=site"),
-       (sims, "/identity/capabilities"),
-   ):
-       request = urllib.request.Request(base + path, headers=headers)
-       with urllib.request.urlopen(request, timeout=10) as response:
-           print(response.status, path, response.read(80))
+   failed = False
+   # Like Shape Shifter, do not follow redirects or use a proxy: either could send the token elsewhere.
+   with httpx.Client(headers=headers, timeout=10, follow_redirects=False, trust_env=False) as client:
+       for base, path in (
+           (recon, "/reconcile"),
+           (recon, "/reconcile/readiness?type=site"),
+           (sims, "/identity/capabilities"),
+       ):
+           response = client.get(base + path)
+           print(response.status_code, path, response.content[:80])
+           failed = failed or response.status_code != 200
+   sys.exit(failed)
    PY
    ```
 
-   Remove the leading spaces if you copy from the Markdown source. HTTP 401 means that the token is missing or unknown to the service, and 403 that the caller lacks a grant.
+   Remove the leading spaces if you copy from the Markdown source. A 3xx status is a failure: the configured URL redirects, and Shape Shifter does not follow redirects. HTTP 401 means that the token is missing or unknown to the service, and 403 that the caller lacks a grant.
 
 3. **Operator script.** Run the commands above through the tunnel. Each must print JSON and exit with code 0. Omit `binding-set` if no binding set UUID is known.
 

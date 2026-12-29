@@ -288,7 +288,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 | `V-6` | Operator script | `uv run pytest tests/test_sims_operator.py -v` | `PH3-AC-1` | Pass, including the token-file cases | Pass, without token cases |
 | `V-7` | Identity regression on a disposable database | Set up the database as in [DEVELOPMENT.md](../../DEVELOPMENT.md#disposable-database-for-integration-tests), then `SIMS_INTEGRATION_DB=1 uv run pytest -o addopts='' -q tests/identity/test_reconciliation_contract_integration.py tests/identity/test_service_integration.py` | `PH3-AC-2` | Atomicity, idempotency, shared-identity, and reconciliation cases pass | Not run: needs the disposable database |
 | `V-8` | Combined staging check (`VM-3`, `VM-4`) | Method below | `PH3-AC-1`, `PH3-AC-2`, `PH3-AC-3` | As stated below | Not run: staging is stopped |
-| `V-9` | Documentation | Compare with `T4.1`; `grep -rnE 'curl\|urlopen' docs/OPERATIONS.md docs/RELEASE_CHECKLIST.md deployment/container/README.md` | `PH3-AC-1` | Every request except `/is_alive` and the outside test sends a token; no secrets or names | Fail: no request sends a token |
+| `V-9` | Documentation | Compare with `T4.1`; `grep -rnE 'curl\|httpx' docs/OPERATIONS.md docs/RELEASE_CHECKLIST.md deployment/container/README.md` | `PH3-AC-1` | Every request except `/is_alive` and the outside test sends a token; no secrets or names | Fail: no request sends a token |
 | `V-10` | Production, reads only | Method below | `PH3-AC-1`, `PH3-AC-2` | As stated below | Not run |
 
 **Staging check (`V-8`).** Use separate staging callers and record each result.
