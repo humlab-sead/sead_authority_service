@@ -18,7 +18,7 @@ The `target_id` contract still applies: an `int | null` identity value, scoped b
 - Shape Shifter also writes `tracked_identity_uuid` into new rows.
 - `approved_aggregate_id` accepts `0`, and any identity that is not invalidated.
 
-The current rules are in the [cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/CUTOVER_AND_DEPLOYMENT/SEAD_IDENTITY_CUTOVER.md), [backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) and [identity lifecycle](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md) proposals in `sead_shape_shifter`. Cutover gate 8 covers the first deployment of a generated change request that uses live SIMS allocation; it had not passed when this proposal was closed.
+The current rules are in the [cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/done/CUTOVER_AND_DEPLOYMENT/SEAD_IDENTITY_CUTOVER.md), [backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/done/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) and [identity lifecycle](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/done/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md) proposals in `sead_shape_shifter`. Cutover gate 8 covers the first deployment of a generated change request that uses live SIMS allocation; it had not passed when this proposal was closed.
 
 ## Summary
 
