@@ -437,7 +437,11 @@ Only `rdb_code` scores description text (`description_match_weight: 0.15`). Ever
 
 ## Rollback
 
-To return to a known-good image, set `SEAD_AUTHORITY_IMAGE_TAG` in `~/container/.env` to the previous tag, then pull and restart it:
+Decide first whether you can roll back. The earlier release must have [caller authentication](#caller-access) and must have been tested in staging with the current configuration. A release without caller authentication accepts requests from anyone who can reach the port, so never use one.
+
+**If there is no such release,** do not roll back. Stop the service with `make down` and deploy a fix as a new release.
+
+**If there is one,** set `SEAD_AUTHORITY_IMAGE_TAG` in `~/container/.env` to its tag, then pull and restart it:
 
 ```bash
 make pull
@@ -447,8 +451,6 @@ make healthcheck
 
 Keep the service private during a rollback:
 
-- Use a release that was tested in staging with the current configuration.
-- Never use a release without [caller authentication](#caller-access), because it accepts requests from anyone who can reach the port. While no earlier release has it, do not roll back: run `make down` and fix the problem in a new release.
 - Keep the port, the firewall, the `api_access` block, and the `API_TOKEN_SHA256_*` and `SIMS_CONTRACT_REGISTRATION_TOKEN` settings unchanged. If the rollback reverses a port change, restore the earlier port in `.env` and in the Shape Shifter service addresses, then restart Shape Shifter.
 - If the rollback changes routing, repeat the [checks after a routing change](#checks-after-a-routing-change). If the service can be reached from outside, run `make down` first and investigate afterwards.
 

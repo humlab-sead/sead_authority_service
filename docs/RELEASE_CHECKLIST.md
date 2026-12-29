@@ -11,7 +11,7 @@ Run every command as the deployment user unless a step names the developer accou
 - [ ] The image tag you intend to deploy is published to `ghcr.io/humlab-sead/sead_authority_service`.
 - [ ] The database schema for that image is deployed. Classifier reconciliation needs `authority.<key>` and `authority.fuzzy_<key>` for every registered classifier key.
 - [ ] The mounted `entities.yml` configures every classifier registered by the image tag being deployed (see section 5).
-- [ ] You know the previous image tag. That is the rollback target.
+- [ ] You know the rollback target: an earlier image tag that has [caller authentication](OPERATIONS.md#caller-access) and was tested in staging with the current configuration. If there is none, there is no rollback target: on a serious fault, run `make down` and deploy a fix as a new release.
 
 Release order is schema, then mounted configuration, then image. An image deployed before its configuration fails startup with a named classifier configuration error.
 
@@ -166,7 +166,8 @@ A failing classifier configuration error names the first unconfigured key. Fix t
 
 ## 9. Rollback
 
-- [ ] Set `SEAD_AUTHORITY_IMAGE_TAG` in `~/container/.env` to the previous tag. Use a release tested in staging with the current configuration. Never use a release without caller authentication; if there is no other earlier release, run `make down` and fix the problem in a new release.
+- [ ] Decide first whether a rollback is allowed. The earlier release must have caller authentication and must have been tested in staging with the current configuration. If there is no such release, run `make down`, deploy a fix as a new release, and skip the steps below.
+- [ ] Set `SEAD_AUTHORITY_IMAGE_TAG` in `~/container/.env` to the tag of that release.
 - [ ] Keep the firewall, the `api_access` block, `API_TOKEN_SHA256_*`, and `SIMS_CONTRACT_REGISTRATION_TOKEN` unchanged, and the port unless the rollback reverses a port change.
 - [ ] Run `make pull`, then `make restart`, then `make healthcheck`.
 - [ ] Confirm that the [Shape Shifter test](OPERATIONS.md#checks-after-a-routing-change) passes.

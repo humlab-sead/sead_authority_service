@@ -263,6 +263,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 
 * [ ] `T4.4` **Change:** Record the results.
   * **Target:** This document; Phase 3 and Phase 4 readiness in the phase plan; `R-1`, `R-5`, and `R-6` in the Phase 1 risk record.
+  * **Constraints:** Do not close `R-6` when `V-4` and `V-8` pass. They do not cover the query text that is still logged (see [Results](#results)). `R-6` stays open until the maintainer decides to remove that logging or accepts it, with a date. If it is removed in this phase, add a staging check that sends a distinctive query text and searches the application and access logs for it.
   * **Validation:** `V-9`.
 
 **Completion evidence:** `V-7`–`V-10` have a recorded date and outcome.
@@ -292,7 +293,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 
 **Staging check (`V-8`).** Use separate staging callers and record each result.
 
-1. For each of the ten SIMS operations, send a valid request with a caller that has only that grant, and with one that has all other SIMS grants. The first succeeds and the second gets 403. Compare row counts in the identity tables before and after the refused requests; they must be equal.
+1. For each of the ten SIMS operations, send a valid request with a caller that has only that grant, and with one that has all other SIMS grants. The first succeeds and the second gets 403. Send the refused request first, while the valid request would still change data. Before and after each refused request, compare the row counts of all identity tables, which show inserts, and the full contents of the rows that the request would change, which show updates: `lifecycle_state`, `confirmed_at`, and `change_request_name` in `binding_sets`; `lifecycle_state` and `content_hash` in `tracked_identities`; and `next_internal_id` in `internal_id_allocators`. Nothing may differ.
 2. Repeat the resolve, binding-set, and change-detection requests in two scopes: `sead://admin`, and a provider scope with a registered contract. Include one binding set without a submission, inserted directly into the disposable database if the API cannot create it.
 3. Register a contract with a wrong registration token and with a scope outside the permitted prefix. Both get 403, even with the grant.
 4. Add a reconciliation-only caller in `config.yml` and restart. `GET /reconcile` works, and every SIMS operation gets 403. Remove the caller afterwards.
@@ -301,7 +302,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 7. Remove the `api_access` block and restart. Everything except `/is_alive` gets 401. Restore the block.
 8. Add one invalid entry of each kind to both caller lists and restart. Then search the container output and log files for every token, for example with `grep -rFf <file with the tokens> ~/container/logs`. There must be no match, and one warning per invalid entry.
 
-**Production check (`V-10`).** Without a token, `GET /is_alive` gives 200, and `/docs`, `/openapi.json`, `/reconcile`, and `/identity/capabilities` give 401. The updated Shape Shifter check and the three operator commands succeed. An operator token gets 403 from `/reconcile`. Rollout does not change routing; if it does, repeat the [checks after a routing change](../../OPERATIONS.md#checks-after-a-routing-change).
+**Production check (`V-10`).** Without a token, `GET /is_alive` gives 200, and `/docs`, `/openapi.json`, `/reconcile`, and `/identity/capabilities` give 401. The updated Shape Shifter check and the three operator commands succeed. An operator token gets 403 from `/reconcile`. Also run the outside test in the [checks after a routing change](../../OPERATIONS.md#checks-after-a-routing-change) from both outside locations, even though the rollout does not change routing: `P-AC-1` requires it after production cutover. Record its result together with the Shape Shifter and operator results. The rollout is not complete while any of them is missing.
 
 ### Results
 
@@ -326,7 +327,7 @@ Found during implementation, and not changed because they are outside the named 
 
 - `src/scripts/check_identity_policy.py --url` sends no token, so it cannot check a service that enforces authentication. The SIMS operations guide now says so and names the alternative.
 - `make fetch-openrefine-manifest` and `make fetch-openrefine-manifest-types` send no token, so they get 401.
-- `src/suggest.py` logs the search text of suggest requests. The LLM, RAG, and translation code also logs query text. The access log of the web server contains query strings. `T2.2` covers only `/reconcile` and `/flyout/entity`.
+- `src/suggest.py` logs the search text of suggest requests. The LLM, RAG, and translation code also logs query text. The access log of the web server contains query strings. `T2.2` covers only `/reconcile` and `/flyout/entity`, so this part of `R-6` stays open (`T4.4`).
 - `scripts/verify_sims_identity_candidates.sh setup` stops when the archive has indexes that use the `authority` schema.
 
 ## Deliverables
