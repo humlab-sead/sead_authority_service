@@ -103,7 +103,7 @@ Add `GET /reconcile/readiness?type=<type>`. It runs the configured strategy's da
 
 `POST /identity/resolve` must reject an approved aggregate ID that has no tracked identity of its entity type, or whose identity is `invalidated`, including when the ID is reached through an existing confirmed binding. The state is checked inside the same database transaction that creates or reuses the binding (for example with a row lock on the identity), so a state change between lookup and binding cannot slip through. This change is independent of the candidate check and can ship separately. It does not make SIMS query SEAD.
 
-The rule does not require `materialized`. SIMS is not told when rows reach SEAD, and one state could not say which SEAD database holds a row. An `allocated` identity can therefore be bound before its row is deployed. A missing row is caught in SEAD at deployment; see [identity lifecycle after cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md).
+The rule does not require `materialized`. SIMS is not told when rows reach SEAD, and one state could not say which SEAD database holds a row. An `allocated` identity can therefore be bound before its row is deployed. A missing row is caught in SEAD at deployment; see [identity lifecycle after cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/done/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md).
 
 ### Independent OpenRefine fixes
 

@@ -10,7 +10,7 @@
 
 Move `sead_identity` out of the SEAD database into its own PostgreSQL database, called the identity database here. It is never rebuilt. Staging and production Authority Service instances both connect to it. `authority` stays in the SEAD database that each instance searches, so the service gets a second connection pool.
 
-Do this before the [identity backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) and before the first real delivery.
+Do this before the [identity backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/done/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) and before the first real delivery.
 
 ## Problem
 
@@ -100,8 +100,8 @@ No current schema holds identities that must be kept, so the identity database i
 
 ### Changes in related documents
 
-- The [backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) assumes one shared database. It writes only SIMS, so it can read SEAD on one connection, holding the table locks, and write all identities in one transaction on another. The all-or-nothing rule still holds.
-- The coverage check in [identity lifecycle after cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md) needs both connections.
+- The [backfill](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/done/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md) assumes one shared database. It writes only SIMS, so it can read SEAD on one connection, holding the table locks, and write all identities in one transaction on another. The all-or-nothing rule still holds.
+- The coverage check in [identity lifecycle after cutover](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/done/CUTOVER_AND_DEPLOYMENT/IDENTITY_LIFECYCLE_AFTER_CUTOVER.md) needs both connections.
 - SIMS no longer requires a `materialized` identity for an approved ID, as defined in the [reconciliation contract](../../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md). One state could not say whether a row is in staging or in production.
 - [Existing `site` adoption](../../archive/SIMS_EXISTING_SITE_ADOPTION.md) asks whether the two share a database. Under this proposal they do not.
 
