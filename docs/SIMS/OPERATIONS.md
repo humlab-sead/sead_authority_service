@@ -367,18 +367,17 @@ Read by `src.identity.policy.IdentityPolicy` when a request needs it, so no rest
 
 A type that is not listed gets the `defaults:` block, and `POST /identity/resolve` refuses it with HTTP 422.
 
-**Operations in the repository file, 2026-12-21:**
+**Operations in the repository file, 2026-12-27:**
 
 | Operations on | Entity types |
 |---|---|
-| `bind_existing` and `allocate_new` | `site`, `feature_type`, `taxa`, `taxa_tree_order`, `taxa_tree_family`, `taxa_tree_genus`, `taxa_tree_author` |
-| `bind_existing` only | `method`, `data_type`, `unit` |
+| `bind_existing` and `allocate_new` | The 67 tracked types other than the four below, for example `site`, `taxa` and `sample_type` |
 | `allocate_new` only | `sample_group`, `sample`, `dataset`, `submission` |
-| None | The other 57 tracked types, and the child types `sample_dimension` and `abundance` |
+| None | The child types `sample_dimension` and `abundance` |
 
-Only site binding and site and sample allocation are verified against a disposable database. The other operations are configuration, not approval to use them. A deployment has its own copy of this file, which a release does not change.
+These are the operations decided for the cutover. `check_identity_policy --cutover-operations` reports a file that differs from them. Only site binding and site and sample allocation are verified against a disposable database. A deployment has its own copy of this file, which a release does not change.
 
-Do not copy this file to a host, and do not run `sync-to-deploy --sync-config`, before the identity backfill is done. Until then SIMS has no ID allocators or existing identities for the taxonomy types, so every request for them fails.
+Do not copy this file to a host, and do not run `sync-to-deploy --sync-config`, before the deployment's identity database is backfilled. Until then SIMS has no ID allocators or existing identities for the shared types, so requests for them fail.
 
 ### Updating the entity set and policy
 

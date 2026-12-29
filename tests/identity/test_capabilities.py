@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from main import app, lifespan
 from src.api.identity_router import get_config_dep, get_identity_policy, get_identity_service
@@ -102,11 +103,9 @@ def test_unconfigured_entity_is_absent_from_capabilities() -> None:
     assert policy.supports("not_a_real_entity", "allocate_new") is False
 
 
-@pytest.mark.parametrize("entity_type", ["location", "submission_task"])
-@pytest.mark.parametrize(("approved_id", "operation"), [(1, "bind_existing"), (None, "allocate_new")])
-def test_resolve_refuses_a_listed_type_with_operations_off(entity_type: str, approved_id: int | None, operation: str) -> None:
-    client = _make_client()
-    response = client.post(
+def _resolve_one(entity_type: str, approved_id: int | None) -> Response:
+    """Sends one resolve request for `entity_type` to the endpoint, with the repository policy."""
+    return _make_client().post(
         "/identity/resolve",
         json={
             "scope_name": "sead://reconciliation",
@@ -122,5 +121,18 @@ def test_resolve_refuses_a_listed_type_with_operations_off(entity_type: str, app
         },
     )
 
+
+@pytest.mark.parametrize("entity_type", ["abundance", "sample_dimension"])
+@pytest.mark.parametrize(("approved_id", "operation"), [(1, "bind_existing"), (None, "allocate_new")])
+def test_resolve_refuses_a_listed_type_with_operations_off(entity_type: str, approved_id: int | None, operation: str) -> None:
+    response = _resolve_one(entity_type, approved_id)
+
     assert response.status_code == 422
     assert response.json()["detail"] == f"Operation '{operation}' is not supported for entity type '{entity_type}'"
+
+
+def test_resolve_refuses_to_bind_an_existing_sample() -> None:
+    response = _resolve_one("sample", 1)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Operation 'bind_existing' is not supported for entity type 'sample'"
