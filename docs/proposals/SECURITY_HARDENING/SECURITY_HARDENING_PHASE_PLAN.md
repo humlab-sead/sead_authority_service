@@ -180,7 +180,7 @@ Require caller credentials and operation grants without changing SIMS or reconci
 
 **Readiness**
 
-Ready for implementation. The Phase 1 and 2 outputs are available, and the maintainer approved the decisions on caller grants, health-check exceptions, and secret handling on 2026-12-29. They are recorded in the [Phase 3 task plan](./SECURITY_HARDENING_PHASE_3_TASK_PLAN.md#decisions) as `D-8`–`D-10`. The Phase 2 rollback text must be updated, because a release without caller authentication is no longer an acceptable rollback target after this phase.
+Completed 2026-12-29. Authority Service v2.5.0 and Shape Shifter 2.19.0 run in production, and the task plan has the results. The maintainer accepted that some logs still contain query text (`R-6`). The maintainer approved the decisions on caller grants, health-check exceptions, and secret handling on 2026-12-29. They are recorded in the [Phase 3 task plan](./SECURITY_HARDENING_PHASE_3_TASK_PLAN.md#decisions) as `D-8`–`D-10`. A release without caller authentication is no longer an acceptable rollback target.
 
 ### Phase 4: Bound Requests and Expensive Work
 
@@ -218,7 +218,7 @@ Limit API resource use without changing identity batch guarantees or supported r
 
 **Readiness**
 
-Requires measured workload sizes and decisions on limits, error reporting, and staging concurrency thresholds.
+Not ready. The caller authentication of Phase 3 is active, so staging checks must send caller tokens. Requires measured workload sizes and decisions on limits, error reporting, and staging concurrency thresholds.
 
 ### Phase 5: Complete the Baseline and Validate Rollout
 
