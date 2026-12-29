@@ -20,9 +20,73 @@ Set the environment, source ref, and image tag in the deployment user's `~/conta
 
 - Run the service as a dedicated Linux deployment user with rootless Podman. Do not run the deployment commands as root.
 - The container uses `userns_mode: "keep-id"`. Set `SEAD_AUTHORITY_CONTAINER_UID` and `SEAD_AUTHORITY_CONTAINER_GID` to the deployment account's numeric UID and GID so it can read private config files and write logs.
-- The service exposes plain HTTP. Terminate TLS at NGINX or another trusted reverse proxy.
+- The service serves plain HTTP. Its traffic may leave the host only inside an SSH tunnel; see [Network Access](#network-access).
 - The identity module runs inside this service; it does not need a separate deployment.
 - PostgreSQL must provide the extensions required by the enabled service features. LLM-backed strategies also need a configured, reachable provider when enabled.
+
+---
+
+## Network Access
+
+The service publishes its port on all host interfaces, and most requests need no credentials. The host firewall is the only network barrier. Stopping `nftables.service`, or accepting the service port or all traffic from a network, exposes the service. Do not bind the port to loopback: the Shape Shifter container cannot reach it there.
+
+Approved paths:
+
+- **Shape Shifter**, on the same host: `http://host.docker.internal:<port>`.
+- **SIMS operators**: the read-only script `scripts/sims_operator.py`, on the deployment host with `--port <port>`, or on the operator's computer through an SSH tunnel:
+
+  ```bash
+  ssh -N -L 18024:localhost:<port> <user>@<host>      # in another terminal
+  python3 scripts/sims_operator.py --port 18024 capabilities
+  python3 scripts/sims_operator.py --port 18024 scopes
+  python3 scripts/sims_operator.py --port 18024 binding-set <uuid>
+  ```
+
+No proxy route is approved. Do not add one in NGINX or elsewhere.
+
+### Checks after a routing change
+
+A routing change is any change to the port, published address, firewall, NGINX, DNS names, or the host. After a port change, set the new port in `SHAPE_SHIFTER_RECONCILIATION_SERVICE_URL` and `SHAPE_SHIFTER_SIMS_SERVICE_URL` in the Shape Shifter account's `~/config/backend.env`, and run `make restart` in its `~/container`. Shape Shifter reads these settings only when its container is created. After a deployment that includes one, and after every rollback of one, run and record all three checks below. The deployment is not complete while a test location or client is unavailable.
+
+1. **Outside test.** Run it from a host on the organization network, and from a device outside that network without VPN:
+
+   ```bash
+   PORT=<port>
+   for name in authority-service test-authority-service sims; do
+     host="$name.sead.se"
+     echo "== $host, IPv6 addresses: $(dig +short AAAA "$host" | wc -l)"
+     curl -4 -sS -m 10 -o /dev/null -w 'service port %{http_code}\n' "http://$host:$PORT/is_alive"
+     for base in "http://$host" "https://$host"; do
+       curl -4 -sSk -m 10 -w '\n%{http_code}\n' "$base/is_alive" | tail -c 200
+     done
+   done
+   ```
+
+   The service port must give `000`, which means no response. Any HTTP status there, including 401 or 403, or `{"status":"alive"}` from any request, is a failure, because the service was reached. If ports 80 and 443 do not answer for a name, the location proves nothing about that name; use another one. If a name has an IPv6 address, repeat with `curl -6`. From the organization network, also test the host's internal name on the service port, with `nc -vz -w 10 <internal name> 22` to show that the host can be reached.
+
+2. **Shape Shifter test.** Run it as the Shape Shifter deployment account. It must print four lines starting with `200`, and the readiness line must contain `"ready":true`:
+
+   ```bash
+   podman exec -i <container> python - <<'PY'
+   import os
+   import urllib.request
+
+   recon = os.environ["SHAPE_SHIFTER_RECONCILIATION_SERVICE_URL"].rstrip("/")
+   sims = os.environ["SHAPE_SHIFTER_SIMS_SERVICE_URL"].rstrip("/")
+   for base, path in (
+       (recon, "/reconcile"),
+       (recon, "/reconcile/readiness?type=site"),
+       (sims, "/identity/capabilities"),
+       (sims, "/identity/scopes"),
+   ):
+       with urllib.request.urlopen(base + path, timeout=10) as response:
+           print(response.status, path, response.read(80))
+   PY
+   ```
+
+   Remove the leading spaces if you copy from the Markdown source.
+
+3. **Operator script.** Run the commands above through the tunnel. Each must print JSON and exit with code 0. Omit `binding-set` if no binding set UUID is known.
 
 ---
 
@@ -327,6 +391,12 @@ make pull
 make restart
 make healthcheck
 ```
+
+Keep the service private during a rollback:
+
+- Use a release that was tested in staging with the current configuration.
+- Keep the port, the firewall, and the `SIMS_CONTRACT_REGISTRATION_TOKEN` setting unchanged. If the rollback reverses a port change, restore the earlier port in `.env` and in the Shape Shifter service addresses, then restart Shape Shifter.
+- If the rollback changes routing, repeat the [checks after a routing change](#checks-after-a-routing-change). If the service can be reached from outside, run `make down` first and investigate afterwards.
 
 If the health check fails, review `make logs` and the systemd user journal before choosing another image. Keep the previous known-good tag available in GHCR until the new deployment is verified.
 

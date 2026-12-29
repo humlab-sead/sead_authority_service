@@ -141,7 +141,7 @@ Contain staging, give approved operator clients a private path, and keep contain
 
 **Readiness**
 
-Ready for a task plan. The private paths are selected and both test locations are available. Staging is a disposable instance with its own disposable identity database, removed after this work; there must not be two permanent instances. Phase 2 builds the temporary SIMS-only operator CLI, a simple read-only script, before the cutover checks. It must also decide which service address test Shape Shifter uses after the disposable instance is removed.
+Complete, 2026-12-29. Both acceptance criteria are met; the results are in the [Phase 2 task plan](./SECURITY_HARDENING_PHASE_2_TASK_PLAN.md). The disposable staging instance is stopped and is kept for Phases 3–5, then removed; there must not be two permanent instances. While it is stopped, test Shape Shifter uses its earlier address, where nothing listens.
 
 ### Phase 3: Authenticate and Authorize Callers
 
@@ -180,7 +180,7 @@ Require caller credentials and operation grants without changing SIMS or reconci
 
 **Readiness**
 
-Requires the Phase 1 and 2 outputs and decisions on caller grants, health-check exceptions, and secret handling.
+The Phase 1 and 2 outputs are available. Decisions on caller grants, health-check exceptions, and secret handling are still required. The Phase 2 rollback text must be updated, because a release without caller authentication is no longer an acceptable rollback target after this phase.
 
 ### Phase 4: Bound Requests and Expensive Work
 

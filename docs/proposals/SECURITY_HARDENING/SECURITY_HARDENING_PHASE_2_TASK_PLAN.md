@@ -6,7 +6,7 @@
 
 **Goal:** Contain staging, give approved operator clients a private path, and keep containment through rollout and rollback.
 
-**Readiness:** Validated, 2026-12-28. The staging setup, release rollback, and registration check were tried in disposable local containers during planning. The deployment accounts were read during planning, but nothing was changed on them.
+**Readiness:** Validated, 2026-12-28. The staging setup, release rollback, and registration check were tried in disposable local containers during planning. The deployment accounts were read during planning, but nothing was changed on them. All tasks and checks are complete, 2026-12-29.
 
 **Sources:** [approved proposal](./SECURITY_HARDENING.md) (`P-AC-1`, `P-AC-8`), [phase plan](./SECURITY_HARDENING_PHASE_PLAN.md) (Phase 2, `VM-2`), and the completed [Phase 0](./SECURITY_HARDENING_PHASE_0_TASK_PLAN.md) and [Phase 1](./SECURITY_HARDENING_PHASE_1_TASK_PLAN.md) task plans.
 
@@ -26,8 +26,8 @@
 
 **Acceptance criteria:**
 
-1. [ ] `PH2-AC-1` (from `P-AC-1`, `P-AC-8`) Staging has no public API path and approved backend and SIMS operator connections work on documented private paths. After production cutover and each routing-changing rollback, recorded checks show the public hostname and published host port are unreachable from outside the trusted network, including applicable IPv4, IPv6, and alternate proxy paths; approved clients complete non-destructive operations.
-2. [ ] `PH2-AC-2` (from `P-AC-1`, `P-AC-8`) The rollout and rollback procedure does not restore public access or bypass the existing contract-registration check. Missing client access or test locations block completion of the applicable cutover validation.
+1. [x] `PH2-AC-1` (from `P-AC-1`, `P-AC-8`) Staging has no public API path and approved backend and SIMS operator connections work on documented private paths. After production cutover and each routing-changing rollback, recorded checks show the public hostname and published host port are unreachable from outside the trusted network, including applicable IPv4, IPv6, and alternate proxy paths; approved clients complete non-destructive operations.
+2. [x] `PH2-AC-2` (from `P-AC-1`, `P-AC-8`) The rollout and rollback procedure does not restore public access or bypass the existing contract-registration check. Missing client access or test locations block completion of the applicable cutover validation.
 
 ## Repository Findings
 
@@ -80,7 +80,7 @@ Changes under `scripts/` and `tests/` must reach `dev` through a pull request.
 
 **Dependencies:** None.
 
-* [ ] `T1.1` **Change:** Add the read-only script.
+* [x] `T1.1` **Change:** Add the read-only script.
   * **Target:** `scripts/sims_operator.py` `NEW`.
   * **Current → required:** No operator tool exists → one script with three read commands.
   * **Implementation:**
@@ -92,7 +92,7 @@ Changes under `scripts/` and `tests/` must reach `dev` through a pull request.
   * **Constraints:** Use only the standard library, so that operators can copy the single file to their own computer. Do not add an option for another host, a write operation, or the reconciliation API. Do not add token support; Phase 3 adds it, and it must not be a command argument.
   * **Validation:** `V-1`, `V-2`.
 
-* [ ] `T1.2` **Change:** Test the script.
+* [x] `T1.2` **Change:** Test the script.
   * **Target:** `tests/test_sims_operator.py` `NEW`.
   * **Implementation:** Load the script by file path. Run it against an `http.server` stub on a free `127.0.0.1` port that records each request's method and path. Cover:
 
@@ -129,7 +129,7 @@ staging_runs() { [ -n "$STAGING_PORT" ] && as_staging "podman ps --filter name=s
 
 After each change to `SEAD_AUTHORITY_PORT`, set `STAGING_PORT` again with the command in `T2.3`.
 
-* [ ] `T2.1` **Change:** Prepare the staging account.
+* [x] `T2.1` **Change:** Prepare the staging account.
   * **Target:** `~/container` of the staging account.
   * **Current → required:** Not installed → runtime files, `.env`, and `config/` in place.
   * **Implementation:**
@@ -143,7 +143,7 @@ After each change to `SEAD_AUTHORITY_PORT`, set `STAGING_PORT` again with the co
   * **Constraints:** Stop if `~/container` already exists; Phase 1 found none. If a container fails with `mount proc ... Operation not permitted`, run `podman system migrate` as the staging account. This stops that account's containers.
   * **Validation:** `V-4`.
 
-* [ ] `T2.2` **Change:** Create the identity database and the settings.
+* [x] `T2.2` **Change:** Create the identity database and the settings.
   * **Target:** Containers and `~/container/.env` of the staging account.
   * **Current → required:** No database and example settings → an empty `sead_identity` schema and complete settings.
   * **Implementation:**
@@ -186,7 +186,7 @@ After each change to `SEAD_AUTHORITY_PORT`, set `STAGING_PORT` again with the co
   * **Constraints:** Do not give `identity-test-db` a published port. Do not copy the production registration token or any production identity setting.
   * **Validation:** `V-4`.
 
-* [ ] `T2.3` **Change:** Start the service and create one test binding set.
+* [x] `T2.3` **Change:** Start the service and create one test binding set.
   * **Target:** Staging service.
   * **Implementation:**
 
@@ -204,7 +204,7 @@ After each change to `SEAD_AUTHORITY_PORT`, set `STAGING_PORT` again with the co
   * **Constraints:** Run `V-4` before the `curl` command, which writes identity data. Do not remove the `staging_runs` condition: a passing health check does not prove that staging answered, because another service may use the port. Do not run `make service-enable`.
   * **Validation:** `V-4`, `V-5`.
 
-* [ ] `T2.4` **Change:** Point test Shape Shifter at staging.
+* [x] `T2.4` **Change:** Point test Shape Shifter at staging.
   * **Target:** `~/config/backend.env` of the test Shape Shifter account, `SHAPE_SHIFTER_RECONCILIATION_SERVICE_URL` and `SHAPE_SHIFTER_SIMS_SERVICE_URL`.
   * **Current → required:** Both name a port where nothing listens → both are `http://host.docker.internal:<staging port>`.
   * **Implementation:** As that account, save the two current lines with `grep -E '^SHAPE_SHIFTER_(SIMS|RECONCILIATION)_SERVICE_URL=' ~/config/backend.env > ~/authority-urls.before`. Edit both values, then run `cd ~/container && make restart`.
@@ -221,7 +221,7 @@ After each change to `SEAD_AUTHORITY_PORT`, set `STAGING_PORT` again with the co
 
 **Dependencies:** None. Correct the text if Area 4 shows that a step is wrong.
 
-* [ ] `T3.1` **Change:** Document network access and containment-preserving rollback.
+* [x] `T3.1` **Change:** Document network access and containment-preserving rollback.
   * **Target:** `docs/OPERATIONS.md`: a new section "Network Access" after "Operational Assumptions and Invariants", the TLS item in that section, and "Rollback".
   * **Current → required:** The guide recommends a reverse proxy and does not mention the firewall → it describes the private paths and the checks that protect them.
   * **Implementation:** "Network Access" states:
@@ -235,7 +235,7 @@ After each change to `SEAD_AUTHORITY_PORT`, set `STAGING_PORT` again with the co
   * **Constraints:** Use placeholders for addresses and ports. The guide is already longer than its target length, so keep the section short.
   * **Validation:** `V-9`.
 
-* [ ] `T3.2` **Change:** Update the checklist and the staging instructions.
+* [x] `T3.2` **Change:** Update the checklist and the staging instructions.
   * **Target:** `docs/RELEASE_CHECKLIST.md` sections 2, 8, and 9; `deployment/container/README.md`, "Separate staging instance on the same host".
   * **Current → required:** The checklist requires TLS at a proxy, and the README describes a permanent staging instance → both match the approved arrangement.
   * **Implementation:**
@@ -253,13 +253,13 @@ After each change to `SEAD_AUTHORITY_PORT`, set `STAGING_PORT` again with the co
 
 **Dependencies:** Areas 1–3.
 
-* [ ] `T4.1` **Change:** Test the running staging instance.
+* [x] `T4.1` **Change:** Test the running staging instance.
   * **Target:** Staging service.
   * **Implementation:** Run `V-3`, `V-6`, `V-7`, and `V-8` with the staging port.
   * **Constraints:** If an outside test reaches the service, run `make down` as the staging account at once and report it. Do not change the firewall to make a test pass.
   * **Validation:** `V-3`, `V-6`, `V-7`, `V-8`.
 
-* [ ] `T4.2` **Change:** Exercise a rollout and rollback that change routing.
+* [x] `T4.2` **Change:** Exercise a rollout and rollback that change routing.
   * **Target:** Staging service, `SEAD_AUTHORITY_PORT` and `SEAD_AUTHORITY_IMAGE_TAG`.
   * **Implementation:** Follow the new "Network Access" and "Rollback" text:
     1. **Rollout:** set another free port, run `make restart`, and update test Shape Shifter as in `T2.4`. Do not overwrite `~/authority-urls.before`. Run `V-3`, `V-5`, `V-6`, `V-7`, and `V-8` with the new port.
@@ -268,14 +268,14 @@ After each change to `SEAD_AUTHORITY_PORT`, set `STAGING_PORT` again with the co
   * **Constraints:** Staging only. Correct the documentation if a step is missing or wrong.
   * **Validation:** `V-3`, `V-5`, `V-6`, `V-7`, `V-8`.
 
-* [ ] `T4.3` **Change:** Record the production cutover checks.
+* [x] `T4.3` **Change:** Record the production cutover checks.
   * **Target:** Production service.
   * **Current → required:** Checked in Phases 0 and 1 without an operator tool → all approved clients checked on the same day.
   * **Implementation:** Run `V-3`, `V-6`, `V-7`, and `V-8` with the production port. Do not restart or reconfigure production. For `V-8`, omit `binding-set` if no production binding set UUID is known.
   * **Constraints:** Use only the read requests in the checks. If a test location or client is unavailable, leave this task and `PH2-AC-1` open. No production rollback is planned; if one that changes routing happens during this phase, repeat this task afterwards.
   * **Validation:** `V-3`, `V-6`, `V-7`, `V-8`.
 
-* [ ] `T4.4` **Change:** Stop staging and record the results.
+* [x] `T4.4` **Change:** Stop staging and record the results.
   * **Target:** Staging account, test Shape Shifter, this document, and the Phase 2 and Phase 3 readiness entries in the phase plan.
   * **Implementation:** Run `make down` in staging. Restore the two lines saved in `T2.4` and restart test Shape Shifter (`D-7`). Fill in the results and checklists. Phases 3–5 start the same instance again with `podman start identity-test-db` and `make up`, and repeat `T2.4`.
   * **Validation:** `V-10`.
@@ -355,21 +355,21 @@ python3 sims_operator.py --port 18024 binding-set <uuid>    # staging: the value
 
 | Check | Staging (`T4.1`) | After rollout (`T4.2`) | After rollback (`T4.2`) | Production (`T4.3`) |
 |---|---|---|---|---|
-| `V-3` | | | | |
-| `V-4` | | Not needed | Not needed | Not applicable |
-| `V-5` | | | | Not applicable: staging only |
-| `V-6` | | | | |
-| `V-7`, organization network | | | | |
-| `V-7`, outside network | | | | |
-| `V-7`, IPv6 | | | | |
-| `V-8` | | | | |
+| `V-3` | Pass, 2026-12-28 | Pass, 2026-12-29, against the rules read on 2026-12-28 | Pass, 2026-12-29, against the rules read on 2026-12-28 | Pass, 2026-12-28 |
+| `V-4` | Pass, 2026-12-28 | Not needed | Not needed | Not applicable |
+| `V-5` | Pass, 2026-12-28: 403 | Pass, 2026-12-29: 403 | Pass, 2026-12-29: 403, and again after the return to `v2.4.0` | Not applicable: staging only |
+| `V-6` | Pass, 2026-12-28 | Pass, 2026-12-29 | Pass, 2026-12-29 | Pass, 2026-12-29 |
+| `V-7`, organization network | Pass, 2026-12-28, including the internal name | Pass, 2026-12-29, including the internal name | Pass, 2026-12-29, both ports, including the internal name | Pass, 2026-12-28, including the internal name |
+| `V-7`, outside network | Pass, 2026-12-28 | Pass, 2026-12-29 | Pass, 2026-12-29, both ports | Pass, 2026-12-28 |
+| `V-7`, IPv6 | Not applicable, 2026-12-28: no IPv6 addresses | Not applicable, 2026-12-29: no IPv6 addresses | Not applicable, 2026-12-29: no IPv6 addresses | Not applicable, 2026-12-28: no IPv6 addresses |
+| `V-8` | Pass, 2026-12-29 | Pass, 2026-12-29 | Pass, 2026-12-29 | Pass, 2026-12-29, without `binding-set` |
 
 | Check | Date | Outcome |
 |---|---|---|
-| `V-1` | | |
-| `V-2` | | |
-| `V-9` | | |
-| `V-10` | | |
+| `V-1` | 2026-12-28 | Pass: 12 tests |
+| `V-2` | 2026-12-28 | Pass: no `ruff`, `black` or `pylint` findings in the new files; `make test` gave 1718 passed, 126 skipped |
+| `V-9` | 2026-12-29 | Pass after one correction: the rollout showed that `docs/OPERATIONS.md` did not say to update the Shape Shifter addresses after a port change. The step was added, and the rollback then needed no undocumented step. No instruction adds a proxy route |
+| `V-10` | 2026-12-29 | Pass: no staging service container runs, test Shape Shifter has its earlier addresses, and no result is missing. The disposable database container is still running, without a published port |
 
 ## Deliverables
 
@@ -387,20 +387,20 @@ python3 sims_operator.py --port 18024 binding-set <uuid>    # staging: the value
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| Area 1 | Not started | None | |
-| Area 2 | Not started | None | |
-| Area 3 | Not started | None | |
-| Area 4 | Not started | Areas 1–3 | |
+| Area 1 | Done | None | Changes are not committed; they must reach `dev` through a pull request |
+| Area 2 | Done | None | The staging account also holds an older, stopped container, `shifter-phase2-disposable`, which is not part of this work |
+| Area 3 | Done | None | Corrected once during `T4.2`; see `V-9` |
+| Area 4 | Done | Areas 1–3 | |
 
 ## Definition Of Done
 
-- [ ] Both acceptance criteria have recorded results.
-- [ ] `V-1`–`V-10` have been run, with date and outcome recorded.
-- [ ] Shape Shifter and the operator script work in staging and production, and neither environment answers from outside.
-- [ ] The documented rollback was exercised in staging without exposing the service or opening contract registration.
-- [ ] The staging service is stopped, and test Shape Shifter has its earlier address.
-- [ ] The phase plan's Phase 2 and Phase 3 entries reflect the results.
-- [ ] No addresses, chosen port numbers, or credentials are recorded.
+- [x] Both acceptance criteria have recorded results.
+- [x] `V-1`–`V-10` have been run, with date and outcome recorded.
+- [x] Shape Shifter and the operator script work in staging and production, and neither environment answers from outside.
+- [x] The documented rollback was exercised in staging without exposing the service or opening contract registration.
+- [x] The staging service is stopped, and test Shape Shifter has its earlier address.
+- [x] The phase plan's Phase 2 and Phase 3 entries reflect the results.
+- [x] No addresses, chosen port numbers, or credentials are recorded.
 
 ## Risks And Open Questions
 

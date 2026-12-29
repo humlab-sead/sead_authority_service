@@ -26,7 +26,7 @@ One-time per host.
 - [ ] PostgreSQL reachable from the container. Use `host.docker.internal` when PostgreSQL runs on the deployment host.
 - [ ] `pg_trgm` extension available in the target database.
 - [ ] Free host port for the instance. The default is `8024`; the application listens on `8000` inside the container. Two environments on one host need distinct ports and separate deployment accounts.
-- [ ] TLS terminated at NGINX or another reverse proxy. The service itself serves plain HTTP.
+- [ ] No proxy route or firewall rule exposes the service. See [Network Access](OPERATIONS.md#network-access).
 
 ---
 
@@ -148,6 +148,7 @@ make restart
 - [ ] `make status` shows the container running.
 - [ ] `make logs` and `~/container/logs/` show no startup error.
 - [ ] `systemctl --user status sead-authority-service` is active when the unit is installed.
+- [ ] If the port, published address, firewall, NGINX, DNS names, or host changed: the [checks after a routing change](OPERATIONS.md#checks-after-a-routing-change) pass and are recorded. The deployment is not complete while a test location or client is unavailable.
 
 A failing classifier configuration error names the first unconfigured key. Fix the mounted `entities.yml` or the image version; do not work around it by disabling the check.
 
@@ -155,9 +156,11 @@ A failing classifier configuration error names the first unconfigured key. Fix t
 
 ## 9. Rollback
 
-- [ ] Set `SEAD_AUTHORITY_IMAGE_TAG` in `~/container/.env` to the previous tag.
+- [ ] Set `SEAD_AUTHORITY_IMAGE_TAG` in `~/container/.env` to the previous tag. Use a release tested in staging with the current configuration.
+- [ ] Keep the firewall and `SIMS_CONTRACT_REGISTRATION_TOKEN` unchanged, and the port unless the rollback reverses a port change.
 - [ ] Run `make pull`, then `make restart`, then `make healthcheck`.
 - [ ] Confirm `GET /reconcile` and `GET /identity/capabilities` respond as before the deployment.
+- [ ] If the rollback changes routing: the [checks after a routing change](OPERATIONS.md#checks-after-a-routing-change) pass and are recorded. If the service can be reached from outside, run `make down` first and investigate afterwards.
 
 Schema changes are not rolled back by an image rollback. Restore the database schema through the approved database process when a release changed it.
 
