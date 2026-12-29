@@ -25,6 +25,9 @@ from src.identity.models import (
 )
 from src.identity.service import BindingSetStateConflict, IdentityBatchConflict, IdentityBindingConflict
 from src.identity.types import BindingSetState, ChangeOutcome
+from tests.conftest import API_HEADERS
+
+pytestmark = pytest.mark.usefixtures("api_caller")
 
 NOW = datetime(2026, 4, 4, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -131,7 +134,7 @@ def _make_client(svc: MagicMock) -> TestClient:
     app.dependency_overrides[get_identity_service] = lambda: svc
     app.dependency_overrides[get_config_dep] = lambda: MagicMock()  # pylint: disable=unnecessary-lambda
     app.dependency_overrides[get_identity_policy] = lambda: _make_policy_mock()  # pylint: disable=unnecessary-lambda
-    return TestClient(app)
+    return TestClient(app, headers=API_HEADERS)
 
 
 # ---------------------------------------------------------------------------

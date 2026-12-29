@@ -16,6 +16,7 @@ from src.identity_backfill import policy_check
 from src.identity_backfill.entity_set import EntitySet, TrackedEntity, load_entity_set
 from src.identity_backfill.policy_check import check_policy, parse_capabilities, read_policy_file
 from src.scripts.check_identity_policy import main
+from tests.conftest import API_HEADERS
 
 CREATE_ONLY = ("sample_group", "sample", "dataset", "submission")
 
@@ -163,7 +164,7 @@ def _serve_policy(monkeypatch: pytest.MonkeyPatch) -> Callable[[Path], list[str]
 
     def serve(path: Path) -> list[str]:
         monkeypatch.setitem(app.dependency_overrides, get_identity_policy, lambda: IdentityPolicy(policy_path=path))
-        client = TestClient(app)
+        client = TestClient(app, headers=API_HEADERS)
         urls: list[str] = []
 
         def get(url: str, **_kwargs: object):
@@ -176,6 +177,7 @@ def _serve_policy(monkeypatch: pytest.MonkeyPatch) -> Callable[[Path], list[str]
     return serve
 
 
+@pytest.mark.usefixtures("api_caller")
 class TestRunningService:
     def test_capabilities_give_the_same_findings_as_the_file(
         self, tmp_path: Path, serve_policy: Callable[[Path], list[str]], capsys: pytest.CaptureFixture[str]

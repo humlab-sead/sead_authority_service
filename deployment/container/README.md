@@ -121,14 +121,118 @@ for example `make pull DEPLOY_DIR=~/container-dev`.
 
 ### Separate staging instance on the same host
 
-Run a second staging instance as a separate rootless deployment user, such as
-`test-authority-service.sead.se`. Use that account's own `~/container`, set
-`SEAD_AUTHORITY_ENVIRONMENT=staging` and
-`SEAD_AUTHORITY_IMAGE_TAG=staging`, and provide staging database credentials
-and config. Set the container UID/GID to that account's IDs and choose a free
-host port distinct from the other instances. Then follow the setup, pull,
-lifecycle, and boot steps below. See the
-[Operations Guide](../../docs/OPERATIONS.md) for the same-host port rule.
+Staging is a disposable instance. Create it for a test and remove it afterwards.
+It runs under its own rootless account, `test-authority-service.sead.se`, with
+its own identity database. It must never use the shared identity database. Do not
+run `make service-enable` for it, because it must not start at boot.
+
+Run these commands in one shell on the deployment host, from the checkout root:
+
+```bash
+STAGING_USER=test-authority-service.sead.se
+as_staging() { (cd / && sudo -u "$STAGING_USER" -H bash -c "cd ~; export XDG_RUNTIME_DIR=/run/user/\$(id -u); $1"); }
+# Succeeds only if the running staging container publishes $STAGING_PORT.
+staging_runs() { [ -n "$STAGING_PORT" ] && as_staging "podman ps --filter name=sead-authority-service --format '{{.Ports}}'" | grep -q ":$STAGING_PORT->"; }
+```
+
+**1. Prepare the account.** Stop if its `~/container` already exists.
+
+```bash
+sudo loginctl enable-linger "$STAGING_USER"
+deployment/scripts/sync-to-deploy "$STAGING_USER"
+as_staging 'podman info --format "{{.Host.Security.Rootless}}"'    # must print true
+```
+
+**2. Create the identity database and the settings.** Replace `<release tag>`
+with the published tag to test. The database gets no published port; the service
+finds it by container name on the `container_default` network.
+
+```bash
+as_staging 'bash -s' <<'SH'
+set -eu; umask 077
+printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 16)" > identity-test.env
+. ./identity-test.env
+podman network create container_default
+podman run -d --name identity-test-db --network container_default --env-file identity-test.env docker.io/library/postgres:18
+until podman exec identity-test-db pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done
+podman exec -i identity-test-db psql -X -q -U postgres -v ON_ERROR_STOP=1 <<SQL
+create role sead_authority login password '$POSTGRES_PASSWORD';
+create database sead_identity_test;
+SQL
+set_env() { sed -i "s|^$1=.*|$1=$2|" container/.env; grep -q "^$1=" container/.env || echo "$1=$2" >> container/.env; }
+set_env SEAD_AUTHORITY_ENVIRONMENT staging
+set_env SEAD_AUTHORITY_IMAGE_TAG '<release tag>'
+set_env SEAD_AUTHORITY_CONTAINER_UID "$(id -u)"
+set_env SEAD_AUTHORITY_CONTAINER_GID "$(id -g)"
+P=SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE
+set_env ${P}_HOST identity-test-db
+set_env ${P}_PORT 5432
+set_env ${P}_DBNAME sead_identity_test
+set_env ${P}_USER sead_authority
+set_env ${P}_PASSWORD "$POSTGRES_PASSWORD"
+set_env SIMS_CONTRACT_REGISTRATION_TOKEN "$(openssl rand -hex 32)"
+openssl rand -hex 32 > api-token    # token of the shape-shifter caller, used only in staging
+set_env API_TOKEN_SHA256_SHAPE_SHIFTER "$(printf %s "$(cat api-token)" | sha256sum | cut -d' ' -f1)"
+SH
+schema/build_identity_sql.sh | as_staging 'podman exec -i identity-test-db psql -X -q -U postgres -d sead_identity_test'
+echo "insert into sead_identity.internal_id_allocators (entity_type, next_internal_id) values ('site', 1000)" \
+  | as_staging 'podman exec -i identity-test-db psql -X -q -U postgres -d sead_identity_test'
+```
+
+Then edit `~/container/.env` as the staging account:
+
+- `SEAD_AUTHORITY_PORT`: a free host port. The example value is the production
+  default. `ss -ltn` lists the ports in use.
+- `SEAD_AUTHORITY_OPTIONS_DATABASE_*`: the SEAD database, with a role that cannot
+  write there.
+- Leave the LLM and GeoNames placeholders unless the test needs those services.
+
+Do not copy the production registration token, any production caller token or hash,
+or any production identity setting. Test clients use the token in `~/api-token` as
+`SHAPE_SHIFTER_AUTHORITY_SERVICE_TOKEN`. For the other callers, see
+[Caller Access](../../docs/OPERATIONS.md#caller-access).
+
+**3. Start the service.** Set `STAGING_PORT` again after each port change.
+
+```bash
+STAGING_PORT=$(as_staging "sed -n 's/^SEAD_AUTHORITY_PORT=//p' container/.env")
+ss -ltnH "sport = :$STAGING_PORT"    # must print nothing; otherwise choose another port
+as_staging 'cd container && make pull && make up'
+as_staging 'cd container && make healthcheck && make status'    # repeat until the health check passes
+```
+
+A passing health check does not prove that staging answered, because another
+service may use the port. Before you send a request that writes identity data,
+confirm the database and the port:
+
+```bash
+as_staging "grep -E '^SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_(HOST|DBNAME)=' container/.env"    # identity-test-db, sead_identity_test
+as_staging 'podman port identity-test-db'    # must print nothing
+staging_runs && echo "staging runs on the chosen port"
+```
+
+To create one test binding set:
+
+```bash
+staging_runs && TOKEN=$(as_staging 'cat api-token')
+staging_runs && BINDING_SET=$(curl -fsS "http://127.0.0.1:$STAGING_PORT/identity/resolve" -H @<(printf 'Authorization: Bearer %s' "$TOKEN") -H 'Content-Type: application/json' -d '{
+  "scope_name": "sead://admin", "run_id": "staging-check", "submission_name": "staging check",
+  "requests": [{"entity_type": "site", "primary_signal": {"identity_type": "business_key", "identity_value": "site_name=Staging check"}}]
+}' | python3 -c 'import json, sys; print(json.load(sys.stdin)["binding_set"]["binding_set_uuid"])')
+```
+
+Choosing or changing the port is a routing change. Run the
+[checks after a routing change](../../docs/OPERATIONS.md#checks-after-a-routing-change).
+
+**Stop or remove it.** `make down` stops the service and keeps the database;
+`podman start identity-test-db` followed by `make up` starts both again. The
+commands below delete the disposable identity data and the staging settings.
+Point any test client back to its earlier address first.
+
+```bash
+as_staging 'cd container && make down; podman rm -fv identity-test-db; podman network rm container_default; rm -rf ~/container ~/identity-test.env ~/api-token; rm -f ~/.config/systemd/user/sead-authority-service.service'
+sudo loginctl disable-linger "$STAGING_USER"
+```
 
 ## Pull or build the image
 
