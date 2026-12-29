@@ -50,7 +50,7 @@ No proxy route is approved. Do not add one in NGINX or elsewhere.
 
 A routing change is any change to the port, published address, firewall, NGINX, DNS names, or the host. After a port change, set the new port in `SHAPE_SHIFTER_RECONCILIATION_SERVICE_URL` and `SHAPE_SHIFTER_SIMS_SERVICE_URL` in the Shape Shifter account's `~/config/backend.env`, and run `make restart` in its `~/container`. Shape Shifter reads these settings only when its container is created. After a deployment that includes one, and after every rollback of one, run and record all three checks below. The deployment is not complete while a test location or client is unavailable.
 
-1. **Outside test.** Run it from a host on the organization network, and from a device outside that network without VPN:
+1. **Outside test.** Run it from a host on the organization network, and from a device outside that network without VPN. The [outside test runbook](OUTSIDE_TEST.md) has ready-to-paste commands for Linux and for Windows 11, which also evaluate the result. The same test in short form:
 
    ```bash
    PORT=<port>

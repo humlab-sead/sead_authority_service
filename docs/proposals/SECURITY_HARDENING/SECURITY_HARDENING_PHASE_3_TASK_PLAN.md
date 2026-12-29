@@ -6,7 +6,7 @@
 
 **Goal:** Require caller credentials and operation grants without changing SIMS or reconciliation contracts.
 
-**Readiness:** Validated, 2026-12-29. The maintainer approved the [decisions](#decisions) on caller grants, health-check exceptions, and secret handling the same day. The enforcement design was tried against the application during planning. Implementation started 2026-12-29: Areas 1–3, `T4.1` and the staging validation (`T4.2`) are done. Shape Shifter 2.19.0 sends the token. Authority Service v2.5.0 contains the enforcement and runs in production since the same day. The rest of the production check (`T4.3`) and the final records (`T4.4`) remain.
+**Readiness:** Validated, 2026-12-29. The maintainer approved the [decisions](#decisions) on caller grants, health-check exceptions, and secret handling the same day. The enforcement design was tried against the application during planning. Implementation started 2026-12-29: Areas 1–3, `T4.1` and the staging validation (`T4.2`) are done. Shape Shifter 2.19.0 sends the token. Authority Service v2.5.0 contains the enforcement and runs in production since the same day. The production check (`T4.3`) passed the same day. The final records (`T4.4`) remain.
 
 **Sources:** [approved proposal](./SECURITY_HARDENING.md) (`P-AC-2`, `P-AC-3`, `P-AC-6`, `P-AC-9`, `P-AC-10`), [phase plan](./SECURITY_HARDENING_PHASE_PLAN.md) (Phase 3, `VM-3`, `VM-4`), and the completed [Phase 1](./SECURITY_HARDENING_PHASE_1_TASK_PLAN.md) and [Phase 2](./SECURITY_HARDENING_PHASE_2_TASK_PLAN.md) task plans.
 
@@ -15,7 +15,7 @@
 - Pull requests and releases in two repositories: this one and `sead_shape_shifter`.
 - An operator on the deployment host with `sudo` to the Authority Service, staging, and Shape Shifter accounts.
 - The disposable staging instance and its identity database from Phase 2.
-- The two operators, to receive their tokens and test the script.
+- The operator, to receive a token and test the script. There is one operator for now; see the decision in `T4.3`.
 
 **Constraints:**
 
@@ -252,7 +252,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
   * **Validation:** `V-7`, `V-8`.
   * **Result, 2026-12-29:** Passed with the `staging` image of `9e63908` and Shape Shifter 2.19.0; see [Results](#results). Afterwards staging was stopped and test Shape Shifter got its earlier addresses back. It keeps a read-only connection to SEAD for change request dry runs.
 
-* [ ] `T4.3` **Change:** Roll out to production.
+* [x] `T4.3` **Change:** Roll out to production.
   * **Target:** Production Shape Shifter and Authority Service.
   * **Implementation:** In this order:
     1. Deploy the Shape Shifter release with its token set. Confirm that it still works; the current service ignores the header.
@@ -261,7 +261,8 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
     4. Deploy the enforcing release and run `V-10`.
   * **Constraints:** Do not start step 4 while any client in the matrix is untested. If a client fails afterwards, correct its token or configuration; do not deploy an older release.
   * **Validation:** `V-10`.
-  * **Progress, 2026-12-29:** Shape Shifter 2.19.0 with its token, and then Authority Service v2.5.0 with the `api_access` block, run in production. One operator has a token. `V-10` has passed in part; see [Production results](#production-results). This task stays open for the outside test, the second operator, and a `binding-set` request that returns a binding set.
+  * **Progress, 2026-12-29:** Shape Shifter 2.19.0 with its token, and then Authority Service v2.5.0 with the `api_access` block, run in production. One operator has a token. `V-10` has passed; see [Production results](#production-results). The outside test passed from both locations the same day, and `binding-set` returned the first binding set in production.
+  * **Decision, 2026-12-29:** The maintainer decided that there is only one operator for now, so `V-10` does not need a second one. The entry `sims-operator-2` stays in `config.yml` without a hash, so the service refuses that caller. Before a second operator starts, issue a token as "Caller Access" in `docs/OPERATIONS.md` describes, and run the operator commands with it.
 
 * [ ] `T4.4` **Change:** Record the results.
   * **Target:** This document; Phase 3 and Phase 4 readiness in the phase plan; `R-1`, `R-5`, and `R-6` in the Phase 1 risk record.
@@ -321,7 +322,7 @@ Released in Authority Service v2.5.0 and Shape Shifter 2.19.0. Most checks ran i
 | `V-7` | 2026-12-29 | Pass: 48 passed, none skipped, twice in a row on one disposable database with the current identity policy. An earlier run the same day failed and hung, with and without this phase's changes. The service tests expected automatic confirmation, which `46384e9` turned off, and used the connection pool from another event loop. They now confirm binding sets explicitly and share the pool's event loop. The database was set up with a temporary copy of the helper script, because of the `setup` problem listed below. Repeated the same day on the files of `9e63908`: 48 passed, none skipped |
 | `V-8` | 2026-12-29 | Pass, all eight items; see [Staging results](#staging-results) |
 | `V-9` | 2026-12-29 | Pass. Requests without a token are `/is_alive`, the outside test, and the release checklist's check that such requests get 401 |
-| `V-10` | 2026-12-29 | Incomplete: everything that was run passed, but three parts remain; see [Production results](#production-results) |
+| `V-10` | 2026-12-29 | Pass; see [Production results](#production-results) |
 
 The service was also run locally on a loopback port with the disposable database. Requests without a token got 401, and an operator token got 403 from `/reconcile`. The operator script read the capabilities and scopes, and Shape Shifter's clients read the capabilities and reconciled a site. The logs contained no token and no query text. This does not replace `V-8`.
 
@@ -347,17 +348,18 @@ Found during implementation, and not changed because they are outside the named 
 
 #### Production results
 
-`V-10` ran in part on 2026-12-29, with reads only, on the deployment host. The service ran v2.5.0, and its `config.yml` equals the file of that release.
+`V-10` ran on 2026-12-29, with reads only. Everything except the outside test ran on the deployment host. The service ran v2.5.0, and its `config.yml` equals the file of that release.
 
 | Part | Outcome |
 |---|---|
 | Requests without a token | Pass. `/is_alive` gives 200. `/docs`, `/openapi.json`, `/reconcile`, `/identity/capabilities`, and `/identity/scopes` give 401. |
 | Shape Shifter check | Pass. All three requests give 200 with Shape Shifter's own token, and reconciliation is ready. |
-| Operator commands, first operator | `capabilities` and `scopes` pass. `binding-set` got past the token and grant checks, but was tried only with a UUID that does not exist, so it gave 404. |
+| Operator commands, first operator | Pass. `capabilities` and `scopes` work. `binding-set` gave 404 for a UUID that does not exist, and later returned the first binding set in production, which the identity cutover in `sead_shape_shifter` (phase 7, `T5.1`) created the same day. |
 | Operator token on other paths | Pass. `/reconcile`, `/docs`, and `/identity/scope-contracts` give 403. |
 | Log | The startup log has no warning about a caller. Each refusal is logged with its reason. The operator token is not in the log. |
-| Operator commands, second operator | Not run. This operator has no token, so the caller is disabled. |
-| Outside test, both locations | Not run after this rollout. |
+| Operator commands, second operator | Not needed: there is one operator for now (`T4.3`). The caller `sims-operator-2` has no token hash and is disabled. |
+| Outside test, organization network | Pass, 2026-12-29, with the [outside test runbook](../../OUTSIDE_TEST.md). The service port gave no response on the three public names and on the internal name. Ports 80 and 443 answered 404 on the public names, not the service, and the SSH control on the internal name answered. |
+| Outside test, outside that network without VPN | Pass, 2026-12-29, with the same runbook. The service port gave no response on the three public names. Ports 80 and 443 answered 404, not the service. |
 
 Limits of the change request run:
 
@@ -384,16 +386,16 @@ Limits of the change request run:
 | Area 1 | Done, released in v2.5.0 | None | `V-1`, `V-2` pass |
 | Area 2 | Done, released in v2.5.0 | None | `V-4` passes |
 | Area 3 | Done | Header format from `T1.2` | `V-5`, `V-6` pass; Shape Shifter 2.19.0 contains `T3.1` |
-| Area 4 | In progress | Areas 1–3 | `T4.1` and `T4.2` are done. `T4.3`: v2.5.0 runs in production and `V-10` has passed in part. `T4.4` remains |
+| Area 4 | In progress | Areas 1–3 | `T4.1`–`T4.3` are done: v2.5.0 runs in production and `V-10` has passed. `T4.4` remains |
 
 ## Definition Of Done
 
 - [x] `D-8`–`D-10` have an approver and a date.
 - [ ] All three acceptance criteria have recorded results.
-- [ ] `V-1`–`V-10` have been run, with date and outcome recorded.
+- [x] `V-1`–`V-10` have been run, with date and outcome recorded.
 - [x] SIMS and reconciliation regressions pass for authorized callers.
 - [x] Rotation and revocation have been tried in staging with the documented procedure.
-- [ ] Production Shape Shifter and both operators work with their own tokens.
+- [x] Production Shape Shifter and the operator work with their own tokens.
 - [x] The rollback text excludes releases without caller authentication.
 - [x] The staging instance is stopped, and test Shape Shifter has its earlier addresses.
 - [ ] Documentation, the phase plan, and the risk record match the results.
