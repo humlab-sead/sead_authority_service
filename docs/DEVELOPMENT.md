@@ -17,7 +17,7 @@ This guide covers everything a developer needs to set up, run, modify, and valid
 - PostgreSQL — required for integration tests and local reconciliation against real SEAD data
 - Ollama — required for LLM integration tests using local models
 - OpenAI / Anthropic API key — required for cloud LLM strategies
-- OpenRefine — required to test the reconciliation API end-to-end via the UI (`make dev-serve`)
+- OpenRefine — started by `make dev-serve`, but it cannot connect to the service, because it does not send a caller token
 
 ---
 
@@ -93,7 +93,7 @@ scripts/verify_sims_identity_candidates.sh dump --yes
 # Or load the source connection variables from a private shell environment file:
 scripts/verify_sims_identity_candidates.sh dump --yes --env-file ./tmp/.env.sims.verify
 scripts/verify_sims_identity_candidates.sh setup
-scripts/verify_sims_identity_candidates.sh bootstrap site
+scripts/verify_sims_identity_candidates.sh bootstrap all
 scripts/verify_sims_identity_candidates.sh credentials
 ```
 
@@ -109,9 +109,11 @@ Authority schema object ownership. It also installs the `unaccent` and
 `pg_trgm` extensions required by the Authority schema when they are absent.
 The role has no password and exists only inside the disposable container.
 The `--env-file` option sources the selected file for that dump command; keep
-it out of Git and restrict it to owner-only access. `bootstrap site` creates
-materialized SIMS identities for existing SEAD site rows and initializes the
-site ID allocator in the disposable database. The default archive is stored under
+it out of Git and restrict it to owner-only access. `bootstrap all` creates
+materialized SIMS identities for existing SEAD site, sample, and dataset rows
+and initializes their ID allocators in the disposable database. Run it before
+the tests: they leave SIMS IDs that SEAD does not have, and `bootstrap` then
+stops with an error. The default archive is stored under
 `$XDG_CACHE_HOME/sead-authority-service/`, or `~/.cache/sead-authority-service/` when
 `XDG_CACHE_HOME` is unset. It can contain sensitive database rows, so only
 create it from a source you are authorized to copy and remove it when no
@@ -186,12 +188,22 @@ All supported commands are defined in `Makefile`.
 ```bash
 make serve           # uvicorn on http://localhost:8000 with --reload
 make debug-serve     # same, with --log-level debug
-make dev-serve       # uvicorn :8000 + OpenRefine :3333 (backgrounded)
+make dev-serve       # uvicorn :8000 + OpenRefine :3333 (backgrounded); OpenRefine cannot connect, see below
 make dev-stop        # graceful stop of both processes
 make dev-kill        # forceful kill of both processes
 ```
 
-API docs are available at `http://localhost:8000/docs` when the service is running.
+#### Send requests to a local service
+
+Every request except `GET /is_alive` needs the token of a configured caller, also in development. OpenRefine does not send one, so it cannot use the service. To send requests yourself, create a token and add its hash to your local `.env`, then restart the service:
+
+```bash
+(umask 077; mkdir -p tmp; openssl rand -hex 32 > tmp/api-token)
+echo "API_TOKEN_SHA256_SHAPE_SHIFTER=$(printf %s "$(cat tmp/api-token)" | sha256sum | cut -d' ' -f1)" >> .env
+curl -H @<(printf 'Authorization: Bearer %s' "$(cat tmp/api-token)") http://localhost:8000/reconcile
+```
+
+This uses the `shape-shifter` caller from `config/config.yml`. The API docs at `/docs` need the `service_info` grant, which no caller has by default. See [Caller Access](OPERATIONS.md#caller-access) for all grants.
 
 ### Testing
 
@@ -270,7 +282,7 @@ See [DESIGN.md](DESIGN.md) for the full architecture and invariant rationale.
    git checkout -b feature/my-feature
    ```
 
-2. **Make changes.** Run `make serve` and test locally. For reconciliation UI testing, use `make dev-serve` with OpenRefine pointed at `http://localhost:8000/reconcile`.
+2. **Make changes.** Run `make serve` and test locally. To call the API, [send a caller token](#send-requests-to-a-local-service).
 
 3. **Run targeted tests** for the changed area. Run `make test` when the change crosses layers.
 

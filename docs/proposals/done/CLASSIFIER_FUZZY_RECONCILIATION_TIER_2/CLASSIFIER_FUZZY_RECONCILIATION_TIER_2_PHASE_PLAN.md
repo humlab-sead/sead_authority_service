@@ -20,7 +20,7 @@ This plan covers pre-limit ambiguity detection, optional parent context, thirtee
 - Phase 1's pre-limit duplicate detection and unscoped compatibility are implemented and validated locally, including weighted same-label eligibility in isolated PostgreSQL.
 - The configured path currently registers `simple` classifiers. The proposal adds the `lookup` marker and optional `scope_columns` without adding per-entity strategies.
 - The existing `method` alternate-identity query returns the configured `method_id` and exposes `method_abbreviation` as its property identifier. Both must remain usable.
-- The [reconciliation type inventory](../../RECONCILIATION_TYPE_INVENTORY.md) is available locally. For Phase 2 parity, the deployment input will be a release candidate produced by the existing container setup in an isolated directory.
+- The [reconciliation type inventory](../../../RECONCILIATION_TYPE_INVENTORY.md) is available locally. For Phase 2 parity, the deployment input will be a release candidate produced by the existing container setup in an isolated directory.
 
 ## Phase Plan
 

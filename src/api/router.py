@@ -338,7 +338,7 @@ async def reconcile(request: Request, config: Config = Depends(get_config_depend
         # Handle form-encoded data (what OpenRefine sends)
         if "application/x-www-form-urlencoded" in content_type:
             form_data = await request.form()
-            logger.info(f"Form data keys: {list(form_data.keys())}")
+            logger.info(f"Form data has a 'queries' field: {'queries' in form_data}")
             queries_str: UploadFile | str | None = form_data.get("queries")
             assert isinstance(queries_str, (str)), "Invalid 'queries' field type in form data"
             if queries_str:
@@ -382,7 +382,7 @@ async def reconcile(request: Request, config: Config = Depends(get_config_depend
                 validated_query = ReconQuery.model_validate(query_data)
                 validated_queries[query_id] = validated_query
             except Exception as e:  # pylint: disable=broad-exception-caught
-                logger.error(f"Invalid query {query_id}: {e}")
+                logger.error(f"Invalid query {query_id}: {type(e).__name__}")
                 return JSONResponse({"error": f"Invalid query {query_id}: {str(e)}"}, status_code=400)
 
         # Convert Pydantic objects back to dict for compatibility with existing reconcile_queries function
@@ -399,7 +399,7 @@ async def reconcile(request: Request, config: Config = Depends(get_config_depend
         logger.info("Unsupported reconciliation type: {}", exc)
         return JSONResponse({"error": str(exc)}, status_code=422)
     except Exception as e:  # pylint: disable=broad-exception-caught
-        logger.exception(f"Exception in reconcile endpoint: {e}", exc_info=True)
+        logger.exception(f"Exception in reconcile endpoint: {type(e).__name__}")
         return JSONResponse({"error": f"Server error: {str(e)}"}, status_code=500)
 
 
@@ -661,8 +661,8 @@ async def flyout_entity(id: str = "", config: Config = Depends(get_config_depend
         result: dict[str, Any] = await suggest.render_flyout_preview(id)
         return JSONResponse(result)
     except ValueError as e:  # pylint: disable=broad-exception-caught
-        logger.warning(f"Invalid flyout request: {e}")
+        logger.warning(f"Invalid flyout request: {type(e).__name__}")
         return JSONResponse({"error": str(e)}, status_code=400)
     except Exception as e:  # pylint: disable=broad-exception-caught
-        logger.exception(f"Error in flyout_entity: {e}")
+        logger.exception(f"Error in flyout_entity: {type(e).__name__}")
         return JSONResponse({"error": str(e)}, status_code=500)
