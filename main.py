@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
 # Force import of strategies to register them
+from src.api.caller_auth import CallerAuthMiddleware, CallerPolicy
 from src.api.identity_router import identity_router
 from src.api.router import router
 from src.configuration import ConfigProvider, get_config_provider, setup_config_store, shutdown_connection_pool
@@ -14,10 +15,11 @@ from src.strategies.configured_classifier import initialize_classifiers
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     try:
         logger.info("Starting up application...")
         await setup_config_store()
+        application.state.caller_policy = CallerPolicy.from_config()
 
         # Verify configuration is working
         provider: ConfigProvider = get_config_provider()
@@ -45,6 +47,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="SEAD Entity Reconciliation Service", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# Added last, so that it runs first: a refused request reaches nothing else.
+app.add_middleware(CallerAuthMiddleware)
 
 app.include_router(router)
 app.include_router(identity_router)

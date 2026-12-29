@@ -247,6 +247,7 @@ Set these in `.env` (root) or via environment before starting the service:
 | `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PORT`     | `nnnn`                      | Identity DB port     |
 | `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PASSWORD` | (secret)                    | Identity DB password |
 | `CONFIG_FILE`                            | `./config/config.yml`       | Config file path |
+| `API_TOKEN_SHA256_*`                     | (64 hexadecimal characters) | Hashes of the API callers' tokens. Every identity request needs a caller token and the grant for its operation; see [Caller Access](../OPERATIONS.md#caller-access). |
 | `SIMS_CONTRACT_REGISTRATION_TOKEN`       | (secret)                    | Token that a caller sends in `X-SIMS-Caller-Token` when it registers provider-scope contracts. The matching caller entry lives under `identity.contract_registration.callers` in `config/config.yml`. An unset token keeps the caller disabled and registration closed. |
 
 The identity module has its own connection pool, opened by `setup_config_store()` from `options:identity_database` and used through `get_identity_connection()`. The setting is required, and the service does not start without a reachable identity database. It may name the same database as `options:database`.
@@ -391,6 +392,8 @@ Do not copy this file to a host, and do not run `sync-to-deploy --sync-config`, 
    uv run python -m src.scripts.check_identity_policy --policy-file <path>    # another file
    uv run python -m src.scripts.check_identity_policy --url <service URL>     # running service
    ```
+
+   `--url` sends no token, so it cannot read a service that requires [caller tokens](../OPERATIONS.md#caller-access). Check that service's mounted policy file with `--policy-file` instead.
 
    | Code | Meaning |
    |---|---|

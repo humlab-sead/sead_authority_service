@@ -56,6 +56,7 @@ Edit `~/container/.env` and keep mode `0600`.
 - [ ] `SEAD_AUTHORITY_CONTAINER_UID` and `SEAD_AUTHORITY_CONTAINER_GID` set to `id -u` and `id -g` of the deployment account.
 - [ ] `SEAD_AUTHORITY_OPTIONS_DATABASE_*` set for the target database.
 - [ ] `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*` set for the database that holds `sead_identity`. The service does not start without them. The identity backup and restore scripts read these too.
+- [ ] `API_TOKEN_SHA256_*` set to the token hash of each approved caller. A caller without a hash is refused.
 - [ ] `LLM_PROVIDER` and that provider's settings set when LLM-backed strategies are enabled.
 - [ ] `GEONAMES_USERNAME` set when GeoNames lookups are used.
 - [ ] No credentials committed to the repository.
@@ -68,6 +69,7 @@ Edit `~/container/.env` and keep mode `0600`.
 
 - [ ] `config.yml`, `entities.yml`, and `prompts.yml` are present.
 - [ ] `config.yml` has the `options:identity_database` block.
+- [ ] `config.yml` has the `api_access` block. Without it, the service refuses every caller. See [Caller Access](OPERATIONS.md#caller-access).
 - [ ] `identity_policy.yml` is present. `GET /identity/capabilities` and `POST /identity/resolve` fail with `FileNotFoundError` when it is missing.
 - [ ] The mounted `entities.yml` sets `reconciliation: simple` for every classifier registered by the image tag being deployed. The current inventory is 45 entries.
 - [ ] `options:reconciliation:label_threshold` and `options:reconciliation:description_threshold` in `config.yml` are numbers greater than 0 and at most 1.
@@ -142,9 +144,17 @@ make restart
 ## 8. Post-deployment verification
 
 - [ ] `make healthcheck` returns `{"status":"alive"}`.
-- [ ] `curl -fsS http://localhost:8024/reconcile/readiness?type=site` reports `ready: true`.
-- [ ] `GET /reconcile` returns the manifest without an error.
-- [ ] `GET /identity/capabilities` returns the configured entity list rather than HTTP 500.
+- [ ] The [Shape Shifter test](OPERATIONS.md#checks-after-a-routing-change) passes. It sends Shape Shifter's token and checks the manifest, `ready: true` for sites, and the identity capabilities.
+- [ ] The operator script commands in [Network Access](OPERATIONS.md#network-access) succeed with an operator token.
+- [ ] Requests without a token are refused. This prints `401` four times:
+
+  ```bash
+  for path in /docs /openapi.json /reconcile /identity/capabilities; do
+    curl -sS -o /dev/null -w '%{http_code}\n' "http://localhost:8024$path"
+  done
+  ```
+
+- [ ] The startup log has no `Ignoring API caller entry` or `every caller is refused` warning.
 - [ ] `make status` shows the container running.
 - [ ] `make logs` and `~/container/logs/` show no startup error.
 - [ ] `systemctl --user status sead-authority-service` is active when the unit is installed.
@@ -156,10 +166,10 @@ A failing classifier configuration error names the first unconfigured key. Fix t
 
 ## 9. Rollback
 
-- [ ] Set `SEAD_AUTHORITY_IMAGE_TAG` in `~/container/.env` to the previous tag. Use a release tested in staging with the current configuration.
-- [ ] Keep the firewall and `SIMS_CONTRACT_REGISTRATION_TOKEN` unchanged, and the port unless the rollback reverses a port change.
+- [ ] Set `SEAD_AUTHORITY_IMAGE_TAG` in `~/container/.env` to the previous tag. Use a release tested in staging with the current configuration. Never use a release without caller authentication; if there is no other earlier release, run `make down` and fix the problem in a new release.
+- [ ] Keep the firewall, the `api_access` block, `API_TOKEN_SHA256_*`, and `SIMS_CONTRACT_REGISTRATION_TOKEN` unchanged, and the port unless the rollback reverses a port change.
 - [ ] Run `make pull`, then `make restart`, then `make healthcheck`.
-- [ ] Confirm `GET /reconcile` and `GET /identity/capabilities` respond as before the deployment.
+- [ ] Confirm that the [Shape Shifter test](OPERATIONS.md#checks-after-a-routing-change) passes.
 - [ ] If the rollback changes routing: the [checks after a routing change](OPERATIONS.md#checks-after-a-routing-change) pass and are recorded. If the service can be reached from outside, run `make down` first and investigate afterwards.
 
 Schema changes are not rolled back by an image rollback. Restore the database schema through the approved database process when a release changed it.

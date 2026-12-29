@@ -32,6 +32,7 @@ from src.identity.policy import IdentityPolicy
 from src.identity.repository import ResolveBatchRepository
 from src.identity.service import BindingSetStateConflict, IdentityBatchConflict, IdentityBindingConflict, IdentityService
 from src.identity.types import BindingMethod, BindingSetState, ChangeOutcome, IdentityType, TrackedIdentityState
+from tests.conftest import API_HEADERS
 
 # ---------------------------------------------------------------------------
 # Skip guard
@@ -42,7 +43,7 @@ _SKIP_REASON = (
     "Set SIMS_INTEGRATION_DB=1 and configure tests/config/config.yml to enable."
 )
 _RUN_INTEGRATION = os.environ.get("SIMS_INTEGRATION_DB", "0") == "1"
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("api_caller")]
 
 
 def skip_without_db(fn):
@@ -665,7 +666,7 @@ class TestApprovedExistingAggregateId:
         previous_service_override = app.dependency_overrides.get(get_identity_service)
         app.dependency_overrides[get_identity_service] = lambda: service
         try:
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=API_HEADERS) as client:
                 first_response = await client.post(
                     "/identity/resolve",
                     json={

@@ -7,7 +7,7 @@ FastAPI service implementing the [OpenRefine Reconciliation API](https://reconci
 
 ## Features
 
-- OpenRefine Reconciliation API — compatible with OpenRefine and any client implementing the spec
+- OpenRefine Reconciliation API — for clients that implement the spec and can send a caller token
 - Entity reconciliation for sites, taxa, methods, bibliographic references, and more
 - Trigram fuzzy search backed by PostgreSQL `pg_trgm`
 - Optional LLM-assisted candidate validation (OpenAI, Anthropic, Ollama)
@@ -28,7 +28,7 @@ cp deployment/container/.env.example .env   # fill in DB credentials
 make serve
 ```
 
-The service is available at `http://localhost:8000`. Connect OpenRefine by adding a standard service at `http://localhost:8000/reconcile`.
+The service is available at `http://localhost:8000`. Every request except `GET /is_alive` needs a caller token; see [Send requests to a local service](docs/DEVELOPMENT.md#send-requests-to-a-local-service). OpenRefine cannot connect, because it does not send a token.
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for full local setup, configuration, and workflow guidance.
 
@@ -52,7 +52,7 @@ for operator procedures.
 | `/identity/binding-sets/{uuid}` | GET | Binding set status |
 | `/identity/scopes` | GET | List source scopes |
 
-Interactive API docs: `http://localhost:8000/docs`
+Interactive API docs: `/docs`, for an HTTP client whose caller has the `service_info` grant. A browser cannot open it directly, because it does not send a token.
 
 ## Documentation
 

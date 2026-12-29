@@ -15,6 +15,9 @@ from fastapi.testclient import TestClient
 from main import app, lifespan
 from src.api.identity_router import get_config_dep, get_identity_policy, get_identity_service
 from src.identity.policy import CAPABILITY_VERSION, IdentityPolicy
+from tests.conftest import API_HEADERS
+
+pytestmark = pytest.mark.usefixtures("api_caller")
 
 
 @pytest.mark.asyncio
@@ -47,7 +50,7 @@ def _make_client() -> TestClient:
     # Pass a zero-arg factory, not the class: FastAPI would otherwise analyze
     # IdentityPolicy.__init__ and treat policy_path as a required query param.
     app.dependency_overrides[get_identity_policy] = lambda: IdentityPolicy()  # pylint: disable=unnecessary-lambda
-    return TestClient(app)
+    return TestClient(app, headers=API_HEADERS)
 
 
 def test_real_policy_exposes_expected_capabilities() -> None:

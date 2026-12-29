@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from main import app
@@ -26,6 +27,9 @@ from src.identity.contracts import (
     IdentityContractRequired,
 )
 from src.identity.models import EntityContractConflict, EntityContractState, EntityKeyContract, ScopeContractRegistration
+from tests.conftest import API_HEADERS
+
+pytestmark = pytest.mark.usefixtures("api_caller")
 
 NOW = datetime(2026, 11, 5, 12, 0, 0, tzinfo=timezone.utc)
 SCOPE_UUID = uuid4()
@@ -77,7 +81,7 @@ def _make_client(service: MagicMock, policy: MagicMock | None = None) -> TestCli
     app.dependency_overrides[get_config_dep] = lambda: MagicMock()  # pylint: disable=unnecessary-lambda
     app.dependency_overrides[get_identity_policy] = lambda: identity_policy  # pylint: disable=unnecessary-lambda
     app.dependency_overrides[get_contract_registration_policy] = lambda: policy or _make_policy_mock()  # pylint: disable=unnecessary-lambda
-    return TestClient(app)
+    return TestClient(app, headers=API_HEADERS)
 
 
 VALID_BODY = {

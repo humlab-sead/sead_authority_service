@@ -6,7 +6,7 @@
 
 **Goal:** Require caller credentials and operation grants without changing SIMS or reconciliation contracts.
 
-**Readiness:** Validated, 2026-12-29. The maintainer approved the [decisions](#decisions) on caller grants, health-check exceptions, and secret handling the same day. The enforcement design was tried against the application during planning. Implementation has not started.
+**Readiness:** Validated, 2026-12-29. The maintainer approved the [decisions](#decisions) on caller grants, health-check exceptions, and secret handling the same day. The enforcement design was tried against the application during planning. Implementation started 2026-12-29: Areas 1–3 and `T4.1` are done but not released; staging and production (`T4.2`–`T4.4`) remain.
 
 **Sources:** [approved proposal](./SECURITY_HARDENING.md) (`P-AC-2`, `P-AC-3`, `P-AC-6`, `P-AC-9`, `P-AC-10`), [phase plan](./SECURITY_HARDENING_PHASE_PLAN.md) (Phase 3, `VM-3`, `VM-4`), and the completed [Phase 1](./SECURITY_HARDENING_PHASE_1_TASK_PLAN.md) and [Phase 2](./SECURITY_HARDENING_PHASE_2_TASK_PLAN.md) task plans.
 
@@ -103,7 +103,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 
 **Dependencies:** None.
 
-* [ ] `T1.1` **Change:** Load callers from configuration.
+* [x] `T1.1` **Change:** Load callers from configuration.
   * **Target:** `src/api/caller_auth.py` `NEW`: `Grant`, `ApiCaller`, `CallerPolicy`.
   * **Current → required:** No caller configuration → a list of callers, each with a name, grants, and token hashes.
   * **Implementation:**
@@ -115,7 +115,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
   * **Constraints:** The client list is configuration only, so that a reconciliation-only caller needs no code change.
   * **Validation:** `V-1`.
 
-* [ ] `T1.2` **Change:** Check every request before the application sees it.
+* [x] `T1.2` **Change:** Check every request before the application sees it.
   * **Target:** `src/api/caller_auth.py::CallerAuthMiddleware` and `ROUTE_GRANTS` `NEW`; `main.py`.
   * **Current → required:** Open routes → 401 without a valid token, 403 without the grant.
   * **Implementation:**
@@ -128,7 +128,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
   * **Constraints:** Do not read the request body. Leave the `X-SIMS-Caller` and `X-SIMS-Caller-Token` check in `register_scope_contracts` unchanged; both checks must pass. Browser preflight requests get 401, because no browser client is approved.
   * **Validation:** `V-1`, `V-2`.
 
-* [ ] `T1.3` **Change:** Add the callers to the configuration.
+* [x] `T1.3` **Change:** Add the callers to the configuration.
   * **Target:** `config/config.yml`, new `api_access` block; `deployment/container/.env.example`.
   * **Implementation:** Add `shape-shifter`, `sims-operator-1`, and `sims-operator-2` with the grants in `D-8`. For example:
 
@@ -146,7 +146,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
   * **Constraints:** Empty values must disable a caller, so that a copied example never opens access.
   * **Validation:** `V-1`.
 
-* [ ] `T1.4` **Change:** Test enforcement and adapt the existing tests.
+* [x] `T1.4` **Change:** Test enforcement and adapt the existing tests.
   * **Target:** `tests/api/test_caller_auth.py` `NEW`; `tests/conftest.py`; `tests/identity/test_api.py`, `test_scope_contracts_api.py`, `test_capabilities.py`, `test_reconciliation_contract_integration.py`, which use the application from `main.py`.
   * **Implementation:** Add a fixture that installs a policy with a test caller and restores the earlier state, and send its token in the existing tests. New cases:
 
@@ -177,19 +177,19 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 
 **Dependencies:** None.
 
-* [ ] `T2.1` **Change:** Report invalid registration entries without their contents.
+* [x] `T2.1` **Change:** Report invalid registration entries without their contents.
   * **Target:** `src/identity/contracts.py::_to_callers`, `ContractRegistrationPolicy.from_config`; `src/api/identity_router.py::register_scope_contracts`.
   * **Implementation:** Log the entry's position and the reason: not a mapping, no name, or no valid scope prefixes. Include the name only when the entry is a mapping and has one. Accept `scope_prefixes` only as a list, and accept the caller collection only as a list. When the configuration cannot be read, log the exception type only. Log a warning for each refused registration with the reason, and the caller name only when it is a configured one.
   * **Constraints:** Keep the current 403 responses and `detail` texts, which the operations guides quote.
   * **Validation:** `V-4`.
 
-* [ ] `T2.2` **Change:** Stop logging variable values and full queries.
+* [x] `T2.2` **Change:** Stop logging variable values and full queries.
   * **Target:** `src/utility.py::configure_logging`; `config/config.yml`, `logging`; `src/reconcile.py::reconcile_queries`; `src/api/router.py::reconcile` and `flyout_entity`.
   * **Implementation:** Set `diagnose` to `False` for every handler, even when the configuration says `true`. Keep `backtrace`. Change the configuration file to match. Log the query ID, type, and limit instead of the query. For invalid queries, log the query ID and exception type.
   * **Constraints:** Do not change response bodies. Update the assertions in `tests/test_utility.py::TestConfigureLogging`.
   * **Validation:** `V-4`, `V-3`.
 
-* [ ] `T2.3` **Change:** Test log contents.
+* [x] `T2.3` **Change:** Test log contents.
   * **Target:** `tests/test_log_redaction.py` `NEW`; `tests/identity/test_contracts.py`.
   * **Implementation:** Capture Loguru output with recognizable test tokens. Cover registration entries with a missing name, missing prefixes, string prefixes, a plain string, and a list; an invalid `api_access` entry; a refused bearer token and a refused registration token; and an exception raised in a function that has a token in a local variable, with `diagnose: true` in the configuration. Assert that no token or query text appears and that the expected warning does.
   * **Validation:** `V-4`.
@@ -204,18 +204,18 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 
 **Dependencies:** The header format in `T1.2`.
 
-* [ ] `T3.1` **Change:** Send the token from Shape Shifter.
+* [x] `T3.1` **Change:** Send the token from Shape Shifter.
   * **Target:** In `sead_shape_shifter`: `backend/app/core/config.py` (new `AUTHORITY_SERVICE_TOKEN: SecretStr | None`), `backend/app/clients/sims_client.py`, `backend/app/clients/reconciliation_client.py`, `backend/app/services/ingester_runtime.py::_build_sims_adapter`, `backend/app/api/v1/endpoints/reconciliation.py::get_reconciliation_service`, `scripts/project/auto_reconcile.py`.
   * **Implementation:** Give both clients an optional `api_token` and set the `Authorization` header when `_get_client` creates the HTTP client. In `auto_reconcile.py`, pass the token only when the address equals `RECONCILIATION_SERVICE_URL`. An unset or empty token sends no header.
   * **Constraints:** Keep the registration headers. Do not follow redirects, so the token cannot be forwarded. Do not log the token.
   * **Validation:** `V-5`.
 
-* [ ] `T3.2` **Change:** Test and document the Shape Shifter setting.
+* [x] `T3.2` **Change:** Test and document the Shape Shifter setting.
   * **Target:** In `sead_shape_shifter`: `backend/tests/test_sims_client.py`, `backend/tests/test_reconciliation_client.py`, `.env.example`, `deployment/container/resources/backend.env.example`, `docs/OPERATIONS.md` ("Set Up the SIMS Integration").
   * **Implementation:** Test that both clients send the header on GET and POST, that registration sends all three headers, that no header is sent without a token, and that the token is absent from logs. Document `SHAPE_SHIFTER_AUTHORITY_SERVICE_TOKEN`, and add the header to the settings check in step 6.
   * **Validation:** `V-5`.
 
-* [ ] `T3.3` **Change:** Send the token from the operator script.
+* [x] `T3.3` **Change:** Send the token from the operator script.
   * **Target:** `scripts/sims_operator.py`, `tests/test_sims_operator.py`.
   * **Implementation:** Read the token from `~/.config/sead/sims-operator-token`, or from the file named by `--token-file`. Exit 1 with one line on standard error, before connecting, when the file is missing, empty, readable by group or others, or contains more than one line. Send the token in the `Authorization` header. Test these cases, the header, and that the token never appears in the output.
   * **Constraints:** Standard library only. Do not accept the token as an argument value. Keep the three read commands and the fixed address.
@@ -231,7 +231,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 
 **Dependencies:** Areas 1–3.
 
-* [ ] `T4.1` **Change:** Update the documentation.
+* [x] `T4.1` **Change:** Update the documentation.
   * **Target:** The files listed above.
   * **Implementation:**
     * `docs/OPERATIONS.md`: a "Caller Access" section with the grant matrix, the health-check exception, and these procedures:
@@ -303,6 +303,32 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 
 **Production check (`V-10`).** Without a token, `GET /is_alive` gives 200, and `/docs`, `/openapi.json`, `/reconcile`, and `/identity/capabilities` give 401. The updated Shape Shifter check and the three operator commands succeed. An operator token gets 403 from `/reconcile`. Rollout does not change routing; if it does, repeat the [checks after a routing change](../../OPERATIONS.md#checks-after-a-routing-change).
 
+### Results
+
+Not committed or released. The checks ran in the working trees, on top of `32850bb` here and `ceee008a` in `sead_shape_shifter`.
+
+| ID | Date | Outcome |
+|---|---|---|
+| `V-1` | 2026-12-29 | Pass: 58 passed |
+| `V-2` | 2026-12-29 | Pass: 426 passed; one existing skip, for `/whoami` |
+| `V-3` | 2026-12-29 | Pass: 1804 passed, 126 skipped. No findings from `ruff`, `black`, or `pylint` |
+| `V-4` | 2026-12-29 | Pass: 129 passed |
+| `V-5` | 2026-12-29 | Pass, and `make lint` has no findings. The whole backend suite also passes: 3984 passed, 72 skipped |
+| `V-6` | 2026-12-29 | Pass: 23 passed |
+| `V-7` | 2026-12-29 | **Not passed.** The reconciliation contract file passes (7 of 7). The service file fails and then hangs, in the same way with and without this phase's changes: its tests expect automatic confirmation, which `46384e9` turned off. With the policy file from before that commit, and each test run alone, 32 of 41 pass, including the only one that uses the API. The other 9 fail in the same way without the changes; most need the sample or dataset ID allocator, which was not set up |
+| `V-8` | | Not run: needs a pre-release image and staging |
+| `V-9` | 2026-12-29 | Pass. Requests without a token are `/is_alive`, the outside test, and the release checklist's check that such requests get 401 |
+| `V-10` | | Not run |
+
+The service was also run locally on a loopback port with the disposable database. Requests without a token got 401, and an operator token got 403 from `/reconcile`. The operator script read the capabilities and scopes, and Shape Shifter's clients read the capabilities and reconciled a site. The logs contained no token and no query text. This does not replace `V-8`.
+
+Found during implementation, and not changed because they are outside the named deliverables:
+
+- `src/scripts/check_identity_policy.py --url` sends no token, so it cannot check a service that enforces authentication. The SIMS operations guide now says so and names the alternative.
+- `make fetch-openrefine-manifest` and `make fetch-openrefine-manifest-types` send no token, so they get 401.
+- `src/suggest.py` logs the search text of suggest requests. The LLM, RAG, and translation code also logs query text. The access log of the web server contains query strings. `T2.2` covers only `/reconcile` and `/flyout/entity`.
+- `scripts/verify_sims_identity_candidates.sh setup` stops when the archive has indexes that use the `authority` schema.
+
 ## Deliverables
 
 | Deliverable | Target | Task IDs | Completion evidence |
@@ -320,10 +346,10 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| Area 1 | Not started | None | |
-| Area 2 | Not started | None | |
-| Area 3 | Not started | Header format from `T1.2` | |
-| Area 4 | Not started | Areas 1–3 | |
+| Area 1 | Done, not released | None | `V-1`, `V-2` pass |
+| Area 2 | Done, not released | None | `V-4` passes |
+| Area 3 | In progress | Header format from `T1.2` | Code is done and `V-5`, `V-6` pass; the Shape Shifter release remains |
+| Area 4 | In progress | Areas 1–3 | `T4.1` is done; `T4.2`–`T4.4` remain |
 
 ## Definition Of Done
 
@@ -333,7 +359,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 - [ ] SIMS and reconciliation regressions pass for authorized callers.
 - [ ] Rotation and revocation have been tried in staging with the documented procedure.
 - [ ] Production Shape Shifter and both operators work with their own tokens.
-- [ ] The rollback text excludes releases without caller authentication.
+- [x] The rollback text excludes releases without caller authentication.
 - [ ] The staging instance is stopped, and test Shape Shifter has its earlier addresses.
 - [ ] Documentation, the phase plan, and the risk record match the results.
 - [ ] No tokens, hashes, addresses, or operator names are recorded.

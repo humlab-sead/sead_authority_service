@@ -28,7 +28,7 @@ Set the environment, source ref, and image tag in the deployment user's `~/conta
 
 ## Network Access
 
-The service publishes its port on all host interfaces, and most requests need no credentials. The host firewall is the only network barrier. Stopping `nftables.service`, or accepting the service port or all traffic from a network, exposes the service. Do not bind the port to loopback: the Shape Shifter container cannot reach it there.
+The service publishes its port on all host interfaces. Every request except `GET /is_alive` needs a caller token; see [Caller Access](#caller-access). The host firewall is the only network barrier. Stopping `nftables.service`, or accepting the service port or all traffic from a network, exposes the service. Do not bind the port to loopback: the Shape Shifter container cannot reach it there.
 
 Approved paths:
 
@@ -41,6 +41,8 @@ Approved paths:
   python3 scripts/sims_operator.py --port 18024 scopes
   python3 scripts/sims_operator.py --port 18024 binding-set <uuid>
   ```
+
+  The script reads the operator's token from `~/.config/sead/sims-operator-token`, or from the file named by `--token-file`.
 
 No proxy route is approved. Do not add one in NGINX or elsewhere.
 
@@ -64,7 +66,7 @@ A routing change is any change to the port, published address, firewall, NGINX, 
 
    The service port must give `000`, which means no response. Any HTTP status there, including 401 or 403, or `{"status":"alive"}` from any request, is a failure, because the service was reached. If ports 80 and 443 do not answer for a name, the location proves nothing about that name; use another one. If a name has an IPv6 address, repeat with `curl -6`. From the organization network, also test the host's internal name on the service port, with `nc -vz -w 10 <internal name> 22` to show that the host can be reached.
 
-2. **Shape Shifter test.** Run it as the Shape Shifter deployment account. It must print four lines starting with `200`, and the readiness line must contain `"ready":true`:
+2. **Shape Shifter test.** Run it as the Shape Shifter deployment account. It must print three lines starting with `200`, and the readiness line must contain `"ready":true`. It sends the token that Shape Shifter itself uses:
 
    ```bash
    podman exec -i <container> python - <<'PY'
@@ -73,20 +75,70 @@ A routing change is any change to the port, published address, firewall, NGINX, 
 
    recon = os.environ["SHAPE_SHIFTER_RECONCILIATION_SERVICE_URL"].rstrip("/")
    sims = os.environ["SHAPE_SHIFTER_SIMS_SERVICE_URL"].rstrip("/")
+   headers = {"Authorization": "Bearer " + os.environ["SHAPE_SHIFTER_AUTHORITY_SERVICE_TOKEN"]}
    for base, path in (
        (recon, "/reconcile"),
        (recon, "/reconcile/readiness?type=site"),
        (sims, "/identity/capabilities"),
-       (sims, "/identity/scopes"),
    ):
-       with urllib.request.urlopen(base + path, timeout=10) as response:
+       request = urllib.request.Request(base + path, headers=headers)
+       with urllib.request.urlopen(request, timeout=10) as response:
            print(response.status, path, response.read(80))
    PY
    ```
 
-   Remove the leading spaces if you copy from the Markdown source.
+   Remove the leading spaces if you copy from the Markdown source. HTTP 401 means that the token is missing or unknown to the service, and 403 that the caller lacks a grant.
 
 3. **Operator script.** Run the commands above through the tunnel. Each must print JSON and exit with code 0. Omit `binding-set` if no binding set UUID is known.
+
+---
+
+## Caller Access
+
+Each caller has its own token and may use only the operations it was granted. A request without a valid token gets HTTP 401. A request for an operation that the caller was not granted, or for a path that the service does not list, gets HTTP 403. Only `GET /is_alive` works without a token, because the container health check calls it and it returns a fixed status.
+
+| Grant | Operations | `shape-shifter` | `sims-operator-1`, `sims-operator-2` |
+|---|---|---|---|
+| `reconciliation` | All routes under `/reconcile`, `/records`, `/suggest`, `/flyout` | Yes | No |
+| `sims.resolve` | `POST /identity/resolve` | Yes | No |
+| `sims.binding_sets.read` | `GET /identity/binding-sets/{uuid}` | Yes | Yes |
+| `sims.binding_sets.confirm` | `POST /identity/binding-sets/{uuid}/confirm` | Yes | No |
+| `sims.binding_sets.reject` | `POST /identity/binding-sets/{uuid}/reject` | Yes | No |
+| `sims.binding_sets.associate` | `POST /identity/binding-sets/{uuid}/change-request` | Yes | No |
+| `sims.detect_change` | `POST /identity/detect-change` | No | No |
+| `sims.contracts.register` | `POST /identity/scope-contracts` | Yes | No |
+| `sims.contracts.read` | `GET /identity/scope-contracts` | No | No |
+| `sims.capabilities.read` | `GET /identity/capabilities` | Yes | Yes |
+| `sims.scopes.read` | `GET /identity/scopes` | No | Yes |
+| `service_info` | `/docs`, `/docs/oauth2-redirect`, `/redoc`, `/openapi.json`, `/whoami` | No | No |
+
+A grant applies to all source scopes. Contract registration also needs the separate registration token and a permitted scope prefix; see [Configuration and Secrets](#configuration-and-secrets). A browser cannot send a token, so `/docs` and `/redoc` do not open directly in one.
+
+Callers and grants are listed under `api_access.callers` in the mounted `config.yml`. `~/container/.env` holds the SHA-256 hash of each token, never the token. Each caller has two variables: the current hash, for example `API_TOKEN_SHA256_SHAPE_SHIFTER`, and the next one, `API_TOKEN_SHA256_SHAPE_SHIFTER_NEXT`. A caller whose variables are both empty is refused. A new caller needs only a new entry with its own two variables. The service reads both files when its container starts; run `make restart` after a change.
+
+The service ignores an invalid entry, or all entries that share a name or a hash, and refuses those callers. The startup log then has one warning per entry, with its position and the reason. Without an `api_access` block, every caller is refused.
+
+**Issue a token.** The person who will hold the token generates it, and gives only the printed hash to the service operator:
+
+```bash
+(umask 077; mkdir -p ~/.config/sead; openssl rand -hex 32 > ~/.config/sead/sims-operator-token)
+printf %s "$(cat ~/.config/sead/sims-operator-token)" | sha256sum
+```
+
+This is the file that `scripts/sims_operator.py` reads. For Shape Shifter, follow "Set Up the SIMS Integration" in its operations guide instead; the token goes in its `~/config/backend.env`. Any file or setting that holds a token must have mode `600`. The service operator puts the hash in the caller's first variable and restarts the service.
+
+**Replace a token** without an interruption beyond the restarts:
+
+1. The holder generates a new token and gives its hash to the service operator, but keeps using the old one.
+2. The operator puts the new hash in the `_NEXT` variable and restarts the service. Both tokens now work.
+3. The holder changes the client to the new token, restarts it if needed, and confirms that it works.
+4. The operator moves the new hash to the first variable, empties `_NEXT`, and restarts the service. The old token no longer works.
+
+**Revoke a token:** empty both variables, restart the service, and confirm that a request with the token gets HTTP 401.
+
+Tokens are sent only on the deployment host or inside the SSH tunnel, because the service serves plain HTTP. Never put a token in a URL, a command argument, a ticket, or a log.
+
+The log has a warning for each refused request, with the reason, the caller name if known, the method, the path pattern, and the client address.
 
 ---
 
@@ -103,6 +155,7 @@ The Compose service reads runtime variables from `~/container/.env`. `make setup
 | `SEAD_AUTHORITY_CONTAINER_UID` / `SEAD_AUTHORITY_CONTAINER_GID` | Deployment account IDs used by the container process                     |
 | `SEAD_AUTHORITY_OPTIONS_DATABASE_*`                             | SEAD database name, host, port, user, and password                       |
 | `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_*`                    | The same five values for the database that holds `sead_identity`         |
+| `API_TOKEN_SHA256_*`                                            | Hashes of the API callers' tokens; see [Caller Access](#caller-access)   |
 | `SIMS_CONTRACT_REGISTRATION_TOKEN`                              | Secret shared with Shape Shifter for provider-scope contract registration |
 | `LLM_PROVIDER`, `OPENAI_*`, `ANTHROPIC_*`, `OLLAMA_*`           | LLM provider selection and settings                                      |
 | `GEONAMES_USERNAME`                                             | GeoNames service account, when used                                      |
@@ -284,7 +337,7 @@ No alerting service is configured. Review the application logs and health endpoi
 
 ## Reconciliation Readiness and Candidate Verification
 
-`GET /reconcile` returns the OpenRefine manifest; it does not verify that the database-backed match query works. Use `GET /reconcile/readiness?type=site` to run the registered site strategy with a bounded query. An empty result is ready when the query succeeds. A missing or invalid `options:id_base`, database failure, or missing match function returns `ready: false` with a reason.
+`GET /reconcile` returns the OpenRefine manifest; it does not verify that the database-backed match query works. Both requests need a caller with the `reconciliation` grant; the [Shape Shifter test](#checks-after-a-routing-change) sends them. Use `GET /reconcile/readiness?type=site` to run the registered site strategy with a bounded query. An empty result is ready when the query succeeds. A missing or invalid `options:id_base`, database failure, or missing match function returns `ready: false` with a reason.
 
 The site strategy requires `authority.fuzzy_site(text, integer)` and the `authority.site` view. Check the function with `SELECT to_regprocedure('authority.fuzzy_site(text,integer)')`. If it is missing, generate or review the SQL from the current schema source with `make generate-schema`, then deploy the generated [`schema/generated/site.sql`](../schema/generated/site.sql) through the approved database deployment process. Do not edit generated SQL directly.
 
@@ -395,7 +448,8 @@ make healthcheck
 Keep the service private during a rollback:
 
 - Use a release that was tested in staging with the current configuration.
-- Keep the port, the firewall, and the `SIMS_CONTRACT_REGISTRATION_TOKEN` setting unchanged. If the rollback reverses a port change, restore the earlier port in `.env` and in the Shape Shifter service addresses, then restart Shape Shifter.
+- Never use a release without [caller authentication](#caller-access), because it accepts requests from anyone who can reach the port. While no earlier release has it, do not roll back: run `make down` and fix the problem in a new release.
+- Keep the port, the firewall, the `api_access` block, and the `API_TOKEN_SHA256_*` and `SIMS_CONTRACT_REGISTRATION_TOKEN` settings unchanged. If the rollback reverses a port change, restore the earlier port in `.env` and in the Shape Shifter service addresses, then restart Shape Shifter.
 - If the rollback changes routing, repeat the [checks after a routing change](#checks-after-a-routing-change). If the service can be reached from outside, run `make down` first and investigate afterwards.
 
 If the health check fails, review `make logs` and the systemd user journal before choosing another image. Keep the previous known-good tag available in GHCR until the new deployment is verified.

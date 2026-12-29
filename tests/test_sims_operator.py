@@ -24,6 +24,7 @@ sys.modules["sims_operator"] = sims_operator
 MODULE_SPEC.loader.exec_module(sims_operator)
 
 BINDING_SET_UUID = "6f1f3c0e-3f0b-4c39-9f43-0d4b2a5f7c11"
+TOKEN = "recognizable-operator-token"
 
 
 class StubServer(HTTPServer):
@@ -32,6 +33,7 @@ class StubServer(HTTPServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), StubHandler)
         self.requests: list[tuple[str, str]] = []
+        self.authorizations: list[str | None] = []
         self.status = 200
         self.body = b"{}"
         self.location: str | None = None
@@ -44,6 +46,7 @@ class StubHandler(BaseHTTPRequestHandler):
 
     def _answer(self) -> None:
         self.server.requests.append((self.command, self.path))
+        self.server.authorizations.append(self.headers.get("Authorization"))
         self.send_response(self.server.status)
         if self.server.location is not None:
             self.send_header("Location", self.server.location)
@@ -67,6 +70,17 @@ def fixture_stub() -> Iterator[StubServer]:
     server.shutdown()
     server.server_close()
     thread.join()
+
+
+@pytest.fixture(name="token_file", autouse=True)
+def fixture_token_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Creates a usable token file at the default location in a temporary home directory."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    path = tmp_path / ".config" / "sead" / "sims-operator-token"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"{TOKEN}\n", encoding="ascii")
+    path.chmod(0o600)
+    return path
 
 
 def run(port: int, *arguments: str) -> int:
@@ -166,3 +180,66 @@ def test_proxy_settings_are_ignored(stub: StubServer, monkeypatch: pytest.Monkey
     assert run(stub.server_port, "scopes") == 0
 
     assert stub.requests == [("GET", "/identity/scopes")]
+
+
+def test_token_is_sent_as_bearer_token_and_never_printed(stub: StubServer, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(stub.server_port, "scopes") == 0
+    stub.status = 401
+    stub.body = b'{"detail": "A valid bearer token is required"}'
+    assert run(stub.server_port, "scopes") == 1
+
+    assert stub.authorizations == [f"Bearer {TOKEN}"] * 2
+    captured = capsys.readouterr()
+    assert "401" in captured.err
+    assert TOKEN not in captured.out + captured.err
+
+
+def test_token_file_option_replaces_the_default(stub: StubServer, tmp_path: Path) -> None:
+    other = tmp_path / "other-token"
+    other.write_text("other-token-value", encoding="ascii")
+    other.chmod(0o600)
+
+    assert run(stub.server_port, "--token-file", str(other), "scopes") == 0
+
+    assert stub.authorizations == ["Bearer other-token-value"]
+
+
+@pytest.mark.parametrize(
+    ("content", "mode", "message"),
+    [
+        (None, 0o600, "cannot be read"),
+        (b"", 0o600, "is empty"),
+        (b" \n", 0o600, "is empty"),
+        (f"{TOKEN}\nsecond\n".encode(), 0o600, "more than one line"),
+        (TOKEN.encode(), 0o640, "other users"),
+        (TOKEN.encode(), 0o604, "other users"),
+        (f"{TOKEN} x".encode(), 0o600, "valid token"),
+        (f"{TOKEN}\u00e9".encode(), 0o600, "valid token"),
+    ],
+    ids=["missing", "empty", "blank", "two-lines", "group-readable", "world-readable", "space", "not-ascii"],
+)
+def test_unusable_token_file_stops_before_connecting(
+    stub: StubServer, token_file: Path, capsys: pytest.CaptureFixture[str], content: bytes | None, mode: int, message: str
+) -> None:
+    if content is None:
+        token_file.unlink()
+    else:
+        token_file.write_bytes(content)
+        token_file.chmod(mode)
+
+    assert run(stub.server_port, "scopes") == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert len(captured.err.splitlines()) == 1
+    assert message in captured.err
+    assert TOKEN not in captured.err
+    assert not stub.requests
+
+
+def test_token_is_not_accepted_as_an_argument(stub: StubServer) -> None:
+    with pytest.raises(SystemExit) as error:
+        run(stub.server_port, "--token", TOKEN, "scopes")
+
+    assert error.value.code == 2
+    assert not stub.requests

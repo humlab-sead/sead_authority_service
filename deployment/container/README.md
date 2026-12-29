@@ -171,6 +171,8 @@ set_env ${P}_DBNAME sead_identity_test
 set_env ${P}_USER sead_authority
 set_env ${P}_PASSWORD "$POSTGRES_PASSWORD"
 set_env SIMS_CONTRACT_REGISTRATION_TOKEN "$(openssl rand -hex 32)"
+openssl rand -hex 32 > api-token    # token of the shape-shifter caller, used only in staging
+set_env API_TOKEN_SHA256_SHAPE_SHIFTER "$(printf %s "$(cat api-token)" | sha256sum | cut -d' ' -f1)"
 SH
 schema/build_identity_sql.sh | as_staging 'podman exec -i identity-test-db psql -X -q -U postgres -d sead_identity_test'
 echo "insert into sead_identity.internal_id_allocators (entity_type, next_internal_id) values ('site', 1000)" \
@@ -185,7 +187,10 @@ Then edit `~/container/.env` as the staging account:
   write there.
 - Leave the LLM and GeoNames placeholders unless the test needs those services.
 
-Do not copy the production registration token or any production identity setting.
+Do not copy the production registration token, any production caller token or hash,
+or any production identity setting. Test clients use the token in `~/api-token` as
+`SHAPE_SHIFTER_AUTHORITY_SERVICE_TOKEN`. For the other callers, see
+[Caller Access](../../docs/OPERATIONS.md#caller-access).
 
 **3. Start the service.** Set `STAGING_PORT` again after each port change.
 
@@ -209,7 +214,8 @@ staging_runs && echo "staging runs on the chosen port"
 To create one test binding set:
 
 ```bash
-staging_runs && BINDING_SET=$(curl -fsS "http://127.0.0.1:$STAGING_PORT/identity/resolve" -H 'Content-Type: application/json' -d '{
+staging_runs && TOKEN=$(as_staging 'cat api-token')
+staging_runs && BINDING_SET=$(curl -fsS "http://127.0.0.1:$STAGING_PORT/identity/resolve" -H @<(printf 'Authorization: Bearer %s' "$TOKEN") -H 'Content-Type: application/json' -d '{
   "scope_name": "sead://admin", "run_id": "staging-check", "submission_name": "staging check",
   "requests": [{"entity_type": "site", "primary_signal": {"identity_type": "business_key", "identity_value": "site_name=Staging check"}}]
 }' | python3 -c 'import json, sys; print(json.load(sys.stdin)["binding_set"]["binding_set_uuid"])')
@@ -224,7 +230,7 @@ commands below delete the disposable identity data and the staging settings.
 Point any test client back to its earlier address first.
 
 ```bash
-as_staging 'cd container && make down; podman rm -fv identity-test-db; podman network rm container_default; rm -rf ~/container ~/identity-test.env; rm -f ~/.config/systemd/user/sead-authority-service.service'
+as_staging 'cd container && make down; podman rm -fv identity-test-db; podman network rm container_default; rm -rf ~/container ~/identity-test.env ~/api-token; rm -f ~/.config/systemd/user/sead-authority-service.service'
 sudo loginctl disable-linger "$STAGING_USER"
 ```
 

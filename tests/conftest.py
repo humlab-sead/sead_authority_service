@@ -1,4 +1,6 @@
+import hashlib
 import sys
+from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -34,6 +36,27 @@ def setup_test_logging():
 #     yield
 #     ConfigStore.reset_instance()
 #     reset_config_provider()
+
+
+API_TOKEN = "test-api-token"
+API_HEADERS = {"Authorization": f"Bearer {API_TOKEN}"}
+
+
+@pytest.fixture
+def api_caller() -> Iterator[None]:
+    """Lets requests with API_HEADERS use every operation of the application from main.py.
+
+    Restores the application's earlier caller policy after the test.
+    """
+    # Imported here because most tests do not need the application.
+    from main import app  # pylint: disable=import-outside-toplevel
+    from src.api.caller_auth import ApiCaller, CallerPolicy, Grant  # pylint: disable=import-outside-toplevel
+
+    previous = getattr(app.state, "caller_policy", None)
+    token_hash = hashlib.sha256(API_TOKEN.encode()).hexdigest()
+    app.state.caller_policy = CallerPolicy((ApiCaller("test-caller", frozenset(Grant), (token_hash,)),))
+    yield
+    app.state.caller_policy = previous
 
 
 class MockRow:

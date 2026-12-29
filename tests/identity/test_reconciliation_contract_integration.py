@@ -20,13 +20,14 @@ from src.identity.repository import ResolveBatchRepository
 from src.identity.service import IdentityBindingConflict, IdentityService
 from src.identity.types import IdentityType, TrackedIdentityState
 from src.reconcile import reconcile_queries
+from tests.conftest import API_HEADERS
 
 _RUN_INTEGRATION = os.environ.get("SIMS_INTEGRATION_DB", "0") == "1"
 _SKIP_REASON = (
     "Integration test requires the helper-owned 127.0.0.1:55432/sead_staging database. "
     "Set SIMS_INTEGRATION_DB=1 and configure its connection variables."
 )
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("api_caller")]
 
 
 async def _sims_row_counts() -> tuple[int, int, int, int, int]:
@@ -68,7 +69,7 @@ async def _resolve_via_api(service: IdentityService, payload: dict) -> Response:
     previous_override = app.dependency_overrides.get(get_identity_service)
     app.dependency_overrides[get_identity_service] = lambda: service
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=API_HEADERS) as client:
             return await client.post("/identity/resolve", json=payload)
     finally:
         if previous_override is None:
@@ -481,7 +482,7 @@ async def test_phase1_record_selection_read_only() -> None:
                 before_counts = await _table_counts()
                 before_sims = await _sims_row_counts()
 
-                async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=API_HEADERS) as client:
                     feature_search = await client.post(
                         "/reconcile",
                         headers={"X-Record-Selection": "interactive"},

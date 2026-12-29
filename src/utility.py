@@ -163,6 +163,9 @@ def env2dict(prefix: str, data: dict[str, str] | None = None, lower_key: bool = 
 def configure_logging(opts: dict[str, Any] | None = None, default_level: str = "INFO") -> None:
     """Configure logging with file and console handlers.
 
+    Always turns off ``diagnose``, even when the options turn it on, because it
+    writes the values of variables, such as tokens, into tracebacks.
+
     Args:
         opts: Logging options from config (folder, handlers)
         default_level: Default log level if not specified in handlers
@@ -180,7 +183,7 @@ def configure_logging(opts: dict[str, Any] | None = None, default_level: str = "
             level=default_level,
             format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <level>{message}</level>",
             backtrace=True,
-            diagnose=True,
+            diagnose=False,
         )
         # Add default file handler
         logger.add(
@@ -190,7 +193,7 @@ def configure_logging(opts: dict[str, Any] | None = None, default_level: str = "
             level=default_level,
             format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
             backtrace=True,
-            diagnose=True,
+            diagnose=False,
         )
         return
 
@@ -215,11 +218,9 @@ def configure_logging(opts: dict[str, Any] | None = None, default_level: str = "
                 if "retention" not in handler:
                     handler["retention"] = "30 days"
 
-            # Add backtrace and diagnose for better exception tracking
             if "backtrace" not in handler:
                 handler["backtrace"] = True
-            if "diagnose" not in handler:
-                handler["diagnose"] = True
+            handler["diagnose"] = False
 
         logger.configure(handlers=opts["handlers"])
 
