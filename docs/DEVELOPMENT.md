@@ -93,7 +93,7 @@ scripts/verify_sims_identity_candidates.sh dump --yes
 # Or load the source connection variables from a private shell environment file:
 scripts/verify_sims_identity_candidates.sh dump --yes --env-file ./tmp/.env.sims.verify
 scripts/verify_sims_identity_candidates.sh setup
-scripts/verify_sims_identity_candidates.sh bootstrap site
+scripts/verify_sims_identity_candidates.sh bootstrap all
 scripts/verify_sims_identity_candidates.sh credentials
 ```
 
@@ -109,9 +109,11 @@ Authority schema object ownership. It also installs the `unaccent` and
 `pg_trgm` extensions required by the Authority schema when they are absent.
 The role has no password and exists only inside the disposable container.
 The `--env-file` option sources the selected file for that dump command; keep
-it out of Git and restrict it to owner-only access. `bootstrap site` creates
-materialized SIMS identities for existing SEAD site rows and initializes the
-site ID allocator in the disposable database. The default archive is stored under
+it out of Git and restrict it to owner-only access. `bootstrap all` creates
+materialized SIMS identities for existing SEAD site, sample, and dataset rows
+and initializes their ID allocators in the disposable database. Run it before
+the tests: they leave SIMS IDs that SEAD does not have, and `bootstrap` then
+stops with an error. The default archive is stored under
 `$XDG_CACHE_HOME/sead-authority-service/`, or `~/.cache/sead-authority-service/` when
 `XDG_CACHE_HOME` is unset. It can contain sensitive database rows, so only
 create it from a source you are authorized to copy and remove it when no

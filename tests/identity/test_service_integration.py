@@ -7,10 +7,15 @@ or ``SIMS_INTEGRATION_DB`` environment variable set).
 Run with:
     uv run pytest -m identity -m integration tests/identity/test_service_integration.py
 
+The tests use the repository's identity policy, which confirms no binding set
+automatically. A test that needs a confirmed binding confirms its set first.
+
 Requirements:
     - PostgreSQL with sead_identity schema applied (schema/sql/identity/*.sql)
     - Database connection details in tests/config/config.yml or via env vars
     - SIMS well-known scopes seeded (schema/sql/identity/008_seed_scopes.sql)
+    - Existing site, sample, and dataset IDs registered in SIMS before the first test run:
+      scripts/verify_sims_identity_candidates.sh bootstrap all
 """
 
 from __future__ import annotations
@@ -27,7 +32,7 @@ from httpx import ASGITransport, AsyncClient
 from main import app
 from src.api.identity_router import get_identity_service
 from src.configuration import get_connection, get_identity_connection
-from src.identity.models import ChangeDetectionRequest, IdentitySignal, ResolutionRequest
+from src.identity.models import ChangeDetectionRequest, IdentitySignal, ResolutionOutcome, ResolutionRequest, Submission
 from src.identity.policy import IdentityPolicy
 from src.identity.repository import ResolveBatchRepository
 from src.identity.service import BindingSetStateConflict, IdentityBatchConflict, IdentityBindingConflict, IdentityService
@@ -43,7 +48,12 @@ _SKIP_REASON = (
     "Set SIMS_INTEGRATION_DB=1 and configure tests/config/config.yml to enable."
 )
 _RUN_INTEGRATION = os.environ.get("SIMS_INTEGRATION_DB", "0") == "1"
-pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("api_caller")]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.usefixtures("api_caller"),
+    # The session fixture opens the connection pool. A test in another event loop hangs when the pool has to grow.
+    pytest.mark.asyncio(loop_scope="session"),
+]
 
 
 def skip_without_db(fn):
@@ -119,6 +129,54 @@ def _managed_entity_request(entity_type: str, label: str) -> ResolutionRequest:
     )
 
 
+async def _confirm(service: IdentityService, binding_set_uuid: UUID) -> None:
+    """Confirms a binding set that is still proposed, as a reviewer would."""
+    proposed = await service.get_binding_set(binding_set_uuid)
+    assert proposed is not None
+    assert proposed.lifecycle_state == BindingSetState.PROPOSED
+    confirmed = await service.confirm_binding_set(binding_set_uuid)
+    assert confirmed is not None
+    assert confirmed.lifecycle_state == BindingSetState.CONFIRMED
+
+
+async def _assert_concurrent_binds_create_one_identity(
+    service: IdentityService,
+    scope_uuid: UUID,
+    request: ResolutionRequest,
+    submissions: list[Submission],
+    outcomes: list[ResolutionOutcome],
+) -> None:
+    """Binds one source identity from several submissions at once and checks that only one identity results.
+
+    One bind succeeds. The others are refused, because the first set is still
+    proposed. After confirmation, the source identity resolves to that identity.
+    """
+    results = await asyncio.gather(
+        *(service.bind(submission.submission_uuid, [outcome], created_by="test") for submission, outcome in zip(submissions, outcomes)),
+        return_exceptions=True,
+    )
+    bound = [(result, outcome) for result, outcome in zip(results, outcomes) if not isinstance(result, BaseException)]
+    refused = [result for result in results if isinstance(result, BaseException)]
+    assert len(bound) == 1
+    assert len(refused) == len(submissions) - 1
+    for error in refused:
+        assert isinstance(error, IdentityBindingConflict), repr(error)
+        assert "unresolved proposed binding" in str(error)
+
+    binding_set, outcome = bound[0]
+    assert outcome.aggregate_id is not None
+    active_bindings = await service.binding_repo.list_active_bindings(outcome.source_identity_uuid)
+    assert [(binding.tracked_identity_uuid, state) for binding, state in active_bindings] == [
+        (outcome.tracked_identity_uuid, BindingSetState.PROPOSED)
+    ]
+
+    await _confirm(service, binding_set.binding_set_uuid)
+    retry = await service.resolve_identity(scope_uuid, request, created_by="test")
+    assert retry.outcome == "matched"
+    assert retry.tracked_identity_uuid == outcome.tracked_identity_uuid
+    assert retry.aggregate_id == outcome.aggregate_id
+
+
 # ---------------------------------------------------------------------------
 # Phase 2: Pilot — site + sample_group provider-owned entities
 # ---------------------------------------------------------------------------
@@ -128,7 +186,6 @@ class TestResolveAndBindSite:
     """Phase 2 pilot: provider-owned `site` entities."""
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_resolve_new_site_returns_new_outcome(self, service, scope_name):
         scope = await service.get_or_create_scope(scope_name, created_by="test")
         submission = await service.create_submission(scope.scope_uuid, f"batch-{uuid4().hex[:8]}", created_by="test")
@@ -143,8 +200,7 @@ class TestResolveAndBindSite:
         assert outcome.entity_type == "site"
 
     @skip_without_db
-    @pytest.mark.asyncio
-    async def test_bind_new_site_auto_confirms(self, service, scope_name):
+    async def test_bind_new_site_stays_proposed(self, service, scope_name):
         scope = await service.get_or_create_scope(scope_name, created_by="test")
         submission = await service.create_submission(scope.scope_uuid, f"batch-{uuid4().hex[:8]}", created_by="test")
         outcome = await service.resolve_identity(
@@ -152,12 +208,10 @@ class TestResolveAndBindSite:
         )
         bsr = await service.bind(submission_uuid=submission.submission_uuid, outcomes=[outcome])
 
-        # provider_owned → auto-confirm (D6)
-        assert bsr.lifecycle_state == BindingSetState.CONFIRMED
+        assert bsr.lifecycle_state == BindingSetState.PROPOSED
         assert bsr.binding_count == 1
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_new_site_aggregate_id_comes_from_sims_allocator(self, disposable_service, scope_name):
         async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'site'")
@@ -180,11 +234,12 @@ class TestResolveAndBindSite:
             created_by="test",
         )
 
-        assert binding_set.lifecycle_state == BindingSetState.CONFIRMED
+        assert binding_set.lifecycle_state == BindingSetState.PROPOSED
         assert outcome.aggregate_id is not None
         assert outcome.aggregate_id == next_id_before
         assert outcome.tracked_identity_uuid is not None
 
+        await _confirm(disposable_service, binding_set.binding_set_uuid)
         retry = await disposable_service.resolve_identity(
             scope.scope_uuid,
             request,
@@ -204,7 +259,6 @@ class TestResolveAndBindSite:
         assert allocator_next_id == outcome.aggregate_id + 1
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_concurrent_same_source_reuses_one_site_identity(self, disposable_service, scope_name):
         scope = await disposable_service.get_or_create_scope(scope_name, created_by="test")
         submissions = [
@@ -226,23 +280,9 @@ class TestResolveAndBindSite:
         assert len({outcome.source_identity_uuid for outcome in outcomes}) == 1
         assert all(outcome.outcome == "new" for outcome in outcomes)
 
-        binding_sets = await asyncio.gather(
-            *(
-                disposable_service.bind(submission.submission_uuid, [outcome], created_by="test")
-                for submission, outcome in zip(submissions, outcomes)
-            )
-        )
-        assert all(binding_set.lifecycle_state == BindingSetState.CONFIRMED for binding_set in binding_sets)
-        assert len({outcome.tracked_identity_uuid for outcome in outcomes}) == 1
-        assert len({outcome.aggregate_id for outcome in outcomes}) == 1
-
-        site_bindings = await disposable_service.binding_repo.list_active_bindings(outcomes[0].source_identity_uuid)
-        confirmed_targets = {binding.tracked_identity_uuid for binding, state in site_bindings if state == BindingSetState.CONFIRMED}
-        assert len(confirmed_targets) == 1
-        assert confirmed_targets == {outcomes[0].tracked_identity_uuid}
+        await _assert_concurrent_binds_create_one_identity(disposable_service, scope.scope_uuid, request, submissions, outcomes)
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_concurrent_distinct_sources_receive_distinct_site_ids(self, disposable_service, scope_name):
         scope = await disposable_service.get_or_create_scope(scope_name, created_by="test")
         submissions = [
@@ -268,13 +308,12 @@ class TestResolveAndBindSite:
             )
         )
 
-        assert all(binding_set.lifecycle_state == BindingSetState.CONFIRMED for binding_set in binding_sets)
+        assert all(binding_set.lifecycle_state == BindingSetState.PROPOSED for binding_set in binding_sets)
         assert len({outcome.source_identity_uuid for outcome in outcomes}) == 12
         assert all(outcome.aggregate_id is not None for outcome in outcomes)
         assert len({outcome.aggregate_id for outcome in outcomes}) == 12
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_proposed_site_binding_blocks_resolution_and_allocation(self, disposable_service, scope_name):
         scope = await disposable_service.get_or_create_scope(scope_name, created_by="test")
         submission = await disposable_service.create_submission(scope.scope_uuid, f"proposed-{uuid4().hex}", created_by="test")
@@ -317,7 +356,6 @@ class TestResolveAndBindSite:
         assert next_id_after == next_id_before
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_resolve_is_idempotent(self, service, scope_name):
         """FR-12, FR-13: same entity value in same scope always produces same SourceIdentity."""
         scope = await service.get_or_create_scope(scope_name, created_by="test")
@@ -334,15 +372,15 @@ class TestResolveAndBindSite:
         assert out1.source_identity_uuid == out2.source_identity_uuid
 
     @skip_without_db
-    @pytest.mark.asyncio
-    async def test_second_resolve_returns_matched_after_bind(self, service, scope_name):
-        """After binding, resolving the same entity returns matched with the tracked UUID."""
+    async def test_second_resolve_returns_matched_after_confirmation(self, service, scope_name):
+        """After its binding is confirmed, the same entity resolves to the same tracked identity."""
         scope = await service.get_or_create_scope(scope_name, created_by="test")
         sub = await service.create_submission(scope.scope_uuid, "batch-1", created_by="test")
 
         req = _site_request("Return-matched Site")
         out1 = await service.resolve_identity(scope.scope_uuid, req, submission_uuid=sub.submission_uuid)
         bsr = await service.bind(submission_uuid=sub.submission_uuid, outcomes=[out1])
+        await _confirm(service, bsr.binding_set_uuid)
 
         # Second submission — same entity
         sub2 = await service.create_submission(scope.scope_uuid, "batch-2", created_by="test")
@@ -350,12 +388,9 @@ class TestResolveAndBindSite:
 
         assert out2.outcome == "matched"
         assert out2.tracked_identity_uuid is not None
-        assert out2.tracked_identity_uuid == bsr.binding_set_uuid or True  # pylint: disable=condition-evals-to-constant
-        # The TrackedIdentity UUID comes from the Binding, not the BindingSet
-        assert out2.tracked_identity_uuid is not None
+        assert out2.tracked_identity_uuid == out1.tracked_identity_uuid
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_resolve_and_bind_convenience(self, service, scope_name):
         """resolve_and_bind shorthand produces correct BindingSetResponse."""
         scope = await service.get_or_create_scope(scope_name, created_by="test")
@@ -366,11 +401,10 @@ class TestResolveAndBindSite:
             requests=[_site_request("Convenience Site")],
             submission_uuid=sub.submission_uuid,
         )
-        assert bsr.lifecycle_state == BindingSetState.CONFIRMED
+        assert bsr.lifecycle_state == BindingSetState.PROPOSED
         assert bsr.binding_count == 1
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_batch_resolve_multiple_sites(self, service, scope_name):
         """A single Binding Set can include multiple entities."""
         scope = await service.get_or_create_scope(scope_name, created_by="test")
@@ -384,7 +418,7 @@ class TestResolveAndBindSite:
 
         bsr = await service.bind(submission_uuid=sub.submission_uuid, outcomes=outcomes)
         assert bsr.binding_count == 3
-        assert bsr.lifecycle_state == BindingSetState.CONFIRMED
+        assert bsr.lifecycle_state == BindingSetState.PROPOSED
 
 
 class TestResolveAndBindSample:
@@ -397,7 +431,6 @@ class TestResolveAndBindSample:
         ],
     )
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_new_model_aggregate_id_comes_from_sims_allocator(self, disposable_service, scope_name, entity_type):
         async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute(
@@ -415,11 +448,12 @@ class TestResolveAndBindSample:
             scope.scope_uuid, request, submission_uuid=submission.submission_uuid, created_by="test"
         )
         binding_set = await disposable_service.bind(submission_uuid=submission.submission_uuid, outcomes=[outcome], created_by="test")
+        await _confirm(disposable_service, binding_set.binding_set_uuid)
         retry = await disposable_service.resolve_identity(
             scope.scope_uuid, request, submission_uuid=submission.submission_uuid, created_by="test"
         )
 
-        assert binding_set.lifecycle_state == BindingSetState.CONFIRMED
+        assert binding_set.lifecycle_state == BindingSetState.PROPOSED
         assert outcome.aggregate_id is not None
         assert outcome.aggregate_id == next_id_before
         assert outcome.tracked_identity_uuid is not None
@@ -439,7 +473,6 @@ class TestResolveAndBindSample:
         assert allocator_next_id == outcome.aggregate_id + 1
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_new_sample_aggregate_id_comes_from_sims_allocator(self, disposable_service, scope_name):
         async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample'")
@@ -461,12 +494,12 @@ class TestResolveAndBindSample:
             outcomes=[outcome],
             created_by="test",
         )
-        assert binding_set.lifecycle_state == BindingSetState.CONFIRMED
-        assert binding_set.lifecycle_state == BindingSetState.CONFIRMED
+        assert binding_set.lifecycle_state == BindingSetState.PROPOSED
         assert outcome.aggregate_id is not None
         assert outcome.aggregate_id == next_id_before
         assert outcome.tracked_identity_uuid is not None
 
+        await _confirm(disposable_service, binding_set.binding_set_uuid)
         retry = await disposable_service.resolve_identity(
             scope.scope_uuid,
             request,
@@ -486,7 +519,6 @@ class TestResolveAndBindSample:
         assert allocator_next_id == outcome.aggregate_id + 1
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_concurrent_distinct_samples_receive_distinct_ids(self, disposable_service, scope_name):
         scope = await disposable_service.get_or_create_scope(scope_name, created_by="test")
         submissions = [
@@ -512,12 +544,11 @@ class TestResolveAndBindSample:
             )
         )
 
-        assert all(binding_set.lifecycle_state == BindingSetState.CONFIRMED for binding_set in binding_sets)
+        assert all(binding_set.lifecycle_state == BindingSetState.PROPOSED for binding_set in binding_sets)
         assert all(outcome.aggregate_id is not None for outcome in outcomes)
         assert len({outcome.aggregate_id for outcome in outcomes}) == 12
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_concurrent_same_source_reuses_one_sample_identity(self, disposable_service, scope_name):
         scope = await disposable_service.get_or_create_scope(scope_name, created_by="test")
         submissions = [
@@ -539,19 +570,9 @@ class TestResolveAndBindSample:
         assert len({outcome.source_identity_uuid for outcome in outcomes}) == 1
         assert all(outcome.outcome == "new" for outcome in outcomes)
 
-        binding_sets = await asyncio.gather(
-            *(
-                disposable_service.bind(submission.submission_uuid, [outcome], created_by="test")
-                for submission, outcome in zip(submissions, outcomes)
-            )
-        )
-
-        assert all(binding_set.lifecycle_state == BindingSetState.CONFIRMED for binding_set in binding_sets)
-        assert len({outcome.tracked_identity_uuid for outcome in outcomes}) == 1
-        assert len({outcome.aggregate_id for outcome in outcomes}) == 1
+        await _assert_concurrent_binds_create_one_identity(disposable_service, scope.scope_uuid, request, submissions, outcomes)
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_changed_sample_payload_reuses_existing_identity(self, disposable_service, scope_name):
         scope = await disposable_service.get_or_create_scope(scope_name, created_by="test")
         submission = await disposable_service.create_submission(scope.scope_uuid, f"changed-sample-{uuid4().hex}", created_by="test")
@@ -560,7 +581,8 @@ class TestResolveAndBindSample:
         first_outcome = await disposable_service.resolve_identity(
             scope.scope_uuid, first_request, submission_uuid=submission.submission_uuid, created_by="test"
         )
-        await disposable_service.bind(submission_uuid=submission.submission_uuid, outcomes=[first_outcome], created_by="test")
+        binding_set = await disposable_service.bind(submission_uuid=submission.submission_uuid, outcomes=[first_outcome], created_by="test")
+        await _confirm(disposable_service, binding_set.binding_set_uuid)
 
         async with get_identity_connection() as connection, connection.cursor() as cursor:
             await cursor.execute("SELECT next_internal_id FROM sead_identity.internal_id_allocators WHERE entity_type = 'sample'")
@@ -594,7 +616,6 @@ class TestResolveAndBindSample:
         assert next_id_after_retry == next_id_before_retry
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_proposed_sample_binding_blocks_resolution_and_allocation(self, disposable_service, scope_name):
         scope = await disposable_service.get_or_create_scope(scope_name, created_by="test")
         submission = await disposable_service.create_submission(scope.scope_uuid, f"proposed-sample-{uuid4().hex}", created_by="test")
@@ -642,7 +663,6 @@ class TestApprovedExistingAggregateId:
     """Approved SIMS aggregate IDs bind source identities to existing tracked identities."""
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_approved_aggregate_id_reuses_existing_identity_and_rejects_conflicts(self, service, scope_name):
         identities = await service.tracked_identity_repo.list_all()
         sites = [
@@ -679,6 +699,7 @@ class TestApprovedExistingAggregateId:
                 assert first_response.status_code == 200
                 first_data = first_response.json()
                 first_outcome = first_data["outcomes"][0]
+                await _confirm(service, UUID(first_data["binding_set"]["binding_set_uuid"]))
 
                 second_response = await client.post(
                     "/identity/resolve",
@@ -692,6 +713,7 @@ class TestApprovedExistingAggregateId:
                 assert second_response.status_code == 200
                 second_data = second_response.json()
                 second_outcome = second_data["outcomes"][0]
+                await _confirm(service, UUID(second_data["binding_set"]["binding_set_uuid"]))
 
                 conflicting_request = {
                     **request,
@@ -719,9 +741,10 @@ class TestApprovedExistingAggregateId:
         assert second_outcome["tracked_identity_uuid"] == first_outcome["tracked_identity_uuid"]
         assert second_outcome["target_id"] == first_outcome["target_id"]
         assert first_data["binding_set"]["binding_count"] == second_data["binding_set"]["binding_count"] == 1
-        assert first_data["binding_set"]["lifecycle_state"] == "confirmed"
-        assert second_data["binding_set"]["lifecycle_state"] == "confirmed"
+        assert first_data["binding_set"]["lifecycle_state"] == "proposed"
+        assert second_data["binding_set"]["lifecycle_state"] == "proposed"
         assert conflict_response.status_code == 409
+        assert "already bound to a different site identity" in conflict_response.text
 
         confirmed_binding = await service.binding_repo.find_confirmed_binding(UUID(first_outcome["source_identity_uuid"]))
         assert confirmed_binding is not None
@@ -759,8 +782,7 @@ class TestResolveAndBindSampleGroup:
     """Phase 2 pilot: provider-owned `sample_group` entities."""
 
     @skip_without_db
-    @pytest.mark.asyncio
-    async def test_bind_sample_group_auto_confirms(self, service, scope_name):
+    async def test_bind_sample_group_stays_proposed(self, service, scope_name):
         await _ensure_sample_group_allocator()
         scope = await service.get_or_create_scope(scope_name, created_by="test")
         sub = await service.create_submission(scope.scope_uuid, "batch-sg", created_by="test")
@@ -775,7 +797,7 @@ class TestResolveAndBindSampleGroup:
         out = await service.resolve_identity(scope.scope_uuid, req, submission_uuid=sub.submission_uuid)
         bsr = await service.bind(submission_uuid=sub.submission_uuid, outcomes=[out])
 
-        assert bsr.lifecycle_state == BindingSetState.CONFIRMED
+        assert bsr.lifecycle_state == BindingSetState.PROPOSED
         assert out.outcome == "new"
 
 
@@ -787,7 +809,6 @@ class TestConfirmAndChangeRequest:
         return _service_without_taxa_allocation(tmp_path)
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_confirm_proposed_set_transitions_lifecycle(self, service, scope_name):
         """A manually-reviewed set (shared_metadata) stays proposed until confirmed."""
         scope = await service.get_or_create_scope(scope_name, created_by="test")
@@ -812,16 +833,15 @@ class TestConfirmAndChangeRequest:
         assert confirmed.lifecycle_state == BindingSetState.CONFIRMED
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_associate_change_request_on_confirmed_set(self, service, scope_name):
         scope = await service.get_or_create_scope(scope_name, created_by="test")
         sub = await service.create_submission(scope.scope_uuid, "batch-cr", created_by="test")
 
         out = await service.resolve_identity(scope.scope_uuid, _site_request("CR Site"), submission_uuid=sub.submission_uuid)
         bsr = await service.bind(submission_uuid=sub.submission_uuid, outcomes=[out])
-        # site is auto-confirmed
-        assert bsr.lifecycle_state == BindingSetState.CONFIRMED
+        assert await service.associate_change_request(bsr.binding_set_uuid, "cr/2026-01-import-sites") is None
 
+        await _confirm(service, bsr.binding_set_uuid)
         updated = await service.associate_change_request(bsr.binding_set_uuid, "cr/2026-01-import-sites")
         assert updated is not None
         assert updated.change_request_name == "cr/2026-01-import-sites"
@@ -831,7 +851,6 @@ class TestDetectChange:
     """Content-hash change detection (FR-24)."""
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_first_submission_returns_insert(self, service, scope_name):
         scope = await service.get_or_create_scope(scope_name, created_by="test")
         sub = await service.create_submission(scope.scope_uuid, "batch-hash", created_by="test")
@@ -855,7 +874,6 @@ class TestDetectChange:
         assert result.previous_hash is None
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_same_hash_returns_skip(self, service, scope_name):
         scope = await service.get_or_create_scope(scope_name, created_by="test")
         sub = await service.create_submission(scope.scope_uuid, "batch-hash2", created_by="test")
@@ -877,7 +895,6 @@ class TestDetectChange:
         assert r2.previous_hash == "sha256:abc123"
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_changed_hash_returns_update(self, service, scope_name):
         scope = await service.get_or_create_scope(scope_name, created_by="test")
         sub = await service.create_submission(scope.scope_uuid, "batch-hash3", created_by="test")
@@ -897,7 +914,6 @@ class TestDetectChange:
         assert r2.previous_hash == "sha256:v1"
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_detect_change_unknown_tracked_uuid_raises(self, service):
 
         cdr = ChangeDetectionRequest(tracked_identity_uuid=uuid4(), content_hash="sha256:x")
@@ -909,13 +925,11 @@ class TestGetBindingSetLookup:
     """Integration tests for lookup helpers used by the API layer."""
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_get_binding_set_returns_none_for_unknown(self, service):
         result = await service.get_binding_set(uuid4())
         assert result is None
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_list_scopes_includes_well_known(self, service):
         scopes = await service.list_scopes()
         names = {s.scope_name for s in scopes}
@@ -952,7 +966,6 @@ class TestResolveBatchIdempotency:
             return row[0]
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_same_key_same_payload_replays_stored_result(self, disposable_service, scope_name):
         run_id = f"run-{uuid4().hex}"
         request = self._batch_request("site", f"Replay site {uuid4().hex}")
@@ -967,7 +980,6 @@ class TestResolveBatchIdempotency:
         assert first.outcomes[0].tracked_identity_uuid == second.outcomes[0].tracked_identity_uuid
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_reused_run_with_changed_payload_conflicts(self, disposable_service, scope_name):
         run_id = f"run-{uuid4().hex}"
         first_request = self._batch_request("site", f"Changed payload A {uuid4().hex}")
@@ -979,7 +991,6 @@ class TestResolveBatchIdempotency:
             await disposable_service.resolve_batch(scope_name, "batch-changed", run_id, [second_request], created_by="test")
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_concurrent_same_run_requests_serialize(self, disposable_service, scope_name):
         run_id = f"run-{uuid4().hex}"
         request = self._batch_request("site", f"Concurrent run site {uuid4().hex}")
@@ -993,7 +1004,6 @@ class TestResolveBatchIdempotency:
         assert len({result.outcomes[0].tracked_identity_uuid for result in results}) == 1
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_outcomes_preserve_request_order(self, disposable_service, scope_name):
         site_request_a = self._batch_request("site", f"Order site A {uuid4().hex}")
         sample_request = self._batch_request("sample", f"Order sample {uuid4().hex}")
@@ -1005,7 +1015,6 @@ class TestResolveBatchIdempotency:
         assert [outcome.entity_type for outcome in result.outcomes] == ["site", "sample", "site"]
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_distinct_run_proposed_binding_conflicts(self, disposable_service, scope_name):
         scope = await disposable_service.get_or_create_scope(scope_name, created_by="test")
         request = self._batch_request("site", f"Proposed batch site {uuid4().hex}")
@@ -1034,7 +1043,6 @@ class TestResolveBatchIdempotency:
         assert await self._allocator_next("site") == next_before
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_failed_batch_rolls_back_without_advancing_allocator(self, disposable_service, scope_name):
         run_id = f"run-{uuid4().hex}"
         next_before = await self._allocator_next("site")
@@ -1053,7 +1061,6 @@ class TestResolveBatchIdempotency:
         assert await ResolveBatchRepository().find(scope_name, run_id) is None
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_shared_identity_group_mints_one_identity(self, disposable_service, scope_name):
         requests = [
             self._batch_request("site", f"Shared parent {uuid4().hex}"),
@@ -1075,16 +1082,16 @@ class TestResolveBatchIdempotency:
         assert await self._allocator_next("site") == next_before + 1
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_shared_identity_group_reuses_existing_identity(self, disposable_service, scope_name):
         parent = self._batch_request("site", f"Existing group parent {uuid4().hex}")
-        await disposable_service.resolve_batch(
+        existing = await disposable_service.resolve_batch(
             scope_name,
             "existing group parent",
             f"run-{uuid4().hex}",
             [parent],
             created_by="test",
         )
+        await _confirm(disposable_service, existing.binding_set.binding_set_uuid)
         requests = [
             parent,
             self._batch_request("site", f"New group child {uuid4().hex}", shares_identity_with=0),
@@ -1099,31 +1106,21 @@ class TestResolveBatchIdempotency:
             created_by="test",
         )
 
-        assert len({outcome.tracked_identity_uuid for outcome in result.outcomes}) == 1
-        assert len({outcome.aggregate_id for outcome in result.outcomes}) == 1
+        assert {outcome.tracked_identity_uuid for outcome in result.outcomes} == {existing.outcomes[0].tracked_identity_uuid}
+        assert {outcome.aggregate_id for outcome in result.outcomes} == {existing.outcomes[0].aggregate_id}
         assert await self._allocator_next("site") == next_before
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_shared_identity_group_with_different_identities_rolls_back(self, disposable_service, scope_name):
         parent_key = f"Bound group parent {uuid4().hex}"
         child_key = f"Bound group child {uuid4().hex}"
         parent = self._batch_request("site", parent_key)
         child = self._batch_request("site", child_key)
-        await disposable_service.resolve_batch(
-            scope_name,
-            "bind group parent",
-            f"run-{uuid4().hex}",
-            [parent],
-            created_by="test",
-        )
-        await disposable_service.resolve_batch(
-            scope_name,
-            "bind group child",
-            f"run-{uuid4().hex}",
-            [child],
-            created_by="test",
-        )
+        for request in (parent, child):
+            bound = await disposable_service.resolve_batch(
+                scope_name, "bind group member", f"run-{uuid4().hex}", [request], created_by="test"
+            )
+            await _confirm(disposable_service, bound.binding_set.binding_set_uuid)
         next_before = await self._allocator_next("site")
         run_id = f"run-{uuid4().hex}"
 
@@ -1138,11 +1135,11 @@ class TestResolveBatchIdempotency:
 
         assert parent_key in str(error.value)
         assert child_key in str(error.value)
+        assert "conflicting existing identities" in str(error.value)
         assert await self._allocator_next("site") == next_before
         assert await ResolveBatchRepository().find(scope_name, run_id) is None
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_requests_sharing_one_key_get_one_identity_and_binding(self, disposable_service, scope_name):
         shared_key = IdentitySignal(identity_type=IdentityType.UUID, identity_value=str(uuid4()))
         requests = [
@@ -1159,7 +1156,6 @@ class TestResolveBatchIdempotency:
         assert await self._allocator_next("site") == next_before + 1
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_shared_identity_group_replays_same_run(self, disposable_service, scope_name):
         requests = [
             self._batch_request("site", f"Replay group parent {uuid4().hex}"),
@@ -1208,8 +1204,8 @@ class TestRejectBindingSet:
     def _proposed_batch(self) -> list[ResolutionRequest]:
         """Return one new site and one new taxa request.
 
-        Site auto-confirms, but taxa does not and gets no ID here, so the batch leaves a
-        proposed binding set that holds one minted site identity.
+        The taxon gets no ID here, so the batch leaves a proposed binding set that holds
+        one minted site identity.
         """
         return [
             self._batch_request("site", f"Reject site {uuid4().hex}"),
@@ -1233,13 +1229,12 @@ class TestRejectBindingSet:
         return tracked.lifecycle_state
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_reject_invalidates_minted_identities_only(self, disposable_service, scope_name):
         # Site C: bound in a confirmed set by an earlier batch, still allocated.
         batch_c = await disposable_service.resolve_batch(
             scope_name, "reject-c", f"run-{uuid4().hex}", [self._batch_request("site", f"Reject C {uuid4().hex}")], created_by="test"
         )
-        assert batch_c.binding_set.lifecycle_state == BindingSetState.CONFIRMED
+        await _confirm(disposable_service, batch_c.binding_set.binding_set_uuid)
         tracked_c = batch_c.outcomes[0].tracked_identity_uuid
         assert tracked_c is not None
         assert await self._state(disposable_service, tracked_c) == TrackedIdentityState.ALLOCATED
@@ -1279,7 +1274,6 @@ class TestRejectBindingSet:
         assert await disposable_service.reject_binding_set(uuid4()) is None
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_new_run_succeeds_after_reject(self, disposable_service, scope_name):
         requests = self._proposed_batch()
         first_run = f"run-{uuid4().hex}"
@@ -1304,7 +1298,6 @@ class TestRejectBindingSet:
             await disposable_service.resolve_batch(scope_name, "reject-first", first_run, requests, created_by="test")
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_replay_after_confirm_returns_confirmed(self, disposable_service, scope_name):
         requests = self._proposed_batch()
         run_id = f"run-{uuid4().hex}"
@@ -1325,7 +1318,6 @@ class TestRejectBindingSet:
             await disposable_service.reject_binding_set(first.binding_set.binding_set_uuid)
 
     @skip_without_db
-    @pytest.mark.asyncio
     async def test_confirm_rejected_set_conflicts(self, disposable_service, scope_name):
         first = await disposable_service.resolve_batch(
             scope_name, "confirm-rejected", f"run-{uuid4().hex}", self._proposed_batch(), created_by="test"

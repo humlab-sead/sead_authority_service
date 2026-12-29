@@ -305,7 +305,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 
 ### Results
 
-Not committed or released. The checks ran in the working trees, on top of `32850bb` here and `ceee008a` in `sead_shape_shifter`.
+Not released. The checks ran in the working trees before the changes were committed, on top of `32850bb` here and `ceee008a` in `sead_shape_shifter`.
 
 | ID | Date | Outcome |
 |---|---|---|
@@ -315,7 +315,7 @@ Not committed or released. The checks ran in the working trees, on top of `32850
 | `V-4` | 2026-12-29 | Pass: 129 passed |
 | `V-5` | 2026-12-29 | Pass, and `make lint` has no findings. The whole backend suite also passes: 3984 passed, 72 skipped |
 | `V-6` | 2026-12-29 | Pass: 23 passed |
-| `V-7` | 2026-12-29 | **Not passed.** The reconciliation contract file passes (7 of 7). The service file fails and then hangs, in the same way with and without this phase's changes: its tests expect automatic confirmation, which `46384e9` turned off. With the policy file from before that commit, and each test run alone, 32 of 41 pass, including the only one that uses the API. The other 9 fail in the same way without the changes; most need the sample or dataset ID allocator, which was not set up |
+| `V-7` | 2026-12-29 | Pass: 48 passed, none skipped, twice in a row on one disposable database with the current identity policy. An earlier run the same day failed and hung, with and without this phase's changes. The service tests expected automatic confirmation, which `46384e9` turned off, and used the connection pool from another event loop. They now confirm binding sets explicitly and share the pool's event loop. The database was set up with a temporary copy of the helper script, because of the `setup` problem listed below |
 | `V-8` | | Not run: needs a pre-release image and staging |
 | `V-9` | 2026-12-29 | Pass. Requests without a token are `/is_alive`, the outside test, and the release checklist's check that such requests get 401 |
 | `V-10` | | Not run |
