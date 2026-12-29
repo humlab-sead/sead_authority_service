@@ -389,10 +389,11 @@ Do not copy this file to a host, and do not run `sync-to-deploy --sync-config`, 
    ```bash
    uv run python -m src.scripts.check_identity_policy                         # repository file
    uv run python -m src.scripts.check_identity_policy --policy-file <path>    # another file
-   uv run python -m src.scripts.check_identity_policy --url <service URL>     # running service
+   uv run python -m src.scripts.check_identity_policy --url <service URL> \
+       --token-file ~/.config/sead/sims-operator-token                        # running service
    ```
 
-   `--url` sends no token, so it cannot read a service that requires [caller tokens](../OPERATIONS.md#caller-access). Check that service's mounted policy file with `--policy-file` instead.
+   The token must belong to a caller with the `sims.capabilities.read` grant, which the SIMS operators have; see [Caller Access](../OPERATIONS.md#caller-access). The service uses plain HTTP, so run this on the deployment host or through the SSH tunnel. Without `--token-file` no token is sent, which works only for a release without caller access.
 
    | Code | Meaning |
    |---|---|

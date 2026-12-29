@@ -3,6 +3,8 @@
 The policy is read from a policy file or from a running service. Neither needs a database.
 """
 
+import os
+import stat
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -50,9 +52,45 @@ def parse_capabilities(payload: Mapping[str, Any]) -> dict[str, Operations]:
     return {entry["entity_type"]: Operations(entry["bind_existing"], entry["allocate_new"]) for entry in payload["entities"]}
 
 
-def read_capabilities(base_url: str) -> dict[str, Operations]:
-    """Returns the operations that a running service reports. Raises ``httpx.HTTPError`` when it cannot be read."""
-    response = httpx.get(f"{base_url.rstrip('/')}/identity/capabilities", timeout=HTTP_TIMEOUT_SECONDS)
+def read_token(path: Path) -> str:
+    """Returns the caller token from a file that holds one line and that other users cannot read.
+
+    Raises ``OSError`` when the file cannot be read and ``ValueError`` when it cannot be used.
+    The messages never contain the token.
+    """
+    path = path.expanduser()
+    with path.open("rb") as file:
+        if os.fstat(file.fileno()).st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+            raise ValueError(f"Token file {path} is open to other users; run: chmod 600 {path}")
+        lines = file.read().splitlines()
+    if len(lines) != 1:
+        raise ValueError(f"Token file {path} must have exactly one line")
+    token = lines[0].strip()
+    if not token or not all(0x21 <= byte <= 0x7E for byte in token):
+        raise ValueError(f"Token file {path} does not contain a valid token")
+    return token.decode("ascii")
+
+
+def read_capabilities(base_url: str, token: str | None = None) -> dict[str, Operations]:
+    """Returns the operations that a running service reports.
+
+    Sends ``token`` as ``Authorization: Bearer`` when it is given. Raises ``PermissionError`` when the
+    service refuses the caller, and ``httpx.HTTPError`` when it cannot be read.
+    """
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    # Redirects and environment proxies stay off, so the token is sent only to the given service.
+    response = httpx.get(
+        f"{base_url.rstrip('/')}/identity/capabilities",
+        headers=headers,
+        timeout=HTTP_TIMEOUT_SECONDS,
+        follow_redirects=False,
+        trust_env=False,
+    )
+    if response.status_code == httpx.codes.UNAUTHORIZED:
+        reason = "it does not know the token" if token else "it needs a caller token; use --token-file"
+        raise PermissionError(f"HTTP 401 from {base_url}: {reason}")
+    if response.status_code == httpx.codes.FORBIDDEN:
+        raise PermissionError(f"HTTP 403 from {base_url}: the caller needs the sims.capabilities.read grant")
     response.raise_for_status()
     return parse_capabilities(response.json())
 
