@@ -19,7 +19,7 @@ async def reconcile_queries(queries: dict[str, Any]) -> dict[str, Any]:
     logger.info(f"Processing {len(queries)} reconciliation queries")
 
     for query_id, query in queries.items():
-        logger.info(f"Processing query {query_id}: {query}")
+        logger.info(f"Processing query {query_id}: type={query.get('type')}, limit={query.get('limit')}")
 
         if not (query.get("query") or "").strip():
             logger.info(f"Empty query for {query_id}, returning empty results")

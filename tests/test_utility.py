@@ -331,7 +331,7 @@ class TestConfigureLogging:
         assert console_call[0][0] == sys.stdout
         assert console_call[1]["level"] == "INFO"
         assert console_call[1]["backtrace"] is True
-        assert console_call[1]["diagnose"] is True
+        assert console_call[1]["diagnose"] is False
 
         # Check file handler (second call)
         file_call = mock_logger.add.call_args_list[1]
@@ -343,7 +343,7 @@ class TestConfigureLogging:
     @patch("src.utility.os.makedirs")
     def test_configure_logging_with_stdout(self, mock_makedirs, mock_logger):
         """Test configure_logging with stdout handler."""
-        opts = {"handlers": [{"sink": "sys.stdout", "level": "DEBUG"}]}
+        opts = {"handlers": [{"sink": "sys.stdout", "level": "DEBUG", "diagnose": True}]}
         configure_logging(opts)
         mock_makedirs.assert_called_once_with("./logs", exist_ok=True)
         mock_logger.configure.assert_called_once()
@@ -351,7 +351,7 @@ class TestConfigureLogging:
         handlers = mock_logger.configure.call_args[1]["handlers"]
         assert handlers[0]["sink"] is sys.stdout
         assert handlers[0]["backtrace"] is True
-        assert handlers[0]["diagnose"] is True
+        assert handlers[0]["diagnose"] is False
 
     @patch("src.utility.logger")
     @patch("src.utility.os.makedirs")
@@ -368,7 +368,7 @@ class TestConfigureLogging:
         assert handlers[0]["rotation"] == "10 MB"
         assert handlers[0]["retention"] == "30 days"
         assert handlers[0]["backtrace"] is True
-        assert handlers[0]["diagnose"] is True
+        assert handlers[0]["diagnose"] is False
 
     @patch("src.utility.logger")
     @patch("src.utility.os.makedirs")

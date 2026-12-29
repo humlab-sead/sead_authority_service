@@ -19,6 +19,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from loguru import logger
 from pydantic import BaseModel, Field
 
 from src.configuration import get_config_provider, setup_config_store
@@ -428,6 +429,7 @@ async def register_scope_contracts(
     try:
         caller_name: str = registration_policy.authorize(x_sims_caller, x_sims_caller_token, body.scope_name)
     except ContractAuthorizationError as exc:
+        logger.warning("Refused contract registration: {}; caller={}", exc.reason, exc.caller_name or "unknown")
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
     try:

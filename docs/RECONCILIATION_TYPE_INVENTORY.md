@@ -20,7 +20,9 @@ reasons:
   contact: No single label column is defined, and no contact strategy is registered.
   coordinate_method_dimension: No direct text label exists; derived-label reconciliation is out of scope.
   dataset: Datasets are tracked aggregates, and no dataset reconciliation strategy is registered.
+  dendro_lookup: No dendro_lookup reconciliation strategy or table specification is registered.
   geonames: The external GeoNames strategy is registered as excluded.
+  image_type: No image_type reconciliation strategy or table specification is registered.
   modification_type: The LLM-based strategy is registered as excluded.
   taxa: The registered taxon strategy is a placeholder and is excluded.
   value_qualifier_symbol: This alternate symbol maps to a value qualifier and has no standalone strategy.
@@ -29,21 +31,21 @@ reasons:
 <!-- reconciliation-inventory:generated:start -->
 ## Snapshot Counts
 
-Target-model version: `2.8.0`.
-Model entities: 136. Registered service types: 69.
+Target-model version: `2.14.0`.
+Model entities: 142. Registered service types: 69.
 
 | Role | Count |
 | --- | ---: |
-| bridge | 13 |
-| classifier | 53 |
-| fact | 52 |
+| bridge | 16 |
+| classifier | 55 |
+| fact | 53 |
 | lookup | 18 |
 | service-only | 3 |
 
 | Disposition | Count |
 | --- | ---: |
-| excluded | 8 |
-| not-a-target | 65 |
+| excluded | 10 |
+| not-a-target | 69 |
 | supported | 66 |
 
 ## Entity Register
@@ -92,12 +94,14 @@ Model entities: 136. Registered service types: 69.
 | `dataset_submission_type` | `dataset_submission_type` | `tbl_dataset_submission_types` | classifier | supported | `simple` | `submission_type` | `description`, `submission_type` | - | - |
 | `dating_lab` | `dating_lab` | `tbl_dating_labs` | lookup | supported | `lookup` | `lab_name` | `international_lab_id`, `lab_name` | - | - |
 | `dating_material` | `dating_material` | `tbl_dating_material` | lookup | supported | `lookup` | `material_dated` | `description`, `material_dated` | - | - |
-| `dating_uncertainty` | `dating_uncertainty` | `tbl_dating_uncertainty` | classifier | supported | `simple` | `uncertainty` | `uncertainty` | - | - |
-| `dimension` | `dimension` | `tbl_dimensions` | classifier | supported | - | - | `dimension_abbrev`, `dimension_name` | - | - |
+| `dating_uncertainty` | `dating_uncertainty` | `tbl_dating_uncertainty` | classifier | supported | `simple` | `uncertainty` | `description`, `uncertainty` | - | - |
+| `dendro_date` | - | `tbl_dendro_dates` | fact | not-a-target | - | - | `age_range` | - | - |
+| `dendro_lookup` | - | `tbl_dendro_lookup` | classifier | excluded | - | - | `description`, `name` | - | No dendro_lookup reconciliation strategy or table specification is registered. |
+| `dimension` | `dimension` | `tbl_dimensions` | classifier | supported | - | - | `dimension_abbrev`, `dimension_description`, `dimension_name` | - | - |
 | `ecocode` | - | `tbl_ecocodes` | fact | not-a-target | - | - | - | - | - |
 | `ecocode_definition` | `ecocode_definition` | `tbl_ecocode_definitions` | classifier | supported | `simple` | `name` | `abbreviation`, `definition`, `name`, `notes` | `ecocode_group_id` | - |
 | `ecocode_group` | `ecocode_group` | `tbl_ecocode_groups` | classifier | supported | `simple` | `name` | `abbreviation`, `definition`, `name` | `ecocode_system_id` | - |
-| `ecocode_system` | `ecocode_system` | `tbl_ecocode_systems` | lookup | supported | `lookup` | `name` | `definition`, `ecocode_system_uuid`, `name`, `notes` | - | - |
+| `ecocode_system` | `ecocode_system` | `tbl_ecocode_systems` | lookup | supported | `lookup` | `name` | `definition`, `name`, `notes` | - | - |
 | `feature` | `feature` | `tbl_features` | lookup | supported | `lookup` | `feature_name` | `feature_description`, `feature_name` | `feature_type_id` | - |
 | `feature_property` | - | `tbl_feature_properties` | fact | not-a-target | - | - | `property_value` | - | - |
 | `feature_type` | `feature_type` | `tbl_feature_types` | classifier | supported | `simple` | `feature_type_name` | `feature_type_description`, `feature_type_name` | - | - |
@@ -105,6 +109,7 @@ Model entities: 136. Registered service types: 69.
 | `geochronology` | - | `tbl_geochronology` | fact | not-a-target | - | - | `lab_number`, `notes` | - | - |
 | `horizon` | `horizon` | `tbl_horizons` | classifier | supported | `simple` | `horizon_name` | `description`, `horizon_name` | `method_id` | - |
 | `identification_level` | `identification_level` | `tbl_identification_levels` | classifier | supported | `simple` | `identification_level_name` | `identification_level_abbrev`, `identification_level_name`, `notes` | - | - |
+| `image_type` | - | `tbl_image_types` | classifier | excluded | - | - | `description`, `image_type` | - | No image_type reconciliation strategy or table specification is registered. |
 | `language` | `language` | `tbl_languages` | classifier | supported | `simple` | `language_name_english` | `language_name_english`, `language_name_native` | - | - |
 | `lithology` | - | `tbl_lithology` | fact | not-a-target | - | - | `description`, `lower_boundary` | - | - |
 | `location` | `location` | `tbl_locations` | lookup | supported | - | `location_name` | `location_name` | - | - |
@@ -118,11 +123,11 @@ Model entities: 136. Registered service types: 69.
 | `project` | `project` | `tbl_projects` | lookup | supported | `lookup` | `project_name` | `description`, `project_abbrev_name`, `project_name` | - | - |
 | `project_stage` | `project_stage` | `tbl_project_stages` | classifier | supported | `simple` | `stage_name` | `description`, `stage_name` | - | - |
 | `project_type` | `project_type` | `tbl_project_types` | classifier | supported | `simple` | `project_type_name` | `description`, `project_type_name` | - | - |
-| `property_type` | `property_type` | `tbl_property_types` | classifier | supported | `simple` | `property_type_name` | `description`, `property_type_name` | `property_type_group_id` | - |
+| `property_type` | `property_type` | `tbl_property_types` | classifier | supported | `simple` | `property_type_name` | `description`, `property_scope`, `property_type_name` | `property_type_group_id` | - |
 | `property_type_group` | `property_type_group` | `tbl_property_type_groups` | classifier | supported | `simple` | `property_type_group` | `description`, `property_type_group`, `property_type_group_abbrev` | - | - |
 | `rdb` | - | `tbl_rdb` | fact | not-a-target | - | - | - | - | - |
 | `rdb_code` | `rdb_code` | `tbl_rdb_codes` | classifier | supported | `simple` | `rdb_category` | `rdb_category`, `rdb_definition` | `rdb_system_id` | - |
-| `rdb_system` | `rdb_system` | `tbl_rdb_systems` | lookup | supported | `lookup` | `rdb_system` | `rdb_system`, `rdb_system_uuid`, `rdb_version` | - | - |
+| `rdb_system` | `rdb_system` | `tbl_rdb_systems` | lookup | supported | `lookup` | `rdb_system` | `rdb_system`, `rdb_version` | - | - |
 | `record_type` | `record_type` | `tbl_record_types` | classifier | supported | `simple` | `record_type_name` | `record_type_description`, `record_type_name` | - | - |
 | `relative_age_reference` | - | `tbl_relative_age_refs` | bridge | not-a-target | - | - | - | - | - |
 | `relative_age_type` | `relative_age_type` | `tbl_relative_age_types` | classifier | supported | `simple` | `age_type` | `age_type`, `description` | - | - |
@@ -132,12 +137,14 @@ Model entities: 136. Registered service types: 69.
 | `sample_alt_ref` | - | `tbl_sample_alt_refs` | fact | not-a-target | - | - | `alt_ref` | - | - |
 | `sample_colour` | - | `tbl_sample_colours` | fact | not-a-target | - | - | - | - | - |
 | `sample_coordinate` | - | `tbl_sample_coordinates` | fact | not-a-target | - | - | - | - | - |
+| `sample_desc_type_context` | - | `tbl_sample_description_sample_group_contexts` | bridge | not-a-target | - | - | - | - | - |
 | `sample_description` | - | `tbl_sample_descriptions` | fact | not-a-target | - | - | `description` | - | - |
 | `sample_description_type` | `sample_description_type` | `tbl_sample_description_types` | classifier | supported | `simple` | `type_name` | `type_description`, `type_name` | - | - |
 | `sample_dimension` | - | `tbl_sample_dimensions` | fact | not-a-target | - | - | - | - | - |
 | `sample_feature` | - | `tbl_physical_sample_features` | bridge | not-a-target | - | - | - | - | - |
 | `sample_group` | - | `tbl_sample_groups` | fact | not-a-target | - | - | `sample_group_description`, `sample_group_name` | - | - |
 | `sample_group_coordinate` | - | `tbl_sample_group_coordinates` | fact | not-a-target | - | - | `position_accuracy` | - | - |
+| `sample_group_desc_type_context` | - | `tbl_sample_group_description_type_sampling_contexts` | bridge | not-a-target | - | - | - | - | - |
 | `sample_group_description` | - | `tbl_sample_group_descriptions` | fact | not-a-target | - | - | `group_description` | - | - |
 | `sample_group_description_type` | `sample_group_description_type` | `tbl_sample_group_description_types` | classifier | supported | `simple` | `type_name` | `type_description`, `type_name` | - | - |
 | `sample_group_dimension` | - | `tbl_sample_group_dimensions` | fact | not-a-target | - | - | - | - | - |
@@ -147,11 +154,12 @@ Model entities: 136. Registered service types: 69.
 | `sample_horizon` | - | `tbl_sample_horizons` | fact | not-a-target | - | - | - | - | - |
 | `sample_location` | - | `tbl_sample_locations` | fact | not-a-target | - | - | `location` | - | - |
 | `sample_location_type` | `sample_location_type` | `tbl_sample_location_types` | classifier | supported | `simple` | `location_type` | `location_type`, `location_type_description` | - | - |
+| `sample_location_type_context` | - | `tbl_sample_location_type_sampling_contexts` | bridge | not-a-target | - | - | - | - | - |
 | `sample_note` | - | `tbl_sample_notes` | fact | not-a-target | - | - | `note`, `note_type` | - | - |
 | `sample_type` | `sample_type` | `tbl_sample_types` | classifier | supported | `simple` | `type_name` | `description`, `type_name` | - | - |
 | `season` | `season` | `tbl_seasons` | classifier | supported | `simple` | `season_name` | `season_name`, `season_type` | `season_type_id` | - |
 | `season_type` | `season_type` | `tbl_season_types` | classifier | supported | `simple` | `season_type` | `description`, `season_type` | - | - |
-| `site` | `site` | `tbl_sites` | lookup | supported | - | `site_name` | `national_site_identifier`, `site_description`, `site_name` | - | - |
+| `site` | `site` | `tbl_sites` | lookup | supported | - | `site_name` | `national_site_identifier`, `site_description`, `site_location_accuracy`, `site_name` | - | - |
 | `site_location` | - | `tbl_site_locations` | bridge | not-a-target | - | - | - | - | - |
 | `site_natgridref` | - | `tbl_site_natgridrefs` | fact | not-a-target | - | - | `natgridref` | - | - |
 | `site_other_record` | - | `tbl_site_other_records` | fact | not-a-target | - | - | `description` | - | - |
@@ -179,7 +187,7 @@ Model entities: 136. Registered service types: 69.
 | `taxa_tree_order` | `taxa_tree_order` | `tbl_taxa_tree_orders` | classifier | supported | `simple` | `order_name` | `order_name` | - | - |
 | `taxonomic_order` | - | `tbl_taxonomic_order` | fact | not-a-target | - | - | - | - | - |
 | `taxonomic_order_biblio` | - | `tbl_taxonomic_order_biblio` | bridge | not-a-target | - | - | - | - | - |
-| `taxonomic_order_system` | `taxonomic_order_system` | `tbl_taxonomic_order_systems` | lookup | supported | `lookup` | `system_name` | `system_description`, `system_name`, `taxonomic_order_system_uuid` | - | - |
+| `taxonomic_order_system` | `taxonomic_order_system` | `tbl_taxonomic_order_systems` | lookup | supported | `lookup` | `system_name` | `system_description`, `system_name` | - | - |
 | `taxonomy_note` | - | `tbl_taxonomy_notes` | fact | not-a-target | - | `taxonomy_notes` | `taxonomy_notes` | - | - |
 | `unit` | `unit` | `tbl_units` | classifier | supported | `simple` | `unit_name` | `description`, `unit_abbrev`, `unit_name` | - | - |
 | `value_class` | `value_class` | `tbl_value_classes` | classifier | supported | `simple` | `name` | `description`, `name` | `value_type_id`, `method_id` | - |

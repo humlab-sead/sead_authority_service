@@ -204,8 +204,10 @@ Loguru throughout. All modules use `from loguru import logger`. No `print()` for
 - All SQL uses parameterized queries; no string interpolation with user input.
 - Database credentials are read from environment variables at startup; never logged or included in responses.
 - Pydantic validates all inbound request bodies at the API boundary.
-- The reconciliation and identity resolution endpoints have no authentication layer; the service is expected to run inside a trusted network or behind a reverse proxy.
-- `POST /identity/scope-contracts` is the exception: it requires a caller name and token that match an entry under `identity.contract_registration.callers`, and the caller can only register scopes under its configured prefixes.
+- `CallerAuthMiddleware` (`src/api/caller_auth.py`) checks every request before the application reads it. A request needs a bearer token that belongs to a configured caller, and the grant that `ROUTE_GRANTS` lists for its method and path. Only `GET /is_alive` works without a token. A route that is missing from the table is refused.
+- Callers are configured under `api_access.callers`, with SHA-256 hashes of their tokens. Missing or invalid configuration refuses callers.
+- Log handlers never write variable values into tracebacks, because these can be tokens.
+- `POST /identity/scope-contracts` also requires a registration caller name and token that match an entry under `identity.contract_registration.callers`, and the caller can only register scopes under its configured prefixes.
 
 ---
 
@@ -236,7 +238,7 @@ Loguru throughout. All modules use `from loguru import logger`. No `print()` for
 ## Known Limitations and Technical Debt
 
 - **Sequential batch processing**: reconciliation batch queries are processed one at a time; parallel execution is not yet implemented.
-- **No request authentication**: any client with network access can submit reconciliation or identity requests.
+- **Callers are services, not people**: the service authenticates each client, such as Shape Shifter, but does not know which of its users sent a request.
 - **LLM error recovery is partial**: if an LLM call fails mid-batch, the affected queries may return empty results rather than falling back gracefully to fuzzy results.
 - **Embedding generation is offline**: `authority.*_embeddings` tables must be populated by a separate script; there is no automatic re-embedding on entity data change.
 - **Schema deployment is manual**: `make generate-schema` produces SQL but does not apply it to the database; deployment is a manual operator step.

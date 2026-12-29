@@ -1,3 +1,10 @@
+# [2.4.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.3.0...v2.4.0) (2026-12-23)
+
+
+### Features
+
+* **identity:** require manual confirmation for identity changes ([46384e9](https://github.com/humlab-sead/sead_authority_service/commit/46384e92a8860dfbe47d4e0389bc8cc0f4e48cca))
+
 # [2.3.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.2.0...v2.3.0) (2026-12-21)
 
 

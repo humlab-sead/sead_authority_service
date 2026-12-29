@@ -247,6 +247,7 @@ Set these in `.env` (root) or via environment before starting the service:
 | `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PORT`     | `nnnn`                      | Identity DB port     |
 | `SEAD_AUTHORITY_OPTIONS_IDENTITY_DATABASE_PASSWORD` | (secret)                    | Identity DB password |
 | `CONFIG_FILE`                            | `./config/config.yml`       | Config file path |
+| `API_TOKEN_SHA256_*`                     | (64 hexadecimal characters) | Hashes of the API callers' tokens. Every identity request needs a caller token and the grant for its operation; see [Caller Access](../OPERATIONS.md#caller-access). |
 | `SIMS_CONTRACT_REGISTRATION_TOKEN`       | (secret)                    | Token that a caller sends in `X-SIMS-Caller-Token` when it registers provider-scope contracts. The matching caller entry lives under `identity.contract_registration.callers` in `config/config.yml`. An unset token keeps the caller disabled and registration closed. |
 
 The identity module has its own connection pool, opened by `setup_config_store()` from `options:identity_database` and used through `get_identity_connection()`. The setting is required, and the service does not start without a reachable identity database. It may name the same database as `options:database`.
@@ -366,18 +367,17 @@ Read by `src.identity.policy.IdentityPolicy` when a request needs it, so no rest
 
 A type that is not listed gets the `defaults:` block, and `POST /identity/resolve` refuses it with HTTP 422.
 
-**Operations in the repository file, 2026-12-21:**
+**Operations in the repository file, 2026-12-27:**
 
 | Operations on | Entity types |
 |---|---|
-| `bind_existing` and `allocate_new` | `site`, `feature_type`, `taxa`, `taxa_tree_order`, `taxa_tree_family`, `taxa_tree_genus`, `taxa_tree_author` |
-| `bind_existing` only | `method`, `data_type`, `unit` |
+| `bind_existing` and `allocate_new` | The 67 tracked types other than the four below, for example `site`, `taxa` and `sample_type` |
 | `allocate_new` only | `sample_group`, `sample`, `dataset`, `submission` |
-| None | The other 57 tracked types, and the child types `sample_dimension` and `abundance` |
+| None | The child types `sample_dimension` and `abundance` |
 
-Only site binding and site and sample allocation are verified against a disposable database. The other operations are configuration, not approval to use them. A deployment has its own copy of this file, which a release does not change.
+These are the operations decided for the cutover. `check_identity_policy --cutover-operations` reports a file that differs from them. Only site binding and site and sample allocation are verified against a disposable database. A deployment has its own copy of this file, which a release does not change.
 
-Do not copy this file to a host, and do not run `sync-to-deploy --sync-config`, before the identity backfill is done. Until then SIMS has no ID allocators or existing identities for the taxonomy types, so every request for them fails.
+Do not copy this file to a host, and do not run `sync-to-deploy --sync-config`, before the deployment's identity database is backfilled. Until then SIMS has no ID allocators or existing identities for the shared types, so requests for them fail.
 
 ### Updating the entity set and policy
 
@@ -389,8 +389,11 @@ Do not copy this file to a host, and do not run `sync-to-deploy --sync-config`, 
    ```bash
    uv run python -m src.scripts.check_identity_policy                         # repository file
    uv run python -m src.scripts.check_identity_policy --policy-file <path>    # another file
-   uv run python -m src.scripts.check_identity_policy --url <service URL>     # running service
+   uv run python -m src.scripts.check_identity_policy --url <service URL> \
+       --token-file ~/.config/sead/sims-operator-token                        # running service
    ```
+
+   The token must belong to a caller with the `sims.capabilities.read` grant, which the SIMS operators have; see [Caller Access](../OPERATIONS.md#caller-access). The service uses plain HTTP, so run this on the deployment host or through the SSH tunnel. Without `--token-file` no token is sent, which works only for a release without caller access.
 
    | Code | Meaning |
    |---|---|
