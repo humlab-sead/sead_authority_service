@@ -434,6 +434,7 @@ llm:
   enable_translation: true
   enable_semantic_matching: true
   translation_target_lang: "en"
+  translation_timeout_seconds: 15
   semantic_batch_size: 50
   openai:
     model: "${OPENAI_MODEL}"

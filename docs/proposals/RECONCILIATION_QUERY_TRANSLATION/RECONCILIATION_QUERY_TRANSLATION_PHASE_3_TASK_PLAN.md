@@ -6,11 +6,11 @@
 
 Start with the [Phase 1 prompt](RECONCILIATION_QUERY_TRANSLATION_FEATURE_TYPE_PROMPT.txt) and label hints for Swedish `feature_type`. The [measurement record](RECONCILIATION_QUERY_TRANSLATION_PHASE_1_MEASUREMENTS.md) confirms a 15-second translation limit with the model loaded. The separate confirmation run took 10.68 seconds including sequential searches. First-request latency after a fresh load is unverified, and timing the deployed endpoint belongs to Phase 4. Use the model selected by configuration, not the model ID observed in Phase 1.
 
-1. [ ] `PH3-AC-1` (from `P-AC-6`): 50 uncached labels of one type and language cause one completion request when all get usable terms and at most two otherwise. Model discovery is a separate request under the same deadline.
-2. [ ] `PH3-AC-2` (from `P-AC-7`): A new process with the same cache directory and model returns the same terms with no completion request. Changing any part of the cache key requires a new translation.
-3. [ ] `PH3-AC-3` (from `P-AC-10`): `default` selects the first listed model once per process. Requests and cache keys use that listed ID; a different completion model ID only causes a warning.
-4. [ ] `PH3-AC-4` (from `P-AC-5`): An unreachable server, server error, expired initial deadline, or empty or unreadable model list is reported as LLM unavailable.
-5. [ ] `PH3-AC-5` (from `P-AC-11`): After one retry, report each label that still has no terms, including when the retry itself fails or runs out of time. Return and cache usable terms from the batch.
+1. [x] `PH3-AC-1` (from `P-AC-6`): 50 uncached labels of one type and language cause one completion request when all get usable terms and at most two otherwise. Model discovery is a separate request under the same deadline.
+2. [x] `PH3-AC-2` (from `P-AC-7`): A new process with the same cache directory and model returns the same terms with no completion request. Changing any part of the cache key requires a new translation.
+3. [x] `PH3-AC-3` (from `P-AC-10`): `default` selects the first listed model once per process. Requests and cache keys use that listed ID; a different completion model ID only causes a warning.
+4. [x] `PH3-AC-4` (from `P-AC-5`): An unreachable server, server error, expired initial deadline, or empty or unreadable model list is reported as LLM unavailable.
+5. [x] `PH3-AC-5` (from `P-AC-11`): After one retry, report each label that still has no terms, including when the retry itself fails or runs out of time. Return and cache usable terms from the batch.
 
 ## Repository Findings
 
@@ -35,11 +35,11 @@ Start with the [Phase 1 prompt](RECONCILIATION_QUERY_TRANSLATION_FEATURE_TYPE_PR
 
 **Objective:** Use the same model ID for discovery, completions and caching without changing fixed-model callers.
 
-* [ ] `T1.1` **Resolve `default` on first use.**
+* [x] `T1.1` **Resolve `default` on first use.**
   * **Target:** `src/llm/providers/openai.py::OpenAIProvider`; shared unavailable error in `src/llm/providers/provider.py`; `tests/llm/providers/test_openai.py`.
   * **Implementation:** Add an async model resolver used by both normal and translation completions. A configured fixed ID bypasses the list. For `default`, cache the first usable listed ID in process memory for the configured endpoint and coordinate simultaneous first callers so only one successful list request runs. Validate the first entry itself; a bad first entry does not fall through to the next model. Report known SDK, timeout and invalid-list failures explicitly; do not cache an error. When a completion reports a different model ID, warn with both IDs and keep using the listed ID.
   * **Validation:** `V-1`.
-* [ ] `T1.2` **Bound translation-only transport calls.**
+* [x] `T1.2` **Bound translation-only transport calls.**
   * **Target:** `OpenAIProvider` and `tests/llm/providers/test_openai.py`.
   * **Implementation:** Add a typed translation completion method that takes the resolved ID, instructions, JSON payload, completion options and the caller's absolute monotonic deadline. When translation initiates model discovery or completion, use the SDK client with `max_retries=0` and a timeout no greater than the time remaining. Enforce the absolute deadline across lock waits and SDK calls with `asyncio.timeout_at`; do not launch a call after expiry. A successful response without text is an unusable answer, distinct from a transport failure. Preserve the existing `complete()` return type, option handling and SDK defaults for fixed-model callers; do not pass transport options into the chat payload. Keep credentials, raw labels and raw completions out of failure logs.
   * **Validation:** `V-1`, `V-3`.
@@ -52,16 +52,16 @@ Start with the [Phase 1 prompt](RECONCILIATION_QUERY_TRANSLATION_FEATURE_TYPE_PR
 
 **Dependencies:** Area 1's resolved model ID and translation transport. Cache work can start independently.
 
-* [ ] `T2.1` **Persist term lists under the full translation key.**
+* [x] `T2.1` **Persist term lists under the full translation key.**
   * **Target:** `src/llm/translation/cache.py::TranslationCache` and `tests/llm/test_translation_cache.py`.
   * **Implementation:** Build a versioned key from an unambiguous serialization of the original label, source and target languages, entity type, rendered instructions (including context), resolved model ID, effective hint list (distinguish off from on), and the completion options that affect output. Use the same hint ordering for the request and key. Store only usable ordered term lists; update the in-memory entry after an atomic file write and allow a fresh process to load it. Treat legacy or invalid records as misses, logging malformed entries. Surface local write failures without reporting them as LLM failures. Keep the existing directory argument so tests and Phase 4 can choose the location independently.
   * **Validation:** `V-2`.
-* [ ] `T2.2` **Implement the batch input, prompt and result.**
+* [x] `T2.2` **Implement the batch input, prompt and result.**
   * **Target:** `src/llm/translation/translation.py::TranslationService`, `src/llm/translation/__init__.py`, `config/prompts.yml::translation`, and `tests/llm/test_translation_service.py`.
   * **Implementation:** Inject the cache and a typed provider interface for model resolution and translation completion. Add `translate_batch` for one entity type and source language, taking labels, type context, optional vocabulary hints and a caller-supplied absolute deadline. Resolve target language from `llm.translation_target_lang` (`en`) and use the non-streaming OpenAI completion settings. Return a typed result with target language, ordered terms by original label, and the original labels without usable terms. Deduplicate identical labels for work, preserve the original labels in the result, and skip completion entirely for an empty batch or a cache-only batch. Resolve `default` before cache reads when the batch is nonempty.
   * **Prompt:** Read `llm.prompts.translation`. Use Phase 1's instructions with the supplied languages and context; send the `labels` mapping and optional `sead_labels` as JSON data, not instructions. Assign stable request keys to uncached labels and keep those keys on retry. Only accept entries for requested keys. Trim and retain one to three nonblank string terms in order, as in the measurement script. Do not interpret IDs, extra JSON fields or invalid terms as matches. Replace the unused single-label and detection methods and their tests; do not change other prompt keys.
   * **Validation:** `V-2`, `V-3`.
-* [ ] `T2.3` **Share the deadline and separate initial failure from retry failure.**
+* [x] `T2.3` **Share the deadline and separate initial failure from retry failure.**
   * **Target:** `TranslationService`, `config/config.yml::llm`, and `tests/llm/test_translation_service.py`.
   * **Implementation:** Add `llm.translation_timeout_seconds` with a positive finite default of 15, and expose a helper to create one deadline per reconciliation request. Phase 4 will start it before retrieving hints and pass it to every batch; this phase does not fetch hints or start a new budget per batch. If discovery or the first completion fails or exceeds the deadline, raise the typed LLM-unavailable error. After an answered first completion, cache usable terms and retry only labels with no usable output, at most once and only within the time remaining. Treat invalid JSON as an answered completion with no usable terms. If the retry fails, expires, or has invalid or absent entries, report those labels and keep the successes. Do not return original text in place of a translation, and let caller cancellation propagate.
   * **Validation:** `V-3`, `V-4`.
@@ -108,12 +108,25 @@ Use the local `.venv` from the Authority Service root. Fake the SDK or provider 
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| 1. Resolve the OpenAI model and bound translation calls | Not started | None | Use fake SDK calls. |
-| 2. Translate and cache one batch | Not started | Area 1 for the batch; cache independent | Use the Phase 1 prompt and warm-model limit. |
+| 1. Resolve the OpenAI model and bound translation calls | Done | None | Fake SDK tests passed in `V-1`. |
+| 2. Translate and cache one batch | Done | Area 1 for the batch; cache independent | `V-2` and `V-3` passed, including a two-process cache check. |
+
+### Execution Results
+
+- `V-1`–`V-3`: `.venv/bin/python -B -m pytest -p no:cacheprovider tests/llm/providers/test_openai.py tests/llm/test_translation_cache.py tests/llm/test_translation_service.py` — **84 passed**. The tests cover all five Phase 3 criteria, including one or two completions for 50 labels, each cache-key input, restart reuse, model discovery, deadline expiry and retry failures.
+- `V-4`: `.venv/bin/python -B -m pytest -p no:cacheprovider tests/llm tests/strategies/llm tests/test_reconcile.py tests/test_measure_reconciliation_translation.py -m 'not integration and not manual and not debug'` — **162 passed, 2 skipped**. The two Ollama typed-response skips are unchanged from the 129-passed baseline; the count also reflects replacement of the prototype tests.
+- `V-4`: `.venv/bin/ruff check src/llm/providers/openai.py src/llm/providers/provider.py src/llm/translation tests/llm` — **passed**.
+- `V-4`: `.venv/bin/black --check src/llm/providers/openai.py src/llm/providers/provider.py src/llm/translation tests/llm` — **passed**.
+
+### Phase 4 Handoff
+
+- Create `TranslationService(provider, TranslationCache(cache_dir))` with an `OpenAIProvider`. Call `create_translation_deadline()` once before reading hints, and pass that same deadline to every `translate_batch(labels, entity_type=..., source_language=..., context=..., hints=..., deadline=...)` call for the request. Pass `None` for hints when they are off.
+- `TranslationResult` returns `target_language`, `terms_by_label` and `missing_labels`. An initial LLM failure raises `LLMUnavailableError` from `src.llm.providers.provider`; after an answered first completion, retry failures leave only the missing labels in `missing_labels`. Local cache write errors remain local errors, and caller cancellation propagates.
+- Choose a persistent writable cache directory in Phase 4. The 15-second default was measured only with the model loaded; first-request latency after a fresh load remains unverified. Time the deployed endpoint in Phase 4.
 
 ## Definition Of Done
 
-* [ ] All five phase criteria have results tied to `V-1` through `V-4`, including request counts, restart reuse and both failure outcomes.
-* [ ] Existing fixed-model callers and untranslated reconciliation pass the regression checks. No endpoints call the component and no entity opts in.
-* [ ] Record the Phase 4 handoff, including one shared deadline across batches and hint reads, the first-request timing limitation, and the distinction between an unavailable LLM and labels with no terms.
-* [ ] If the verified repository or proposal differs during implementation, stop and report the discrepancy rather than changing the agreed scope or failure behavior.
+* [x] All five phase criteria have results tied to `V-1` through `V-4`, including request counts, restart reuse and both failure outcomes.
+* [x] Existing fixed-model callers and untranslated reconciliation pass the regression checks. No endpoints call the component and no entity opts in.
+* [x] Record the Phase 4 handoff, including one shared deadline across batches and hint reads, the first-request timing limitation, and the distinction between an unavailable LLM and labels with no terms.
+* [x] If the verified repository or proposal differs during implementation, stop and report the discrepancy rather than changing the agreed scope or failure behavior.

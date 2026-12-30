@@ -1,92 +1,159 @@
-"""
-Translation service using LLM
-"""
+"""Translate batches of labels into search terms."""
 
-import re
+import asyncio
+import json
+import math
 from dataclasses import dataclass
+from typing import Any, Protocol
 
 from loguru import logger
 
-# from llm.providers.client import LLMClient
 from src.configuration import ConfigValue
-from src.llm.providers.provider import LLMProvider
+from src.llm.providers.provider import LLMUnavailableError
+from src.llm.translation.cache import TranslationCache, TranslationCacheKey
+
+
+class TranslationProvider(Protocol):
+    async def resolve_model(self, deadline: float | None = None) -> str: ...
+
+    async def complete_translation(
+        self, model_id: str, instructions: str, payload: str, options: dict[str, Any], deadline: float
+    ) -> str | None: ...
 
 
 @dataclass
-class LanguageDetection:
-    language: str
-    confidence: float
+class TranslationResult:
+    target_language: str
+    terms_by_label: dict[str, list[str]]
+    missing_labels: list[str]
+
+
+def create_translation_deadline() -> float:
+    """Create one absolute deadline for a reconciliation request."""
+    seconds = ConfigValue("llm.translation_timeout_seconds", default=15).resolve()
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError("llm.translation_timeout_seconds must be a positive finite number.")
+    return asyncio.get_running_loop().time() + seconds
+
+
+def _read_terms(content: str | None, requested: dict[str, str]) -> dict[str, list[str]]:
+    try:
+        response = json.loads(content) if content else None
+    except (ValueError, RecursionError):
+        return {}
+    if not isinstance(response, dict):
+        return {}
+
+    translated: dict[str, list[str]] = {}
+    for key in requested:
+        values = response.get(key)
+        if isinstance(values, list):
+            terms = [term for value in values if isinstance(value, str) and (term := value.strip())]
+            if 1 <= len(terms) <= 3:
+                translated[key] = terms
+    return translated
 
 
 class TranslationService:
-    """LLM-based translation service"""
+    """Translate distinct labels using one shared deadline and a persistent cache."""
 
-    def __init__(self, llm_client: LLMProvider) -> None:
-        self.llm_client: LLMProvider = llm_client
+    def __init__(self, provider: TranslationProvider, cache: TranslationCache) -> None:
+        self.provider = provider
+        self.cache = cache
 
-    async def detect_language(self, text: str, context: str = "") -> LanguageDetection:
-        """Detect the language of input text"""
+    async def translate_batch(
+        self,
+        labels: list[str],
+        *,
+        entity_type: str,
+        source_language: str,
+        context: str,
+        hints: list[str] | None,
+        deadline: float,
+    ) -> TranslationResult:
+        """Return translated terms and the distinct labels without usable terms."""
+        target_language: str = ConfigValue("llm.translation_target_lang", default="en").resolve() or "en"
+        unique_labels = list(dict.fromkeys(labels))
+        if not unique_labels:
+            return TranslationResult(target_language, {}, [])
 
-        if text.isascii() and not self._contains_non_english_patterns(text):
-            return LanguageDetection("en", 0.9)
-
-        if context:
-            context = f"Context:\n{context}"
-
-        prompt_template: str = (
-            ConfigValue("llm.prompts.language_detection").resolve() or "Detect the language of the following text: {text}\n{context}"
-        )
-        prompt: str = prompt_template.format(text=text, context=context)
-        try:
-            response: str = await self.llm_client.complete(prompt, max_tokens=50, temperature=0.1)
-            parts: list[str] = response.strip().split(",")
-            if len(parts) == 2:
-                lang_code: str = parts[0].strip()
-                confidence: float = float(parts[1].strip())
-                return LanguageDetection(lang_code, confidence)
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            logger.warning(f"Language detection failed: {e}")
-
-        return LanguageDetection("??", 0.0)
-
-    async def translate(self, text: str, source_lang: str, target_lang: str) -> str:
-        """Translate text from source to target language"""
-
-        if source_lang == target_lang:
-            return text
-
-        prompt: str = (
-            ConfigValue("llm.translation_prompt").resolve()
-            or f"""
-Translate this archaeological/geographic site name from {source_lang} to {target_lang}.
-
-Keep the translation natural and preserve proper nouns when appropriate.
-For place names, use the most common English form if it exists.
-
-Examples:
-- "Gamla Uppsala" (sv->en) -> "Old Uppsala"
-- "Sankt Petersburg" (de->en) -> "Saint Petersburg"
-- "Château de Versailles" (fr->en) -> "Palace of Versailles"
-
-Text to translate: "{text}"
-"""
-        )
+        prompt = ConfigValue("llm.prompts.translation", mandatory=True).resolve()
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("llm.prompts.translation must be a nonblank string.")
+        instructions = prompt.format(source_lang=source_language, target_lang=target_language, context=context)
+        configured_options = ConfigValue("llm.openai.options", default={}).resolve()
+        if not isinstance(configured_options, dict):
+            raise ValueError("llm.openai.options must be a mapping.")
+        options: dict[str, Any] = dict(configured_options)
+        options["stream"] = False
+        effective_hints = tuple(hints) if hints is not None else None
 
         try:
-            response = await self.llm_client.complete(prompt, max_tokens=100, temperature=0.1)
-            translation = response.strip().strip('"')
-            logger.info(f"Translated '{text}' ({source_lang}) -> '{translation}' ({target_lang})")
-            return translation
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            logger.error(f"Translation failed: {e}")
-            return text  # Return original on failure
+            async with asyncio.timeout_at(deadline):
+                if asyncio.get_running_loop().time() >= deadline:
+                    raise LLMUnavailableError("The LLM deadline has expired.")
+                model_id = await self.provider.resolve_model(deadline)
+        except TimeoutError:
+            raise LLMUnavailableError("The LLM deadline has expired.") from None
 
-    def _contains_non_english_patterns(self, text: str) -> bool:
-        """Simple heuristics to detect non-English text"""
-        # Nordic characters
-        if re.search(r"[åäöüßøæ]", text.lower()):
-            return True
-        # Accented characters
-        if re.search(r"[àáâãäåçèéêëìíîïñòóôõöøùúûüýÿ]", text.lower()):
-            return True
-        return False
+        keys = {
+            label: TranslationCacheKey(
+                label=label,
+                source_language=source_language,
+                target_language=target_language,
+                entity_type=entity_type,
+                instructions=instructions,
+                model_id=model_id,
+                hints=effective_hints,
+                options=options,
+            )
+            for label in unique_labels
+        }
+        translated: dict[str, list[str]] = {}
+        requested: dict[str, str] = {}
+        for index, label in enumerate(unique_labels):
+            if asyncio.get_running_loop().time() >= deadline:
+                raise LLMUnavailableError("The LLM deadline has expired.")
+            terms = await self.cache.get(keys[label])
+            if terms is None:
+                requested[f"q{index}"] = label
+            else:
+                translated[label] = terms
+        if asyncio.get_running_loop().time() >= deadline:
+            raise LLMUnavailableError("The LLM deadline has expired.")
+
+        for attempt in range(2):
+            if not requested:
+                break
+            payload: dict[str, Any] = {"labels": requested}
+            if effective_hints is not None:
+                payload["sead_labels"] = list(effective_hints)
+            try:
+                async with asyncio.timeout_at(deadline):
+                    if asyncio.get_running_loop().time() >= deadline:
+                        raise LLMUnavailableError("The LLM deadline has expired.")
+                    answer = await self.provider.complete_translation(
+                        model_id, instructions, json.dumps(payload, ensure_ascii=False), options, deadline
+                    )
+            except (LLMUnavailableError, TimeoutError) as exc:
+                if attempt == 0:
+                    if isinstance(exc, LLMUnavailableError):
+                        raise
+                    raise LLMUnavailableError("The LLM deadline has expired.") from None
+                logger.warning("Translation retry failed or exceeded its deadline.")
+                break
+
+            for key, terms in _read_terms(answer, requested).items():
+                label = requested[key]
+                await self.cache.set(keys[label], terms)
+                translated[label] = terms
+            requested = {key: label for key, label in requested.items() if label not in translated}
+
+        missing_labels = [label for label in unique_labels if label not in translated]
+        if missing_labels:
+            logger.warning("Translation returned no usable terms for {} labels.", len(missing_labels))
+        return TranslationResult(
+            target_language,
+            {label: translated[label] for label in unique_labels if label in translated},
+            missing_labels,
+        )
