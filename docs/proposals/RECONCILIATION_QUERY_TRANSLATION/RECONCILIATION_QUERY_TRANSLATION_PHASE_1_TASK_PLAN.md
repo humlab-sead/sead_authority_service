@@ -6,11 +6,13 @@
 
 **Approved scope change (2026-12-30):** This task plan accepts measurements with the deployment model already loaded. The model server is outside the requester's control, so the two first-request cases in the source proposal and phase plan are not required for this execution. Record first-request latency after a fresh load as **unverified**. Do not infer it from the warm results or apply the warm budget to it.
 
-**Execution prerequisites:** Authorized access to the intended locally hosted OpenAI-compatible model server over a protected route, a way to confirm that the model is already loaded, and a disposable SEAD database with representative `feature_type` data and the current Authority search function. No model reload is required. Manual Strucke decisions are not needed until Phase 2.
+**Approved transport change (2026-12-30):** No protected route to the model server is available, so the Phase 1 measurement runs may use plain HTTP. Labels, SEAD label hints, model responses and the API key are then readable and changeable in transit. Use a placeholder API key if the server accepts one. This approval covers these runs only, not the deployed service or later phases.
 
-1. [ ] `PH1-AC-1` (from `P-AC-6`, warm scope): Record translation and sequential search times for the same 50 labels, with and without SEAD label hints, with the model already loaded. Each completed run with hints must total less than 30 seconds. Report first-request latency as unverified, not as a pass or a failure.
-2. [ ] `PH1-AC-2` (from `P-AC-6`): Choose a translation time limit that leaves enough of the 30 seconds for the measured searches.
-3. [ ] `PH1-AC-3` (from `P-AC-10`): Record both the listed model ID and the model ID returned in completions, as sent by the server.
+**Execution prerequisites:** Authorized access to the intended locally hosted OpenAI-compatible model server (plain HTTP is allowed for these runs), a way to confirm that the model is already loaded, and a disposable SEAD database with representative `feature_type` data and the current Authority search function. No model reload is required. Manual Strucke decisions are not needed until Phase 2.
+
+1. [x] `PH1-AC-1` (from `P-AC-6`, warm scope): Record translation and sequential search times for the same 50 labels, with and without SEAD label hints, with the model already loaded. Each completed run with hints must total less than 30 seconds. Report first-request latency as unverified, not as a pass or a failure.
+2. [x] `PH1-AC-2` (from `P-AC-6`): Choose a translation time limit that leaves enough of the 30 seconds for the measured searches.
+3. [x] `PH1-AC-3` (from `P-AC-10`): Record both the listed model ID and the model ID returned in completions, as sent by the server.
 
 Pass the draft batch prompt to Phase 2 and the confirmed warm-model time limit and its limitation to Phases 3 and 4. Phase 2 still requires the separate manual-decision sample.
 
@@ -66,13 +68,13 @@ Pass the draft batch prompt to Phase 2 and the confirmed warm-model time limit a
 
 **Dependencies:** Area 1; working disposable SEAD database; authorized access to the intended server and confirmation that its model is loaded.
 
-* [ ] `T2.1` **Change:** Measure both warm cases and record the exact model IDs.
+* [x] `T2.1` **Change:** Measure both warm cases and record the exact model IDs.
   * **Target:** Phase 1 measurement record (**NEW**).
   * **Current → required:** No model IDs or live timings are recorded. Measure `loaded × hints off` and `loaded × hints on`. Mark both `just-loaded` cases as not run and first-request latency as unverified.
   * **Implementation:** Use the same model, source labels, prompt, client options and DB for both cases. Run each hint setting three times with the model loaded to capture variation. Use a finite 60-second translation deadline for the timing matrix so a result slower than 15 seconds can still inform the budget; this is a probe limit, not a proposed service setting. Record how the warm state was established, run location relative to the service/DB, configured thresholds and all timing rows and counts. Keep failed or incomplete rows visible and do not use them to demonstrate a pass. If listed or response IDs differ, record them as returned; if the server actually changes models during the matrix, rerun it on a stable model.
   * **Constraints:** Use the deployment model on the intended local server, not a stand-in. Do not reload it. Use a disposable DB, not a staging or production DB.
   * **Validation:** `V-3`, `V-4`.
-* [ ] `T2.2` **Change:** Choose and confirm the translation deadline or stop the phase.
+* [x] `T2.2` **Change:** Choose and confirm the translation deadline or stop the phase.
   * **Target:** Phase 1 measurement record (**NEW**).
   * **Current → required:** The proposal's 15-second starting value has not been measured. Show the choice, the search time reserved and the remaining time before 30 seconds.
   * **Implementation:** For the complete loaded runs with hints, calculate the slowest observed translation time `T` and the slowest observed original-plus-term search time `S`, using unrounded values. Keep 15 seconds if `T < 15` and `15 + S < 30`; otherwise choose a limit strictly between `T` and `30 - S`. Report the remaining time for unmeasured HTTP and merge work. Confirm with a separate run while the model is still loaded, with hints on and the chosen limit. Record its actual translation, search and combined times. The confirmed budget applies only to warm requests.
@@ -125,8 +127,8 @@ Run commands from the Authority Service root. The live procedure uses the CLI ve
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| 1. Build the measurement command | Done | Strucke CSV | Prompt, command and offline tests verified. The live part of `V-3` remains pending. |
-| 2. Run the timing matrix and select the budget | Blocked | Area 1; model and SEAD access | Reload is no longer required. The user confirmed that no protected model route is available. An existing local snapshot may be used, but has not been restored for these measurements. Neither live task has started. |
+| 1. Build the measurement command | Done | Strucke CSV | Prompt, command and offline tests verified. |
+| 2. Run the timing matrix and select the budget | Done | Area 1; model and SEAD access | Both warm cases measured. The 15-second limit is confirmed for a loaded model. See the [measurement record](RECONCILIATION_QUERY_TRANSLATION_PHASE_1_MEASUREMENTS.md). First-request latency is unverified. |
 
 ### Execution evidence
 
@@ -134,18 +136,23 @@ Run commands from the Authority Service root. The live procedure uses the CLI ve
 - The command selected 50 distinct nonblank labels from 961 distinct trimmed values in the local CSV. Selection uses descending frequency and then label order. CSV SHA-256: `7adeb020151b8a5f139a72a7a6a783691dede904aa3766845d049bf833fa3cc1`.
 - The offline run with three terms per label verified one model-list call, one completion and 200 sequential searches including candidate conversion. The retry preserved the first listed model ID, requested only missing keys and shared the original deadline. A CLI check verified that a non-loopback database produces a failure JSON file without model calls or searches.
 - On the subsequent execution attempt, the combined `V-1` and `V-2` command above again reported 92 passed. The configured model URL uses non-loopback HTTP, and the user confirmed that no protected route is available. A valid local snapshot and the required container image are present; the user authorized use of the snapshot in a new disposable container.
-- `V-3` and `V-4` were not run. No model or database requests were made, no model was reloaded, and no disposable container was created. `PH1-AC-1`, `PH1-AC-2`, and `PH1-AC-3` still require live results; there is no confirmed budget or measurement record yet.
+- `V-3` and `V-4` were not run in those two attempts. No model or database requests were made, no model was reloaded, and no disposable container was created. The three phase criteria still lacked live results.
+- After plain HTTP was approved, `V-3` passed on 2026-12-30: three complete runs per hint setting. The runs with hints took 10.35 to 10.95 seconds in total. The confirmation run with the 15-second limit took 10.68 seconds. The server listed the model as `loaded` before and after the runs, so no warm-up was needed.
+- `V-4` passed: a script compared every row, count and model ID in the measurement record with the seven result files and recalculated `T` (10.722 seconds), `S` (0.231 seconds) and the remaining time (14.769 seconds).
+- Deviation: the documented database setup failed because the snapshot's 57 trigram indexes need the `authority` schema, which is installed after the restore. The container was rebuilt without those indexes and `schema/authority_schema.sql` was then loaded. The SIMS schema was not installed because these runs do not use it. The setup script was not changed and still needs a fix for this snapshot.
+- The API key in the runs was a placeholder. The disposable container, result files and temporary credentials were removed after the check.
 
 ## Definition Of Done
 
-* [ ] `PH1-AC-1` through `PH1-AC-3` have results tied to `V-1` through `V-4` for the approved warm scope. The measurement record marks first-request latency as unverified.
-* [ ] The standalone prompt, command, tests and measurement record are complete. Existing reconciliation behavior and configuration are unchanged.
-* [ ] The measurement record contains a confirmed budget and prompt handoff, or explicitly stops the phase and names the failed gate.
-* [ ] The record contains no credentials, raw completion payloads or copied dataset rows; temporary resources are cleaned up.
+* [x] `PH1-AC-1` through `PH1-AC-3` have results tied to `V-1` through `V-4` for the approved warm scope. The measurement record marks first-request latency as unverified.
+* [x] The standalone prompt, command, tests and measurement record are complete. Existing reconciliation behavior and configuration are unchanged.
+* [x] The measurement record contains a confirmed budget and prompt handoff, or explicitly stops the phase and names the failed gate.
+* [x] The record contains no credentials, raw completion payloads or copied dataset rows; temporary resources are cleaned up.
 
 ## Risks And Open Questions
 
 - If the warm state cannot be confirmed or representative SEAD data is unavailable, report the missing prerequisite rather than counting an unknown model state or substituting a small fixture.
 - The first request after a fresh load may exceed the selected warm budget. This plan does not test or estimate that latency; measuring it separately requires the model server operator.
+- Plain HTTP does not protect the API key or the exchanged text. If the server requires the real key, replace that key after the runs if it is also used elsewhere. Decide the transport for the deployed service separately before Phase 4.
 - The measurement omits reconciliation HTTP transport, merging and serialization. Report the remaining margin, not an end-to-end pass. Phase 4 measures the deployed endpoint again.
 - If repository behavior differs from this plan during execution, stop and report the discrepancy rather than changing the design or scope.
