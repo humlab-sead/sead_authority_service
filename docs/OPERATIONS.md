@@ -43,6 +43,14 @@ Approved paths:
   ```
 
   The script reads the operator's token from `~/.config/sead/sims-operator-token`, or from the file named by `--token-file`.
+- **Authors of change requests**: the command `bin/sims-allocate` in `sead_change_control`, on the author's computer through an SSH tunnel. It gets IDs and UUIDs for new rows, and confirms them:
+
+  ```bash
+  ssh -N -L 18024:localhost:<port> <user>@<host>      # in another terminal
+  export SIMS_PORT=18024
+  ```
+
+  The command connects to `127.0.0.1` only. It reads its token from `~/.config/sead/sims-allocate-token`. See [Access To SIMS](https://github.com/humlab-sead/sead_change_control/blob/dev/docs/ACCESS.md#access-to-sims).
 
 No proxy route is approved. Do not add one in NGINX or elsewhere.
 
@@ -103,20 +111,20 @@ A routing change is any change to the port, published address, firewall, NGINX, 
 
 Each caller has its own token and may use only the operations it was granted. A request without a valid token gets HTTP 401. A request for an operation that the caller was not granted, or for a path that the service does not list, gets HTTP 403. Only `GET /is_alive` works without a token, because the container health check calls it and it returns a fixed status.
 
-| Grant | Operations | `shape-shifter` | `sims-operator-1`, `sims-operator-2` |
-|---|---|---|---|
-| `reconciliation` | All routes under `/reconcile`, `/records`, `/suggest`, `/flyout` | Yes | No |
-| `sims.resolve` | `POST /identity/resolve` | Yes | No |
-| `sims.binding_sets.read` | `GET /identity/binding-sets/{uuid}` | Yes | Yes |
-| `sims.binding_sets.confirm` | `POST /identity/binding-sets/{uuid}/confirm` | Yes | No |
-| `sims.binding_sets.reject` | `POST /identity/binding-sets/{uuid}/reject` | Yes | No |
-| `sims.binding_sets.associate` | `POST /identity/binding-sets/{uuid}/change-request` | Yes | No |
-| `sims.detect_change` | `POST /identity/detect-change` | No | No |
-| `sims.contracts.register` | `POST /identity/scope-contracts` | Yes | No |
-| `sims.contracts.read` | `GET /identity/scope-contracts` | No | No |
-| `sims.capabilities.read` | `GET /identity/capabilities` | Yes | Yes |
-| `sims.scopes.read` | `GET /identity/scopes` | No | Yes |
-| `service_info` | `/docs`, `/docs/oauth2-redirect`, `/redoc`, `/openapi.json`, `/whoami` | No | No |
+| Grant | Operations | `shape-shifter` | `sims-operator-1`, `sims-operator-2` | `sims-allocate-1` |
+|---|---|---|---|---|
+| `reconciliation` | All routes under `/reconcile`, `/records`, `/suggest`, `/flyout` | Yes | No | No |
+| `sims.resolve` | `POST /identity/resolve` | Yes | No | Yes |
+| `sims.binding_sets.read` | `GET /identity/binding-sets/{uuid}` | Yes | Yes | No |
+| `sims.binding_sets.confirm` | `POST /identity/binding-sets/{uuid}/confirm` | Yes | No | Yes |
+| `sims.binding_sets.reject` | `POST /identity/binding-sets/{uuid}/reject` | Yes | No | No |
+| `sims.binding_sets.associate` | `POST /identity/binding-sets/{uuid}/change-request` | Yes | No | No |
+| `sims.detect_change` | `POST /identity/detect-change` | No | No | No |
+| `sims.contracts.register` | `POST /identity/scope-contracts` | Yes | No | No |
+| `sims.contracts.read` | `GET /identity/scope-contracts` | No | No | No |
+| `sims.capabilities.read` | `GET /identity/capabilities` | Yes | Yes | No |
+| `sims.scopes.read` | `GET /identity/scopes` | No | Yes | No |
+| `service_info` | `/docs`, `/docs/oauth2-redirect`, `/redoc`, `/openapi.json`, `/whoami` | No | No | No |
 
 A grant applies to all source scopes. Contract registration also needs the separate registration token and a permitted scope prefix; see [Configuration and Secrets](#configuration-and-secrets). A browser cannot send a token, so `/docs` and `/redoc` do not open directly in one.
 
@@ -131,7 +139,7 @@ The service ignores an invalid entry, or all entries that share a name or a hash
 printf %s "$(cat ~/.config/sead/sims-operator-token)" | sha256sum
 ```
 
-This is the file that `scripts/sims_operator.py` reads. For Shape Shifter, follow "Set Up the SIMS Integration" in its operations guide instead; the token goes in its `~/config/backend.env`. Any file or setting that holds a token must have mode `600`. The service operator puts the hash in the caller's first variable and restarts the service.
+This is the file that `scripts/sims_operator.py` reads. For `bin/sims-allocate` in `sead_change_control`, use the file `~/.config/sead/sims-allocate-token` in both commands. For Shape Shifter, follow "Set Up the SIMS Integration" in its operations guide instead; the token goes in its `~/config/backend.env`. Any file or setting that holds a token must have mode `600`. The service operator puts the hash in the caller's first variable and restarts the service.
 
 **Replace a token** without an interruption beyond the restarts:
 
