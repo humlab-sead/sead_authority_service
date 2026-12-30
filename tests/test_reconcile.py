@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+import asyncio
+import json
+from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
+import psycopg
 import pytest
 
 import src.reconcile as reconcile_module
 from src.api.model import ReconBatchResponse
+from src.configuration import set_config_provider
+from src.llm.providers.provider import LLMUnavailableError
+from src.llm.translation import TranslationCache
+from src.strategies.configured_classifier import ConfiguredClassifierStrategy, initialize_classifiers
 
 
 class _ConfigProvider:
@@ -197,3 +206,201 @@ async def test_reconcile_queries_accepts_candidate_description_at_limit(monkeypa
 
     response = ReconBatchResponse.model_validate(results)
     assert len(response.root["q0"].result[0].description or "") == 500
+
+
+@pytest.fixture
+def translation_request_setup(test_provider, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    previous = set_config_provider(test_provider)
+    test_provider.get_config().update(
+        {
+            "llm.prompts.translation": "Translate from {source_lang} to {target_lang}: {context}",
+            "table_specs.colour.translation": {
+                "source_languages": ["sv"],
+                "context": "colour names",
+                "label_hints": False,
+            },
+        }
+    )
+    initialize_classifiers()
+
+    class FakeProvider:
+        def __init__(self) -> None:
+            self.resolve_model = AsyncMock(return_value="test-model")
+            self.complete_translation = AsyncMock(side_effect=self.answer)
+
+        @staticmethod
+        async def answer(model, instructions, payload, options, deadline):
+            labels = json.loads(payload)["labels"]
+            return json.dumps({key: [f"term {value}"] for key, value in labels.items()})
+
+    provider = FakeProvider()
+    search = AsyncMock(return_value=[])
+    hints = AsyncMock(return_value=["Hearth", "Pit"])
+    monkeypatch.setattr(reconcile_module, "OpenAIProvider", lambda: provider)
+    monkeypatch.setattr(reconcile_module, "TranslationCache", lambda _: TranslationCache(tmp_path))
+    monkeypatch.setattr(reconcile_module, "_read_label_hints", hints)
+    monkeypatch.setattr(ConfiguredClassifierStrategy, "find_candidates", search)
+    yield provider, search, hints, test_provider
+    set_config_provider(previous)
+
+
+def translated_query(label: str, entity_type: str = "feature_type") -> dict[str, Any]:
+    return {"query": label, "type": entity_type, "properties": [{"pid": "source_language", "v": "sv"}]}
+
+
+@pytest.mark.asyncio
+async def test_translation_batches_fifty_labels_and_reuses_cache(translation_request_setup):
+    provider, search, hints, _ = translation_request_setup
+    queries = {f"q{i}": translated_query(f"label {i}") for i in range(50)}
+    queries["duplicate"] = translated_query("label 0")
+
+    result = await reconcile_module.reconcile_queries(queries)
+
+    assert len(result) == 51
+    assert result["q0"] == {
+        "result": [],
+        "translation": {"source_language": "sv", "target_language": "en", "terms": ["term label 0"]},
+    }
+    provider.complete_translation.assert_awaited_once()
+    payload = json.loads(provider.complete_translation.await_args.args[2])
+    assert len(payload["labels"]) == 50
+    assert payload["sead_labels"] == ["Hearth", "Pit"]
+    hints.assert_awaited_once_with("feature_type")
+    assert search.await_count == 102
+    assert all("source_language" not in call.kwargs["properties"] for call in search.await_args_list)
+
+    provider.complete_translation.reset_mock()
+    assert await reconcile_module.reconcile_queries(queries) == result
+    provider.complete_translation.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_translation_groups_share_deadline_before_any_search(translation_request_setup):
+    provider, search, hints, _ = translation_request_setup
+    original_answer = provider.answer
+
+    async def answer_before_search(*args):
+        search.assert_not_awaited()
+        return await original_answer(*args)
+
+    provider.complete_translation.side_effect = answer_before_search
+    result = await reconcile_module.reconcile_queries({"q0": translated_query("härd"), "q1": translated_query("röd", "colour")})
+
+    assert set(result) == {"q0", "q1"}
+    assert provider.complete_translation.await_count == 2
+    first, second = provider.complete_translation.await_args_list
+    assert first.args[4] == second.args[4]
+    assert "sead_labels" in json.loads(first.args[2])
+    assert "sead_labels" not in json.loads(second.args[2])
+    hints.assert_awaited_once_with("feature_type")
+
+
+@pytest.mark.asyncio
+async def test_translation_missing_labels_omit_all_matching_query_ids(translation_request_setup):
+    provider, search, _, _ = translation_request_setup
+    provider.complete_translation.side_effect = ['{"q0":["hearth"],"q1":[]}', "{}"]
+    result = await reconcile_module.reconcile_queries(
+        {
+            "good": translated_query("härd"),
+            "missing1": translated_query("grop"),
+            "missing2": translated_query("grop"),
+            "ordinary": {"query": "pit", "type": "feature_type"},
+        }
+    )
+
+    assert set(result) == {"good", "ordinary"}
+    assert result["good"]["translation"]["terms"] == ["hearth"]
+    assert [call.kwargs["query"] for call in search.await_args_list] == ["härd", "hearth", "pit"]
+    assert provider.complete_translation.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_initial_translation_failure_never_searches_any_query(translation_request_setup):
+    provider, search, _, _ = translation_request_setup
+    provider.complete_translation.side_effect = ['{"q0":["hearth"]}', LLMUnavailableError("unavailable")]
+
+    with pytest.raises(LLMUnavailableError):
+        await reconcile_module.reconcile_queries(
+            {
+                "ordinary": {"query": "pit", "type": "feature_type"},
+                "q0": translated_query("härd"),
+                "q1": translated_query("röd", "colour"),
+            }
+        )
+    search.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ordinary_and_english_queries_skip_translation(translation_request_setup):
+    provider, search, hints, _ = translation_request_setup
+    result = await reconcile_module.reconcile_queries(
+        {
+            "ordinary": {"query": "pit", "type": "feature_type"},
+            "english": {
+                "query": "pit",
+                "type": "feature_type",
+                "properties": [{"pid": "source_language", "v": "en"}],
+            },
+        }
+    )
+
+    assert result == {"ordinary": {"result": []}, "english": {"result": []}}
+    provider.resolve_model.assert_not_awaited()
+    provider.complete_translation.assert_not_awaited()
+    hints.assert_not_awaited()
+    assert all(call.kwargs["properties"] == {} for call in search.await_args_list)
+
+
+@pytest.mark.asyncio
+async def test_unsupported_language_and_provider_fail_before_search(translation_request_setup):
+    provider, search, _, test_provider = translation_request_setup
+    with pytest.raises(reconcile_module.UnsupportedSourceLanguageError):
+        await reconcile_module.reconcile_queries(
+            {"q0": {"query": "pit", "type": "feature_type", "properties": [{"pid": "source_language", "v": "de"}]}}
+        )
+    test_provider.get_config().update({"llm.provider": "ollama"})
+    with pytest.raises(ValueError, match="requires the openai"):
+        await reconcile_module.reconcile_queries({"q0": translated_query("härd")})
+    provider.complete_translation.assert_not_awaited()
+    search.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_hint_database_failure_is_not_an_llm_failure(translation_request_setup):
+    provider, search, hints, _ = translation_request_setup
+    hints.side_effect = psycopg.OperationalError("database unavailable")
+    with pytest.raises(psycopg.OperationalError):
+        await reconcile_module.reconcile_queries({"q0": translated_query("härd")})
+    provider.complete_translation.assert_not_awaited()
+    search.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_hint_timeout_is_not_reported_as_an_llm_failure(translation_request_setup, monkeypatch: pytest.MonkeyPatch):
+    provider, search, hints, _ = translation_request_setup
+
+    async def delayed_hints(entity_type: str) -> list[str]:
+        await asyncio.sleep(1)
+        return []
+
+    hints.side_effect = delayed_hints
+    monkeypatch.setattr(reconcile_module, "create_translation_deadline", lambda: asyncio.get_running_loop().time())
+    with pytest.raises(TimeoutError):
+        await reconcile_module.reconcile_queries({"q0": translated_query("härd")})
+    provider.complete_translation.assert_not_awaited()
+    search.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_label_hints_quote_the_view_identifier(test_provider, monkeypatch: pytest.MonkeyPatch):
+    previous = set_config_provider(test_provider)
+    try:
+        test_provider.create_connection_mock(fetchall=[("Hearth",), ("Pit",)])
+        hints = await reconcile_module._read_label_hints('a"view')
+        statement = test_provider.cursor_mock.execute.await_args.args[0]
+        assert statement.as_string() == (
+            'select distinct label from "authority"."a""view" ' "where label is not null and btrim(label) <> '' order by label"
+        )
+        assert hints == ["Hearth", "Pit"]
+    finally:
+        set_config_provider(previous)

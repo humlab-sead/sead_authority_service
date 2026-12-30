@@ -129,6 +129,34 @@ class ReconciliationStrategy(ABC):
 
         return sorted(candidates, key=lambda x: x.get("name_sim", x.get("score", 0)), reverse=True)[:limit]
 
+    async def find_translated_candidates(
+        self, query: str, terms: list[str], properties: dict[str, Any], limit: int
+    ) -> list[dict[str, Any]]:
+        """Merge original and translated searches without changing original match decisions."""
+        threshold: float = ConfigValue("options:auto_accept_threshold").resolve() or 0.85
+        merged: dict[Any, dict[str, Any]] = {}
+        id_field = self.get_entity_id_field()
+
+        for search_text, translated in [(query, False), *((term, True) for term in terms)]:
+            rows = await self.find_candidates(query=search_text, properties=properties, limit=limit)
+            candidates = self.as_candidates(rows, search_text, properties)
+            for row, candidate in zip(rows, candidates):
+                entity_id = row[id_field]
+                previous = merged.get(entity_id)
+                if not translated:
+                    if previous is None or candidate["score"] > previous["score"]:
+                        merged[entity_id] = candidate
+                    continue
+
+                score = round(candidate["score"] * (threshold - 0.05), 2)
+                if previous is None:
+                    merged[entity_id] = {**candidate, "score": score, "match": False, "matched_term": search_text}
+                elif score > previous["score"]:
+                    previous["score"] = score
+                    previous["matched_term"] = search_text
+
+        return sorted(merged.values(), key=lambda candidate: candidate["score"], reverse=True)[:limit]
+
     async def find_interactive_candidates(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
         """Find candidates for interactive search using the strategy's regular search."""
         return await self.find_candidates(query=query, properties={}, limit=limit)

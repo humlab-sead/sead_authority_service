@@ -35,6 +35,7 @@ from .strategy import ReconciliationStrategy, Strategies
 
 CANDIDATE_DESCRIPTION_LIMIT = 500
 CANDIDATE_DESCRIPTION_SEPARATOR = " — "
+SUPPORTED_TRANSLATION_LANGUAGES = frozenset({"sv", "de"})
 
 
 class ClassifierConfigurationError(ValueError):
@@ -105,7 +106,7 @@ class ConfiguredClassifierStrategy(ReconciliationStrategy):
         label_field: str = self.get_label_field()
         normalized_labels: list[str] = [normalize_text(str(row.get(label_field, ""))) for row in entity_data]
         label_counts: Counter[str] = Counter(normalized_labels)
-        scoped: bool = bool(self.get_properties_meta())
+        scoped: bool = any(prop["id"] == CONTEXT_PROPERTY_ID for prop in self.get_properties_meta())
         supplied_context: str | None = self._supplied_context(properties) if scoped else None
 
         candidates: list[dict[str, Any]] = []
@@ -236,6 +237,10 @@ def validate_classifier_configuration() -> list[str]:
     if not table_specs:
         raise ClassifierConfigurationError("Missing 'table_specs' configuration for classifier reconciliation")
 
+    for key, table_spec in table_specs.items():
+        if isinstance(table_spec, dict) and "translation" in table_spec:
+            _validate_translation_configuration(key, table_spec)
+
     keys: list[str] = marked_classifier_keys(table_specs)
     for key in keys:
         table_spec: dict[str, Any] = table_specs[key]
@@ -262,6 +267,33 @@ def validate_classifier_configuration() -> list[str]:
 
     logger.info(f"Validated configured classifier configuration for: {', '.join(keys)}")
     return keys
+
+
+def _validate_translation_configuration(key: str, table_spec: dict[str, Any]) -> None:
+    """Reject invalid translation settings and settings on unsupported types."""
+    if not is_marked_for_reconciliation(table_spec):
+        raise ClassifierConfigurationError(f"Translation for '{key}' requires reconciliation: simple or lookup")
+    translation: Any = table_spec["translation"]
+    allowed_options = {"source_languages", "context", "label_hints"}
+    if not isinstance(translation, dict) or set(translation) != allowed_options:
+        raise ClassifierConfigurationError(f"Translation for '{key}' must declare source_languages, context and label_hints only")
+
+    languages: Any = translation["source_languages"]
+    if (
+        not isinstance(languages, list)
+        or not languages
+        or any(not isinstance(language, str) or language not in SUPPORTED_TRANSLATION_LANGUAGES for language in languages)
+        or len(languages) != len(set(languages))
+    ):
+        raise ClassifierConfigurationError(f"Translation for '{key}' must declare distinct supported source_languages")
+    target_language: str = ConfigValue("llm.translation_target_lang", default="en").resolve() or "en"
+    if target_language in languages:
+        raise ClassifierConfigurationError(f"Translation for '{key}' must not include the target language in source_languages")
+    context: Any = translation["context"]
+    if not isinstance(context, str) or not context.strip():
+        raise ClassifierConfigurationError(f"Translation for '{key}' must declare a nonblank context")
+    if not isinstance(translation["label_hints"], bool):
+        raise ClassifierConfigurationError(f"Translation for '{key}' must declare a boolean label_hints")
 
 
 def _validate_scope_columns(key: str, table_specs: dict[str, Any]) -> None:

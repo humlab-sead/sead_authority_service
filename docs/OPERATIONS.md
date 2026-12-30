@@ -20,6 +20,7 @@ Set the environment, source ref, and image tag in the deployment user's `~/conta
 
 - Run the service as a dedicated Linux deployment user with rootless Podman. Do not run the deployment commands as root.
 - The container uses `userns_mode: "keep-id"`. Set `SEAD_AUTHORITY_CONTAINER_UID` and `SEAD_AUTHORITY_CONTAINER_GID` to the deployment account's numeric UID and GID so it can read private config files and write logs.
+- The deployment account owns `~/container/cache/`; the container user must be able to write there.
 - The service serves plain HTTP. Its traffic may leave the host only inside an SSH tunnel; see [Network Access](#network-access).
 - The identity module runs inside this service; it does not need a separate deployment.
 - PostgreSQL must provide the extensions required by the enabled service features. LLM-backed strategies also need a configured, reachable provider when enabled.
@@ -212,9 +213,10 @@ The deployment account owns the runtime at `~/container`:
 | `~/container/.env`               | Compose environment | Runtime settings and credentials                     |
 | `~/container/config/`            | `/app/config/:ro`   | Application configuration                            |
 | `~/container/logs/`              | `/app/logs/:rw`     | Application log files                                |
+| `~/container/cache/`             | `/app/cache/:rw`    | Cached query translations                            |
 | `~/container/podman-compose.yml` | Compose definition  | Image, environment, mounts, port, and restart policy |
 
-The container has no persistent application-data mount. Service data is stored in PostgreSQL. Database backups are managed by the SEAD database operations team.
+The translation cache survives container replacement. Other service data is stored in PostgreSQL. Database backups are managed by the SEAD database operations team.
 
 ---
 
@@ -264,7 +266,7 @@ deployment/scripts/sync-to-deploy authority-service.sead.se
 ```
 
 The helper syncs runtime files to the deployment user's `~/container`, removes
-obsolete bundle files, and preserves `.env`, `config/`, and `logs/`. On first
+obsolete bundle files, and preserves `.env`, `config/`, `logs/`, and `cache/`. On first
 sync it creates missing `.env` and seeds the mounted config from the checkout's
 root `config/`. Later syncs report config differences and preserve them by
 default. Preview config updates with `--dry-run --sync-config`; use
@@ -285,7 +287,7 @@ make config  # Review locally; output can contain credentials.
 
 For an isolated directory, pass `--remote-dir container-dev`; the helper skips
 the systemd unit install and reload. It preserves that directory's own `.env`,
-`config/`, and `logs/` too. On first sync, it creates `.env` with development
+`config/`, `logs/`, and `cache/` too. On first sync, it creates `.env` with development
 defaults from `.env.dev.example`. Pass `DEPLOY_DIR=~/container-dev` to runtime
 Makefile commands for this directory, for example:
 
@@ -403,6 +405,15 @@ Changing a capability is configuration-only: set its switch to `false` to disabl
 `GET /reconcile` publishes `reconciliation.supportedTypes`, the type IDs that have an implemented matcher. The manifest is built from the strategy registry and does not query the database, so a healthy manifest does not prove that matching works. Verify each type you rely on with a real `POST /reconcile` request.
 
 `extend.property_settings` lists each property with the `entity_types` it serves. A supported type with no property entries, such as `feature_type`, is valid and matches by label only.
+
+Query translation remains disabled in tracked entity configuration until
+Shape Shifter displays the matched term to reviewers. The [deployment
+instructions](../deployment/container/README.md#query-translation) describe a
+Swedish-only `feature_type` opt-in for an isolated test instance. Translation
+uses the `openai` provider and a 15-second default budget. An unavailable or
+timed-out LLM returns HTTP 503; queries still missing terms after one retry are
+omitted. To disable it, remove the type's translation setting and restart; clients
+must also remove their `source_language` mapping.
 
 `schema/sql/grants.sql` gives every database role `USAGE` on `authority`, `SELECT` on its tables and views, and `EXECUTE` on its routines. It also gives every role `USAGE` on `public`, which a database built from empty does not have. The generator writes it after the schema objects, because the schema is recreated on deployment. Check the deployed privileges as the service role named by `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`:
 

@@ -29,10 +29,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import src.reconcile as reconcile_module
 from src.api.router import router
 from src.configuration import MockConfigProvider
+from src.llm.translation.cache import TranslationCache
 from src.strategies.configured_classifier import initialize_classifiers
 from src.strategies.strategy import Strategies
+from tests.conftest import ExtendedMockConfigProvider
 from tests.decorators import with_test_config
 
 pytestmark = pytest.mark.integration
@@ -281,6 +284,8 @@ def _bootstrapped() -> Iterator[DisposablePostgres]:
         "--detach",
         "--name",
         container_name,
+        "--label",
+        "org.example.test-container=true",
         "--network",
         "none",
         "--env",
@@ -391,6 +396,59 @@ def test_unique_label_is_unambiguous_and_still_matches(
 
     candidates = _configured_strategy("feature_type").as_candidates(rows, "chert")
     assert _matches(candidates) == [True]
+
+
+@with_test_config
+def test_swedish_translation_searches_generated_feature_type_sql(
+    test_provider: ExtendedMockConfigProvider,
+    bootstrapped: DisposablePostgres,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    bootstrapped.execute("insert into public.tbl_feature_types (feature_type_id, feature_type_name) values (4, 'Hearth')")
+    initialize_classifiers()
+    test_provider.create_connection_mock()
+    cursor = test_provider.cursor_mock
+    searched: list[str] = []
+
+    async def execute(sql: str, params: dict[str, Any]) -> None:
+        assert "authority.fuzzy_feature_type" in sql
+        searched.append(params["q"])
+        cursor.fetchall.return_value = _fuzzy_rows(bootstrapped, "feature_type", params["q"], params["n"])
+
+    class FakeProvider:
+        async def resolve_model(self, deadline: float | None = None) -> str:
+            return "test-model"
+
+        async def complete_translation(
+            self, model_id: str, instructions: str, payload: str, options: dict[str, Any], deadline: float
+        ) -> str:
+            assert json.loads(payload)["labels"] == {"q0": "härd"}
+            return json.dumps({"q0": ["hearth"]})
+
+    async def read_label_hints(entity_type: str) -> list[str]:
+        assert entity_type == "feature_type"
+        return ["Hearth"]
+
+    cursor.execute.side_effect = execute
+    monkeypatch.setattr(reconcile_module, "OpenAIProvider", FakeProvider)
+    monkeypatch.setattr(reconcile_module, "TranslationCache", lambda _: TranslationCache(tmp_path / "translations"))
+    monkeypatch.setattr(reconcile_module, "_read_label_hints", read_label_hints)
+
+    response = _client().post(
+        "/reconcile",
+        json={"queries": {"q0": {"query": "härd", "type": "feature_type", "properties": [{"pid": "source_language", "v": "sv"}]}}},
+    )
+
+    assert response.status_code == 200
+    assert searched == ["härd", "hearth"]
+    result = response.json()["q0"]
+    assert result["translation"] == {"source_language": "sv", "target_language": "en", "terms": ["hearth"]}
+    assert result["result"][0]["id"] == f"{ID_BASE}feature_type/4"
+    assert result["result"][0]["name"] == "Hearth"
+    assert result["result"][0]["matched_term"] == "hearth"
+    assert result["result"][0]["score"] == 85.0
+    assert result["result"][0]["match"] is False
 
 
 @with_test_config

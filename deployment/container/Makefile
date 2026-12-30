@@ -3,7 +3,7 @@
 #
 # Run targets from this directory. The runtime directory is ~/container for the
 # deployment user: it holds this bundle, the .env file, the mounted config/
-# directory, and the writable logs/ directory. Image build and publication
+# directory, and the writable logs/ and cache/ directories. Image build and publication
 # targets are in Makefile.dev and are not copied to the deployment user.
 # ==============================================================================
 
@@ -57,7 +57,7 @@ help:
 
 .PHONY: setup
 setup:
-	@mkdir -p "$(DEPLOY_DIR)/logs" "$(DEPLOY_DIR)/config"
+	@mkdir -p "$(DEPLOY_DIR)/logs" "$(DEPLOY_DIR)/config" "$(DEPLOY_DIR)/cache"
 	@for f in $(RUNTIME_FILES); do \
 		mkdir -p "$(DEPLOY_DIR)/$$(dirname "$$f")"; \
 		if ! cmp -s "$(BUNDLE_DIR)$$f" "$(DEPLOY_DIR)/$$f" 2>/dev/null; then \

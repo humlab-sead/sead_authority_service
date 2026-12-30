@@ -217,11 +217,12 @@ Return translated suggestions from `POST /reconcile` for types that enable trans
 - Use the proposal's Request, Configuration, Matching, Response, and Cache And Failures sections.
 - Keep `find_candidates` and the `label_ambiguous` and `context_match` rules unchanged.
 - `ConfiguredClassifierStrategy.as_candidates` treats a type with any published property as scoped, and startup validation rejects declared `properties`. Publishing `source_language` must work with both without changing unscoped types.
+- Support the source-language codes `sv` and `de`. Do not enable German before its separate evaluation.
 - List only `sv` for `feature_type`. The proposal's configuration example also lists `de`, but its validation section requires a German evaluation first.
 
 **Readiness**
 
-Requires Phase 3's output.
+Ready for a task plan. The [Phase 3 translation component and handoff](RECONCILIATION_QUERY_TRANSLATION_PHASE_3_TASK_PLAN.md#phase-4-handoff) are complete.
 
 ### Phase 5: Show Translated Results in Shape Shifter
 
