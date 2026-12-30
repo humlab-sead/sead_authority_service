@@ -6,9 +6,9 @@
 
 Sources: [approved proposal](RECONCILIATION_QUERY_TRANSLATION.md), [Phase 5](RECONCILIATION_QUERY_TRANSLATION_PHASE_PLAN.md#phase-5-show-translated-results-in-shape-shifter), and [Phase 4 implementation and validation record](RECONCILIATION_QUERY_TRANSLATION_PHASE_4_TASK_PLAN.md). Phase 2's manual evaluation is not a prerequisite. The Phase 4 code and deployment changes have passing recorded checks but are uncommitted in the Authority Service worktree; its disposable test deployment was removed. Obtain a deployed Phase 4 test service for the live check, and do not enable translation for reviewers until the Shape Shifter release is in place.
 
-1. [ ] `PH5-AC-1` (from `P-AC-12`): A reviewer can distinguish candidates scored from translated terms, see each term, and see the same information after reopening the project.
-2. [ ] `PH5-AC-2` (from `P-AC-4`, `P-AC-12`): A translated row with no candidates still shows its search terms.
-3. [ ] `PH5-AC-3` (from `P-AC-11`): An omitted query produces an error on its row; other rows keep their candidates.
+1. [x] `PH5-AC-1` (from `P-AC-12`): A reviewer can distinguish candidates scored from translated terms, see each term, and see the same information after reopening the project.
+2. [x] `PH5-AC-2` (from `P-AC-4`, `P-AC-12`): A translated row with no candidates still shows its search terms.
+3. [x] `PH5-AC-3` (from `P-AC-11`): An omitted query produces an error on its row; other rows keep their candidates.
 4. [ ] `PH5-AC-4` (from `P-AC-1`, `P-AC-12`): A project without a `source_language` mapping behaves as before. Enable translation in the deployed service only after the Shape Shifter release satisfies `PH5-AC-1`.
 
 ## Repository Findings
@@ -45,12 +45,12 @@ All implementation paths below are relative to the **Shape Shifter** repository 
 
 **Tasks:**
 
-* [ ] `T1.1` **Parse and type the whole query result.**
+* [x] `T1.1` **Parse and type the whole query result.**
   * **Target:** `backend/app/clients/reconciliation_client.py::ReconciliationClient.reconcile_batch`; `backend/app/models/reconciliation.py::ReconciliationCandidate` and a typed per-query result/translation; `src/reconciliation/model.py::ResolutionCandidate` and translation value; `backend/app/mappers/reconciliation_mapper.py::ReconciliationMapper`; `backend/tests/test_reconciliation_client.py`, `backend/tests/mappers/test_reconciliation_mapper.py`.
   * **Current → required:** The client returns `query ID -> candidates` and discards metadata → return `query ID -> {candidates, translation?}`, keeping `matched_term` on candidates through the mapper. `translation` has source language, target language and ordered terms; absent metadata stays absent. Reject a malformed present translation rather than turning it into an untranslated success; keep empty successful results distinct from missing query IDs.
   * **Constraints:** Core models must not import backend models; use the existing mapper for API-to-Core conversion. Do not change request serialization, record-selection methods, candidate IDs, scores or match decisions. Update direct client consumers and their test doubles to the typed result, including `backend/tests/integration/test_manifest_driven_reconciliation_grouped_parity.py`, `test_location_reconciliation_workflow.py`, `test_site_reconciliation_end_to_end.py` and `test_feature_type_reconciliation_workflow.py` under `backend/tests/integration/`.
   * **Validation:** `V-1`: translated candidate, empty translated result, ordinary result, missing query ID and malformed translation; mapper round-trip preserves the optional term.
-* [ ] `T1.2` **Store metadata for every searched business key in the candidate cache.**
+* [x] `T1.2` **Store metadata for every searched business key in the candidate cache.**
   * **Target:** `backend/app/services/reconciliation/candidate_cache.py::CandidateCache`; `backend/tests/services/test_reconciliation_candidate_cache.py`.
   * **Current → required:** A key has cache rows only when it has candidates → use one metadata row per searched key in the existing Feather file, with nullable candidate ID/name as the marker and nullable translation fields (`source_language`, `target_language`, ordered `terms`) or an omitted-query error. Candidate rows also carry optional `matched_term`. Expose a typed read of candidates plus per-key details for the preview; retain `read()`'s candidate-only result for existing callers. Atomically replace the whole file under the existing project lock, preserving unsearched keys; a successful untranslated rerun clears older translation/error details for its key.
   * **Constraints:** Existing Feather files lack the new columns and marker rows: read them as ordinary candidates with no translation or error, not as corrupt files. A genuinely unreadable file or missing required legacy column keeps the existing logged warning/empty-read behavior. Do not persist a row's source label, LLM prompt or token. `delete()` removes the entire specification cache as before; failed writes keep the old file.
@@ -68,12 +68,12 @@ All implementation paths below are relative to the **Shape Shifter** repository 
 
 **Tasks:**
 
-* [ ] `T2.1` **Prove the existing per-property mapping sends the source language.**
+* [x] `T2.1` **Prove the existing per-property mapping sends the source language.**
   * **Target:** `backend/tests/integration/test_feature_type_reconciliation_workflow.py` and `backend/tests/services/test_reconciliation_service.py::ReconciliationQueryService.create`.
   * **Current → required:** A specification without mappings sends no language → in a temporary project/fixture, give each Swedish feature-type source row a `source_language_code` column holding `sv`, configure `property_mappings: {source_language: source_language_code}`, and return a manifest that publishes that property for `feature_type`. Assert the outgoing `ReconciliationQuery.to_dict()` contains `{"pid": "source_language", "v": "sv"}`. Verify a specification with no mapping sends no property; an unpublished mapping fails eligibility before any candidate request.
   * **Constraints:** This is a project-configuration and test task, not a new Shape Shifter language setting. Leave checked-in projects unchanged and keep the search field, business key and normalized source row separate.
   * **Validation:** `V-3` and `V-5`: protected endpoint and query-builder tests prove the wire shape and no-mapping regression.
-* [ ] `T2.2` **Persist searched results and expose them in both operation and preview responses.**
+* [x] `T2.2` **Persist searched results and expose them in both operation and preview responses.**
   * **Target:** `backend/app/services/reconciliation/service.py::auto_reconcile_entity`, `get_reconciliation_preview`; `backend/app/models/reconciliation.py::AutoReconcileResult` if immediate operation metadata is exposed; `backend/tests/services/test_reconciliation_service.py`, `backend/tests/integration/test_feature_type_reconciliation_workflow.py`.
   * **Current → required:** Successful batches yield candidate lists and an omission is reported only in operation errors → convert typed results to Core candidates and metadata; cache successful results (including `[]`) by business key, and replace omitted keys with error-only records so stale candidates are not shown. Keep `Matching service omitted query result` in `AutoReconcileResult.errors` and expose it as a preview row error on reload. Return row-level translation in the preview dictionary, which the existing endpoint returns directly; the operation result need not duplicate the metadata because the review view reloads preview. Preserve candidate count semantics, unrelated cached keys and decisions saved before or during matching.
   * **Constraints:** Do not write partial cache or catalog results after a whole-request `503`/timeout. Continue to save successful query IDs when another ID is omitted; do not treat an omission as an empty successful translation. Keep candidate-only reads for acceptance confidence, catalog updates, and export. The preview endpoint already returns `list[dict]`; do not add a new route.
@@ -91,12 +91,12 @@ All implementation paths below are relative to the **Shape Shifter** repository 
 
 **Tasks:**
 
-* [ ] `T3.1` **Display terms even without candidates and identify term-scored candidates.**
+* [x] `T3.1` **Display terms even without candidates and identify term-scored candidates.**
   * **Target:** `frontend/src/types/reconciliation.ts::ReconciliationCandidate`, `ReconciliationPreviewRow` and optional translation type; `frontend/src/components/reconciliation/ReconciliationDecisionPane.vue::suggestionRecord`, `CANDIDATE_COLUMNS` and candidate/empty states; `frontend/src/components/reconciliation/__tests__/ReconciliationDecisionPane.test.ts`.
   * **Current → required:** The pane shows only a ranked candidate table or an empty notice → show the row's source/target language and ordered search terms above those states, including an empty result. On translated rows, add a readable "Score from" column to the candidate grid using `SelectionRecord.fields` and `matched_term`; show the actual term when present and "Original label" when absent. Untranslated rows keep their existing columns. A missing query shows the row error instead of terms or old candidates.
   * **Constraints:** A `matched_term` identifies the term supplying the candidate's score, not every route by which its ID was found. Do not promote a term-only suggestion to `match: true`, alter acceptance/confidence, or change the Search and Browse grids. Keep row errors visible through the existing decision-pane error display.
   * **Validation:** `V-4`: translated candidate with original and term-scored rows; translated empty result; omission error; old untranslated row; remount with a fresh preview response. Assert both text and grid values, not only the presence of a new field.
-* [ ] `T3.2` **Explain the review workflow and rollback.**
+* [x] `T3.2` **Explain the review workflow and rollback.**
   * **Target:** `docs/USER_GUIDE.md` under "Create a Reconciliation Specification", "How Mappings Are Stored" and "Reconciliation Workflow".
   * **Current → required:** The guide describes candidate scores and cache deletion but not language mapping or translated terms → explain mapping a served `source_language` property to a column, which candidate scores come from English terms, where terms and omissions appear for rows without candidates, and that deleting the candidate cache removes this search information without deleting decisions. State that a removed service opt-in requires removing the project's property mapping before matching again.
   * **Validation:** `V-6`: compare the described labels, cache behavior and fallback with the implemented UI, manifest eligibility and operator flow.
@@ -164,10 +164,24 @@ No new source or test file is required by the verified design. If implementation
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| 1. Response and cache | Not started | Phase 4 contract | Phase 4 is tested in the Authority Service worktree, not yet merged. |
-| 2. Mapping and preview | Not started | Area 1 | Use a test-only mapped language column. |
-| 3. Reviewer display | Not started | Area 2 | Do not enable reviewer-facing translation early. |
-| 4. Test and release | Not started | Areas 1–3; Phase 4 test service; release approval | Record separate test-environment and production results. |
+| 1. Response and cache | Done | Phase 4 contract | Client, mapper and cache tests pass; Phase 4 is committed on its feature branch. |
+| 2. Mapping and preview | Done | Area 1 | Protected workflow and service tests pass with a temporary mapped language column. |
+| 3. Reviewer display | Done | Area 2 | Component tests and the user guide cover translated and untranslated searches. |
+| 4. Test and release | Blocked | Areas 1–3; Phase 4 test service; release approval | `V-7` passed in an isolated test stack. `V-8` awaits release approval and a recorded Shape Shifter release; reviewer-facing translation remains off. |
+
+## Execution Evidence
+
+Results from 2026-12-30, from the Shape Shifter root unless otherwise stated:
+
+- `V-1` and `V-2`: `uv run pytest backend/tests/test_reconciliation_client.py backend/tests/mappers/test_reconciliation_mapper.py backend/tests/services/test_reconciliation_candidate_cache.py -n 0 -q -o addopts=''` — 138 passed. These include malformed and omitted responses, translated empty results, legacy Feather files, partial replacement and failed rename.
+- `V-3`: `uv run pytest backend/tests/services/test_reconciliation_service.py backend/tests/integration/test_feature_type_reconciliation_workflow.py backend/tests/integration/test_manifest_driven_reconciliation_grouped_parity.py backend/tests/integration/test_location_reconciliation_workflow.py backend/tests/api/v1/test_reconciliation_decisions_batch.py -n 0 -q -o addopts=''` — 178 passed. These include the mapped `sv` property, an unpublished property, preview reopening, an omitted key with stale candidates, a successful rerun, saved decisions and a timeout in a later batch.
+- `V-4`: from `frontend/`, `pnpm test:run src/components/reconciliation/__tests__/ReconciliationDecisionPane.test.ts src/components/reconciliation/__tests__/ReconciliationView.test.ts --silent` — 136 passed. Tests check the displayed terms, actual score-source grid values, empty and omitted rows, remounting and preview reload after matching.
+- `V-5`: `uv run pytest backend/tests/api/v1/test_reconciliation_specifications.py backend/tests/test_reconciliation_client.py -n 0 -q -o addopts=''` — 136 passed. The two live client integration tests were updated but not run; they require isolated services.
+- `V-6`: `make check-layer-imports check-schemas`, the planned Ruff and Black commands, and, from `frontend/`, `pnpm exec vue-tsc --noEmit` and the planned ESLint command all passed. ESLint also checked the changed `ReconciliationView.test.ts`. The user guide was compared with the implemented UI, cache and manifest eligibility. Initial formatting and lint failures were fixed before these passing checks.
+- `V-7`: passed against the Phase 4 Authority Service code, the actual Shape Shifter backend and review page, and a disposable PostgreSQL 17 database. The database used the checked-in classifier integration fixture and generated `feature_type` search SQL with synthetic rows; a local deterministic OpenAI-compatible provider supplied translations and deliberately omitted one label. This verifies the live integration, not the quality of a real model or a full SEAD database deployment. The manifest advertised `source_language` for `feature_type`. The service returned `härd` → `hearth`, `fireplace` with a `Hearth` candidate scored from `hearth`; `grop` → `unobtainium` with no candidates; no result for `svårtolkat`; and an ordinary `Hearth` candidate for the unmapped row. The review page showed the terms, score source and omission error, including after reload. A no-mapping search showed ordinary candidates and no translation metadata. After restoring the mapping, the omitted row's previously cached candidate was removed while the other rows kept their results. The browser, services, database and temporary credentials were removed after the check.
+- `V-8`: not run. No Shape Shifter release or reviewer-facing opt-in has occurred; release approval is still required.
+- Deviation approved during execution: `backend/tests/api/v1/test_reconciliation_decisions_batch.py` had an additional mock returning the old client contract. Its baseline passed before the change; the mock was updated and included in the 178 passing `V-3` checks.
+- `VM-10` and `VM-11` support `PH5-AC-1`, `PH5-AC-2` and `PH5-AC-3`, and the no-mapping part of `PH5-AC-4`. `PH5-AC-4` remains incomplete until `VM-12` records the release and the subsequent Swedish-only opt-in.
 
 ## Definition Of Done
 
