@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Reads SIMS identity data from a SEAD Authority Service on this computer.
 
-This script is temporary. It sends only GET requests and changes nothing. It is
-retired when the SIMS Client has been verified.
+It sends only GET requests and changes nothing. It is the tool for reading binding
+sets: bin/sims-allocate in sead_change_control, which gets IDs for change requests,
+has no commands for that.
 
 It connects to 127.0.0.1 only: either on the deployment host itself, or on an
 operator's computer through an SSH tunnel to that host. It needs only the Python

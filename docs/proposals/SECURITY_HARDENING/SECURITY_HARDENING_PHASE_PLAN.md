@@ -25,7 +25,7 @@ It does not enable OpenRefine access, redesign SIMS identity or reconciliation, 
 - Shape Shifter is the only SIMS client in use (stated by the maintainer, 2026-12-27).
 - The application allows all CORS origins, methods, and headers. Identity resolution has no batch maximum; reconciliation limits an explicitly requested candidate count but does not cap its query batch.
 - Contract registration has its own token and scope-prefix policy. Its configuration parser can log raw invalid caller entries.
-- The proposed SIMS Client is not yet implemented. An approved temporary SIMS-only operator CLI is needed until it is available.
+- The SIMS Client is the command `sims-allocate` in `sead_change_control`. It has no commands for reading binding sets, so the approved SIMS-only operator CLI stays.
 
 ## Phase Plan
 
@@ -137,7 +137,7 @@ Contain staging, give approved operator clients a private path, and keep contain
 
 **Task-Plan Handoff**
 
-- Use the Phase 1 topology decision; do not assume a loopback bind is reachable from another container. Identify the approved CLI and test locations before production cutover. Validate the proposed SIMS Client when deployed and retire the temporary CLI.
+- Use the Phase 1 topology decision; do not assume a loopback bind is reachable from another container. Identify the approved CLI and test locations before production cutover. Validate the SIMS Client when its caller is added to the running service. The operator CLI stays, because the client has no commands for reading binding sets.
 
 **Readiness**
 
@@ -265,7 +265,7 @@ Requires the Phase 1 browser-use decision, completed Phase 2–4 outputs, and di
 - Keep the Phase 0 containment until a verified replacement is in place.
 - Keep approved private paths and the existing contract-registration check in place during rollout and rollback; do not use anonymous access as a migration fallback.
 - Preserve SIMS batch atomicity, idempotency, and shared-identity references, and preserve supported reconciliation request and response contracts.
-- Deploy caller credential support before authentication enforcement. Use the temporary SIMS-only CLI until the proposed SIMS Client is deployed and verified.
+- Deploy caller credential support before authentication enforcement. Use the SIMS-only operator CLI for operator checks; it stays after the SIMS Client is deployed.
 - Validate each increment in staging. Reorder work when a newly confirmed risk or a real dependency requires it.
 
 ## Validation Strategy

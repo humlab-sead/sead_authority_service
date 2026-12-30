@@ -424,6 +424,7 @@ class TestRepositoryConfiguration:
     """Checks the callers in config/config.yml."""
 
     OPERATOR_GRANTS = {"sims.binding_sets.read", "sims.capabilities.read", "sims.scopes.read"}
+    ALLOCATE_GRANTS = {"sims.resolve", "sims.binding_sets.confirm"}
 
     @staticmethod
     def callers() -> list[dict[str, Any]]:
@@ -438,6 +439,7 @@ class TestRepositoryConfiguration:
             "shape-shifter": shape_shifter,
             "sims-operator-1": self.OPERATOR_GRANTS,
             "sims-operator-2": self.OPERATOR_GRANTS,
+            "sims-allocate-1": self.ALLOCATE_GRANTS,
         }
 
     def test_operator_can_use_its_three_reads_only(self) -> None:
@@ -447,6 +449,14 @@ class TestRepositoryConfiguration:
             ("GET", "/identity/binding-sets/{binding_set_uuid}"),
             ("GET", "/identity/capabilities"),
             ("GET", "/identity/scopes"),
+        }
+
+    def test_allocation_tool_can_resolve_and_confirm_only(self) -> None:
+        client = stub_client(policy_with(*(Grant(grant) for grant in self.ALLOCATE_GRANTS)))
+
+        assert allowed_routes(client) == {
+            ("POST", "/identity/resolve"),
+            ("POST", "/identity/binding-sets/{binding_set_uuid}/confirm"),
         }
 
     def test_example_variables_are_listed_and_leave_every_caller_disabled(self, load_policy: Callable[[object], CallerPolicy]) -> None:
@@ -459,6 +469,6 @@ class TestRepositoryConfiguration:
         for caller in callers:
             caller["token_sha256"] = [example[value[2:-1]] for value in caller["token_sha256"]]
         policy = load_policy(callers)
-        assert len(policy.callers) == 3
+        assert len(policy.callers) == 4
         assert all(caller.token_sha256 == () for caller in policy.callers)
         assert policy.authenticate(b"") is None
