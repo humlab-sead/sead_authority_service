@@ -37,6 +37,8 @@ Checked in source on 2026-12-26:
 
 Phase 1 confirmed a 15-second translation limit with the model loaded and recorded the model names. First-request latency after a fresh load remains unverified. It is not yet known when or in what format the manual decisions will arrive.
 
+On 2026-12-30, Phase 4's implementation and validation record were committed on the feature branch. Its disposable test deployment was removed after validation and must be recreated for `VM-11`; translation remains off in the checked-in runtime entity configuration.
+
 ## Phase Plan
 
 ### Phase 1: Measure the Deployment Model
@@ -222,7 +224,7 @@ Return translated suggestions from `POST /reconcile` for types that enable trans
 
 **Readiness**
 
-Ready for a task plan. The [Phase 3 translation component and handoff](RECONCILIATION_QUERY_TRANSLATION_PHASE_3_TASK_PLAN.md#phase-4-handoff) are complete.
+Phase 4 is complete. Its [task plan](RECONCILIATION_QUERY_TRANSLATION_PHASE_4_TASK_PLAN.md#execution-evidence) records the implementation and validation results.
 
 ### Phase 5: Show Translated Results in Shape Shifter
 
@@ -263,11 +265,12 @@ Let reviewers see which candidates came from a translated term, then turn transl
 
 - Use `P-AC-12`, the proposal's Response section and its release constraint. Follow the `sead_shape_shifter` repository's instructions.
 - The task plan must choose where to store search terms for values without candidates, because the candidate cache has no row for them. Cache files written before the change must not cause errors.
+- The task plan describes Phase 4 as uncommitted at planning time; that work is now in feature-branch commit `de5f2d7`.
 - Fallback: remove the type's translation setting. Projects that map `source_language` must then remove the mapping, because Shape Shifter rejects properties that the service does not publish.
 
 **Readiness**
 
-Requires Phase 4's output.
+Ready for a task plan. Phase 4's response fields and test deployment have been validated; recreate the disposable test environment before `VM-11`. The [Phase 5 task plan](RECONCILIATION_QUERY_TRANSLATION_PHASE_5_TASK_PLAN.md) is available.
 
 ## Cross-Phase Rules
 
@@ -291,4 +294,4 @@ Every proposal criterion is covered: `P-AC-1` in Phases 4 and 5; `P-AC-2`, `P-AC
 
 ## Final Recommendation
 
-Prepare the Phase 3 task plan using the Phase 1 handoff. In parallel, agree with Mattias S on when the manual decisions will be large enough for Phase 2 and how they are exported.
+Implement the Phase 5 task plan and release its review display before enabling translation. In parallel, agree with Mattias S on when the manual decisions will be large enough for Phase 2 and how they are exported.
