@@ -295,6 +295,7 @@ def _classifier_config() -> dict[str, Any]:
     return {
         "table_specs": table_specs,
         "options": {"reconciliation": {"label_threshold": 0.30, "description_threshold": 0.50}},
+        "llm": {"prompts": {"translation": "Translate from {source_lang} to {target_lang}: {context}"}},
     }
 
 
@@ -373,6 +374,78 @@ def test_validate_classifier_configuration_accepts_valid_config(provider_with_co
     provider_with_config.update(_classifier_config())
 
     validate_classifier_configuration()
+
+
+@pytest.mark.parametrize("prompt", ["Translate {text} into {target_lang}", "Translate {unknown}", "{", "", None])
+def test_validate_classifier_configuration_rejects_invalid_translation_prompt(provider_with_config: Config, prompt: Any) -> None:
+    config_data = _classifier_config()
+    config_data["llm"]["prompts"]["translation"] = prompt
+    provider_with_config.update(config_data)
+
+    with pytest.raises(ClassifierConfigurationError, match="llm.prompts.translation"):
+        validate_classifier_configuration()
+
+
+def test_unused_translation_prompt_is_not_required(provider_with_config: Config) -> None:
+    config_data = _classifier_config()
+    del config_data["table_specs"]["feature_type"]["translation"]
+    del config_data["llm"]
+    provider_with_config.update(config_data)
+
+    validate_classifier_configuration()
+
+
+@pytest.mark.parametrize(
+    "translation",
+    [
+        None,
+        {},
+        {"source_languages": [], "context": "features", "label_hints": True},
+        {"source_languages": ["sv", "sv"], "context": "features", "label_hints": True},
+        {"source_languages": ["zz"], "context": "features", "label_hints": True},
+        {"source_languages": ["en"], "context": "features", "label_hints": True},
+        {"source_languages": ["sv"], "context": " ", "label_hints": True},
+        {"source_languages": ["sv"], "context": "features", "label_hints": "yes"},
+        {"source_languages": ["sv"], "context": "features", "label_hints": True, "extra": 1},
+    ],
+)
+def test_validate_classifier_configuration_rejects_invalid_translation(provider_with_config: Config, translation: Any) -> None:
+    config_data = _classifier_config()
+    config_data["table_specs"]["feature_type"]["translation"] = translation
+    provider_with_config.update(config_data)
+
+    with pytest.raises(ClassifierConfigurationError, match="feature_type"):
+        validate_classifier_configuration()
+
+
+def test_validate_classifier_configuration_rejects_translation_on_unmarked_type(provider_with_config: Config) -> None:
+    config_data = _classifier_config()
+    config_data["table_specs"]["bibliographic_reference"]["translation"] = config_data["table_specs"]["feature_type"]["translation"]
+    provider_with_config.update(config_data)
+
+    with pytest.raises(ClassifierConfigurationError, match="bibliographic_reference"):
+        validate_classifier_configuration()
+
+
+def test_validate_classifier_configuration_rejects_target_as_source(provider_with_config: Config) -> None:
+    config_data = _classifier_config()
+    config_data["llm"]["translation_target_lang"] = "sv"
+    provider_with_config.update(config_data)
+
+    with pytest.raises(ClassifierConfigurationError, match="target language"):
+        validate_classifier_configuration()
+
+
+def test_validate_classifier_configuration_accepts_second_marked_type(provider_with_config: Config) -> None:
+    config_data = _classifier_config()
+    config_data["table_specs"]["feature"]["translation"] = {
+        "source_languages": ["sv"],
+        "context": "features",
+        "label_hints": False,
+    }
+    provider_with_config.update(config_data)
+
+    assert "feature" in validate_classifier_configuration()
 
 
 @pytest.mark.parametrize(

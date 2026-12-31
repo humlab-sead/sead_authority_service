@@ -17,7 +17,7 @@
 #   - Entity names are target model entity names, for example `taxa`, not table names.
 #   - The operations of the tracked types are cutover decision D15, under Open
 #     Questions in the sead_shape_shifter document
-#     docs/proposals/CUTOVER_AND_DEPLOYMENT/SEAD_IDENTITY_CUTOVER.md.
+#     docs/proposals/done/CUTOVER_AND_DEPLOYMENT/SEAD_IDENTITY_CUTOVER.md.
 
 entities:
 

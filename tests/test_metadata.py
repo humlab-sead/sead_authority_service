@@ -180,9 +180,13 @@ def test_reconciliation_metadata_adds_supported_types_only(test_provider):  # py
 
 @with_test_config
 def test_real_strategies_declare_their_own_properties(test_provider):  # pylint: disable=unused-argument
+    initialize_classifiers()
     registry = DummyRegistry({"feature_type": Strategies.items["feature_type"], "location": LocationReconciliationStrategy})
 
-    assert get_reconcile_properties(registry, entity_type="feature_type") == []  # pyright: ignore
+    assert [prop["id"] for prop in get_reconcile_properties(registry, entity_type="feature_type")] == ["source_language"]  # pyright: ignore
     assert [prop["id"] for prop in get_reconcile_properties(registry, entity_type="location")] == ["place_name"]  # pyright: ignore
     compiled = _compile_property_settings(registry)
-    assert [(entry["name"], entry["entity_types"]) for entry in compiled] == [("place_name", ["location"])]
+    assert [(entry["name"], entry["entity_types"]) for entry in compiled] == [
+        ("source_language", ["feature_type"]),
+        ("place_name", ["location"]),
+    ]

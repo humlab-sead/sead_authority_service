@@ -123,12 +123,15 @@ class TestConfiguredClassifierRegistration:
             assert fuzzy_sql.startswith(f"select * from authority.fuzzy_{key}(")
             assert "%(label_threshold)s" in fuzzy_sql
             assert "%(description_threshold)s" in fuzzy_sql
+            expected_properties = []
             if table_spec.get("scope_columns"):
                 assert "%(context)s" in fuzzy_sql
-                assert [prop["id"] for prop in strategy.get_properties_meta()] == ["context"]
+                expected_properties.append("context")
             else:
                 assert "%(context)s" not in fuzzy_sql
-                assert strategy.get_properties_meta() == []
+            if "translation" in table_spec:
+                expected_properties.append("source_language")
+            assert [prop["id"] for prop in strategy.get_properties_meta()] == expected_properties
             assert f"from authority.{key} as s" in prefix_sql
             assert "where left(s.norm_label, char_length(pq.q)) = pq.q" in prefix_sql
             assert f"from authority.{key} as s" in substring_sql
@@ -344,6 +347,75 @@ class TestCandidateBehavior:
 
         assert candidates[0]["match"] is True
 
+    @pytest.mark.asyncio
+    @with_test_config
+    async def test_translated_candidates_preserve_original_match_at_limit_one(
+        self, test_provider: ExtendedMockConfigProvider, monkeypatch: pytest.MonkeyPatch
+    ):
+        strategy = feature_type_strategy()
+        search = AsyncMock(
+            side_effect=[
+                [candidate_row(feature_type_id=1, label="Hearth", name_sim=1.0, label_sim=1.0)],
+                [candidate_row(feature_type_id=2, label="Fireplace", name_sim=1.0, label_sim=1.0)],
+            ]
+        )
+        monkeypatch.setattr(strategy, "find_candidates", search)
+
+        candidates = await strategy.find_translated_candidates("hearth", ["fireplace"], {}, 1)
+
+        assert len(candidates) == 1
+        assert candidates[0]["id"].endswith("/1")
+        assert candidates[0]["match"] is True
+        assert "matched_term" not in candidates[0]
+        assert all(call.kwargs["limit"] == 1 for call in search.await_args_list)
+
+    @pytest.mark.asyncio
+    @with_test_config
+    async def test_translated_candidates_merge_scores_and_keep_original_fields(
+        self, test_provider: ExtendedMockConfigProvider, monkeypatch: pytest.MonkeyPatch
+    ):
+        strategy = feature_type_strategy()
+        search = AsyncMock(
+            side_effect=[
+                [candidate_row(feature_type_id=1, label="Hearth", name_sim=0.4, description="original")],
+                [
+                    candidate_row(feature_type_id=1, label="Hearth", name_sim=1.0, description="term"),
+                    candidate_row(feature_type_id=2, label="Fireplace", name_sim=1.0),
+                ],
+                [candidate_row(feature_type_id=1, label="Hearth", name_sim=0.8)],
+            ]
+        )
+        monkeypatch.setattr(strategy, "find_candidates", search)
+
+        candidates = await strategy.find_translated_candidates("härd", ["hearth", "fireplace"], {}, 3)
+
+        assert [candidate["id"].rsplit("/", 1)[-1] for candidate in candidates] == ["1", "2"]
+        assert [candidate["score"] for candidate in candidates] == [85.0, 85.0]
+        assert [candidate["match"] for candidate in candidates] == [False, False]
+        assert candidates[0]["description"] == "original"
+        assert candidates[0]["matched_term"] == "hearth"
+        assert candidates[1]["matched_term"] == "hearth"
+
+    @pytest.mark.asyncio
+    @with_test_config
+    async def test_translated_search_preserves_ambiguity_and_context(
+        self, test_provider: ExtendedMockConfigProvider, monkeypatch: pytest.MonkeyPatch
+    ):
+        strategy = colour_strategy()
+        search = AsyncMock(
+            side_effect=[
+                [colour_row(colour_id=1, context_match=False), colour_row(colour_id=2, context_match=False)],
+                [colour_row(colour_id=1, context_match=True)],
+            ]
+        )
+        monkeypatch.setattr(strategy, "find_candidates", search)
+
+        candidates = await strategy.find_translated_candidates("red", ["red"], {"context": "Oil"}, 3)
+
+        assert [candidate["match"] for candidate in candidates] == [False, False]
+        assert [candidate["context_match"] for candidate in candidates] == [False, False]
+        assert all("matched_term" not in candidate for candidate in candidates)
+
     @with_test_config
     def test_description_only_hit_does_not_match(self, test_provider: ExtendedMockConfigProvider):
         strategy = feature_type_strategy()
@@ -449,6 +521,24 @@ class TestContextBehaviour:
 
         assert "context_match" not in candidate
         assert candidate["match"] is True
+
+    @with_test_config
+    def test_scoped_type_with_translation_keeps_context_behavior(self, test_provider: ExtendedMockConfigProvider):
+        test_provider.get_config().update(
+            {
+                "table_specs.colour.translation": {
+                    "source_languages": ["sv"],
+                    "context": "colour names",
+                    "label_hints": False,
+                }
+            }
+        )
+        strategy = colour_strategy()
+
+        assert [prop["id"] for prop in strategy.get_properties_meta()] == ["context", "source_language"]
+        candidate = strategy.as_candidates([colour_row(context_match=False)], "red", {"context": "Oil"})[0]
+        assert candidate["context_match"] is False
+        assert candidate["match"] is False
 
     @with_test_config
     def test_duplicate_labels_in_the_selected_context_never_match(self, test_provider: ExtendedMockConfigProvider):

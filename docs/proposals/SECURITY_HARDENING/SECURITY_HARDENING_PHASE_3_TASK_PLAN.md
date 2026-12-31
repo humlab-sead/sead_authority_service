@@ -6,7 +6,7 @@
 
 **Goal:** Require caller credentials and operation grants without changing SIMS or reconciliation contracts.
 
-**Readiness:** Validated, 2026-12-29. The maintainer approved the [decisions](#decisions) on caller grants, health-check exceptions, and secret handling the same day. The enforcement design was tried against the application during planning. Implementation started 2026-12-29: Areas 1–3 and `T4.1` are done but not released; staging and production (`T4.2`–`T4.4`) remain.
+**Readiness:** Validated, 2026-12-29. The maintainer approved the [decisions](#decisions) on caller grants, health-check exceptions, and secret handling the same day. The enforcement design was tried against the application during planning. Implementation started 2026-12-29: Areas 1–3, `T4.1` and the staging validation (`T4.2`) are done. Shape Shifter 2.19.0 sends the token. Authority Service v2.5.0 contains the enforcement and runs in production since the same day. The production check (`T4.3`) passed the same day. The final records (`T4.4`) are done, so the phase is complete.
 
 **Sources:** [approved proposal](./SECURITY_HARDENING.md) (`P-AC-2`, `P-AC-3`, `P-AC-6`, `P-AC-9`, `P-AC-10`), [phase plan](./SECURITY_HARDENING_PHASE_PLAN.md) (Phase 3, `VM-3`, `VM-4`), and the completed [Phase 1](./SECURITY_HARDENING_PHASE_1_TASK_PLAN.md) and [Phase 2](./SECURITY_HARDENING_PHASE_2_TASK_PLAN.md) task plans.
 
@@ -15,7 +15,7 @@
 - Pull requests and releases in two repositories: this one and `sead_shape_shifter`.
 - An operator on the deployment host with `sudo` to the Authority Service, staging, and Shape Shifter accounts.
 - The disposable staging instance and its identity database from Phase 2.
-- The two operators, to receive their tokens and test the script.
+- The operator, to receive a token and test the script. There is one operator for now; see the decision in `T4.3`.
 
 **Constraints:**
 
@@ -28,9 +28,9 @@
 
 **Acceptance criteria:**
 
-1. [ ] `PH3-AC-1` (from `P-AC-2`, `P-AC-6`) All API routes, including interactive documentation, require caller authentication and authorization except documented non-sensitive health checks. Missing configuration, missing or invalid credentials, revoked credentials, and insufficient grants fail closed. Distinct caller secrets can be provisioned, rotated, and revoked and are protected in transit across untrusted networks.
-2. [ ] `PH3-AC-2` (from `P-AC-3`, `P-AC-9`, `P-AC-10`) Shape Shifter has its required grants for both APIs; the operator CLI and proposed SIMS Client receive SIMS grants only. Each documented SIMS operation grant applies across scopes, including binding sets without a submission and tracked identities. Contract registration still requires its separate token and permitted prefix; provider-contract rules, batch atomicity, idempotency, shared-identity behavior, and reconciliation contracts are preserved. A reconciliation-only caller can be configured without application code changes and cannot access SIMS.
-3. [ ] `PH3-AC-3` (from `P-AC-6`) Authentication failures and operational errors are recorded without credentials or unnecessary request data. Logs omit bearer and registration tokens, including for missing names, missing prefixes, and malformed non-mapping contract-registration entries, while retaining useful warnings.
+1. [x] `PH3-AC-1` (from `P-AC-2`, `P-AC-6`) All API routes, including interactive documentation, require caller authentication and authorization except documented non-sensitive health checks. Missing configuration, missing or invalid credentials, revoked credentials, and insufficient grants fail closed. Distinct caller secrets can be provisioned, rotated, and revoked and are protected in transit across untrusted networks.
+2. [x] `PH3-AC-2` (from `P-AC-3`, `P-AC-9`, `P-AC-10`) Shape Shifter has its required grants for both APIs; the operator CLI and proposed SIMS Client receive SIMS grants only. Each documented SIMS operation grant applies across scopes, including binding sets without a submission and tracked identities. Contract registration still requires its separate token and permitted prefix; provider-contract rules, batch atomicity, idempotency, shared-identity behavior, and reconciliation contracts are preserved. A reconciliation-only caller can be configured without application code changes and cannot access SIMS.
+3. [x] `PH3-AC-3` (from `P-AC-6`) Authentication failures and operational errors are recorded without credentials or unnecessary request data. Logs omit bearer and registration tokens, including for missing names, missing prefixes, and malformed non-mapping contract-registration entries, while retaining useful warnings.
 
 ### Decisions
 
@@ -245,13 +245,14 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
     * `README.md` and `docs/DEVELOPMENT.md`: state that OpenRefine cannot connect, because it does not send a token.
   * **Validation:** `V-9`.
 
-* [ ] `T4.2` **Change:** Validate in staging.
+* [x] `T4.2` **Change:** Validate in staging.
   * **Target:** The disposable staging instance.
   * **Implementation:** Start it as described in the Phase 2 task plan, with a pre-release image tag that contains Areas 1 and 2, the new `config.yml`, and tokens used only in staging. Point test Shape Shifter at it, with a version that contains `T3.1`. Run `V-7` and `V-8`, and try the rotation and revocation procedures as written.
   * **Constraints:** Use the disposable identity database only. Afterwards stop the instance and restore the test Shape Shifter addresses (`D-7`).
   * **Validation:** `V-7`, `V-8`.
+  * **Result, 2026-12-29:** Passed with the `staging` image of `9e63908` and Shape Shifter 2.19.0; see [Results](#results). Afterwards staging was stopped and test Shape Shifter got its earlier addresses back. It keeps a read-only connection to SEAD for change request dry runs.
 
-* [ ] `T4.3` **Change:** Roll out to production.
+* [x] `T4.3` **Change:** Roll out to production.
   * **Target:** Production Shape Shifter and Authority Service.
   * **Implementation:** In this order:
     1. Deploy the Shape Shifter release with its token set. Confirm that it still works; the current service ignores the header.
@@ -260,11 +261,15 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
     4. Deploy the enforcing release and run `V-10`.
   * **Constraints:** Do not start step 4 while any client in the matrix is untested. If a client fails afterwards, correct its token or configuration; do not deploy an older release.
   * **Validation:** `V-10`.
+  * **Progress, 2026-12-29:** Shape Shifter 2.19.0 with its token, and then Authority Service v2.5.0 with the `api_access` block, run in production. One operator has a token. `V-10` has passed; see [Production results](#production-results). The outside test passed from both locations the same day, and `binding-set` returned the first binding set in production.
+  * **Decision, 2026-12-29:** The maintainer decided that there is only one operator for now, so `V-10` does not need a second one. The entry `sims-operator-2` stays in `config.yml` without a hash, so the service refuses that caller. Before a second operator starts, issue a token as "Caller Access" in `docs/OPERATIONS.md` describes, and run the operator commands with it.
 
-* [ ] `T4.4` **Change:** Record the results.
+* [x] `T4.4` **Change:** Record the results.
   * **Target:** This document; Phase 3 and Phase 4 readiness in the phase plan; `R-1`, `R-5`, and `R-6` in the Phase 1 risk record.
   * **Constraints:** Do not close `R-6` when `V-4` and `V-8` pass. They do not cover the query text that is still logged (see [Results](#results)). `R-6` stays open until the maintainer decides to remove that logging or accepts it, with a date. If it is removed in this phase, add a staging check that sends a distinctive query text and searches the application and access logs for it.
   * **Validation:** `V-9`.
+  * **Decision, 2026-12-29:** The maintainer accepts `R-6` as it is: the query text listed under [Results](#results) stays in the logs, as an exception to "unnecessary request data" in `PH3-AC-3`. The logs contain no tokens. No further staging check is needed, because nothing is removed.
+  * **Result, 2026-12-29:** `R-1` and `R-5` are closed, and `R-6` is accepted. Phase 3 is complete, and Phase 4 is not ready.
 
 **Completion evidence:** `V-7`–`V-10` have a recorded date and outcome.
 
@@ -306,7 +311,7 @@ Areas 1 and 2 can run in parallel. Area 3 needs the header format from `T1.2`, b
 
 ### Results
 
-Not released. The checks ran in the working trees before the changes were committed, on top of `32850bb` here and `ceee008a` in `sead_shape_shifter`.
+Released in Authority Service v2.5.0 and Shape Shifter 2.19.0. Most checks ran in the working trees before the changes were committed, on top of `32850bb` here and `ceee008a` in `sead_shape_shifter`. `V-8` and the last run of `V-7` used the committed code of `9e63908`, and `V-10` used the production service with v2.5.0.
 
 | ID | Date | Outcome |
 |---|---|---|
@@ -316,19 +321,52 @@ Not released. The checks ran in the working trees before the changes were commit
 | `V-4` | 2026-12-29 | Pass: 129 passed |
 | `V-5` | 2026-12-29 | Pass, and `make lint` has no findings. The whole backend suite also passes: 3984 passed, 72 skipped |
 | `V-6` | 2026-12-29 | Pass: 23 passed |
-| `V-7` | 2026-12-29 | Pass: 48 passed, none skipped, twice in a row on one disposable database with the current identity policy. An earlier run the same day failed and hung, with and without this phase's changes. The service tests expected automatic confirmation, which `46384e9` turned off, and used the connection pool from another event loop. They now confirm binding sets explicitly and share the pool's event loop. The database was set up with a temporary copy of the helper script, because of the `setup` problem listed below |
-| `V-8` | | Not run: needs a pre-release image and staging |
+| `V-7` | 2026-12-29 | Pass: 48 passed, none skipped, twice in a row on one disposable database with the current identity policy. An earlier run the same day failed and hung, with and without this phase's changes. The service tests expected automatic confirmation, which `46384e9` turned off, and used the connection pool from another event loop. They now confirm binding sets explicitly and share the pool's event loop. The database was set up with a temporary copy of the helper script, because of the `setup` problem listed below. Repeated the same day on the files of `9e63908`: 48 passed, none skipped |
+| `V-8` | 2026-12-29 | Pass, all eight items; see [Staging results](#staging-results) |
 | `V-9` | 2026-12-29 | Pass. Requests without a token are `/is_alive`, the outside test, and the release checklist's check that such requests get 401 |
-| `V-10` | | Not run |
+| `V-10` | 2026-12-29 | Pass; see [Production results](#production-results) |
 
 The service was also run locally on a loopback port with the disposable database. Requests without a token got 401, and an operator token got 403 from `/reconcile`. The operator script read the capabilities and scopes, and Shape Shifter's clients read the capabilities and reconciled a site. The logs contained no token and no query text. This does not replace `V-8`.
 
 Found during implementation, and not changed because they are outside the named deliverables:
 
-- `src/scripts/check_identity_policy.py --url` sends no token, so it cannot check a service that enforces authentication. The SIMS operations guide now says so and names the alternative.
+- `src/scripts/check_identity_policy.py --url` sent no token, so it could not check a service that enforces authentication. Fixed by [#185](https://github.com/humlab-sead/sead_authority_service/pull/185), which added `--token-file`; v2.5.0 contains it.
 - `make fetch-openrefine-manifest` and `make fetch-openrefine-manifest-types` send no token, so they get 401.
-- `src/suggest.py` logs the search text of suggest requests. The LLM, RAG, and translation code also logs query text. The access log of the web server contains query strings. `T2.2` covers only `/reconcile` and `/flyout/entity`, so this part of `R-6` stays open (`T4.4`).
+- `src/suggest.py` logs the search text of suggest requests. The LLM, RAG, and translation code also logs query text. The access log of the web server contains query strings. `T2.2` covers only `/reconcile` and `/flyout/entity`, so this part of `R-6` remained. The maintainer accepted it on 2026-12-29 (`T4.4`).
+- The staging setup in `deployment/container/README.md` creates an ID allocator only for `site`, so a change request run with other entity types cannot get IDs there.
 - `scripts/verify_sims_identity_candidates.sh setup` stops when the archive has indexes that use the `authority` schema.
+
+#### Staging results
+
+`V-8` ran on 2026-12-29 with the `staging` image of `9e63908`, the disposable identity database, and Shape Shifter 2.19.0 on the test instance.
+
+| Item | Outcome |
+|---|---|
+| 1–4, 7, 8 | Pass. A script made 138 checks, and none failed. It compared the full contents of all identity tables before and after each refused request. |
+| 5, Shape Shifter | Pass. A search for three sites gave candidates for each. A change request run with made-up data registered two contracts, created one submission and three feature types, and confirmed its binding set. No request was refused. |
+| 5, operator commands | Pass. All three worked through an SSH tunnel from another computer, and the service log shows the requests. |
+| 6 | Pass. During the overlap both tokens worked. After the move only the new one did, and after the revocation both got 401. |
+| 8, repeated at the end | Pass. None of the five tokens used in items 5 and 6 was in the logs of the service or of Shape Shifter. |
+
+#### Production results
+
+`V-10` ran on 2026-12-29, with reads only. Everything except the outside test ran on the deployment host. The service ran v2.5.0, and its `config.yml` equals the file of that release.
+
+| Part | Outcome |
+|---|---|
+| Requests without a token | Pass. `/is_alive` gives 200. `/docs`, `/openapi.json`, `/reconcile`, `/identity/capabilities`, and `/identity/scopes` give 401. |
+| Shape Shifter check | Pass. All three requests give 200 with Shape Shifter's own token, and reconciliation is ready. |
+| Operator commands, first operator | Pass. `capabilities` and `scopes` work. `binding-set` gave 404 for a UUID that does not exist, and later returned the first binding set in production, which the identity cutover in `sead_shape_shifter` (phase 7, `T5.1`) created the same day. |
+| Operator token on other paths | Pass. `/reconcile`, `/docs`, and `/identity/scope-contracts` give 403. |
+| Log | The startup log has no warning about a caller. Each refusal is logged with its reason. The operator token is not in the log. |
+| Operator commands, second operator | Not needed: there is one operator for now (`T4.3`). The caller `sims-operator-2` has no token hash and is disabled. |
+| Outside test, organization network | Pass, 2026-12-29, with the [outside test runbook](../../OUTSIDE_TEST.md). The service port gave no response on the three public names and on the internal name. Ports 80 and 443 answered 404 on the public names, not the service, and the SSH control on the internal name answered. |
+| Outside test, outside that network without VPN | Pass, 2026-12-29, with the same runbook. The service port gave no response on the three public names. Ports 80 and 443 answered 404, not the service. |
+
+Limits of the change request run:
+
+- The disposable database had no ID allocators except the one for `site`. Allocators for the other types were added by hand, with IDs far above those in SEAD. The package must not be deployed.
+- The run did not use `sims.binding_sets.associate`, because the Dispatch form has no field for a change request name. Item 1 covers that operation.
 
 ## Deliverables
 
@@ -347,23 +385,23 @@ Found during implementation, and not changed because they are outside the named 
 
 | Area | Status | Dependencies | Notes |
 |---|---|---|---|
-| Area 1 | Done, not released | None | `V-1`, `V-2` pass |
-| Area 2 | Done, not released | None | `V-4` passes |
-| Area 3 | In progress | Header format from `T1.2` | Code is done and `V-5`, `V-6` pass; the Shape Shifter release remains |
-| Area 4 | In progress | Areas 1–3 | `T4.1` is done; `T4.2`–`T4.4` remain |
+| Area 1 | Done, released in v2.5.0 | None | `V-1`, `V-2` pass |
+| Area 2 | Done, released in v2.5.0 | None | `V-4` passes |
+| Area 3 | Done | Header format from `T1.2` | `V-5`, `V-6` pass; Shape Shifter 2.19.0 contains `T3.1` |
+| Area 4 | Done | Areas 1–3 | `T4.1`–`T4.3` are done: v2.5.0 runs in production and `V-10` has passed. `T4.4` is done |
 
 ## Definition Of Done
 
 - [x] `D-8`–`D-10` have an approver and a date.
-- [ ] All three acceptance criteria have recorded results.
-- [ ] `V-1`–`V-10` have been run, with date and outcome recorded.
-- [ ] SIMS and reconciliation regressions pass for authorized callers.
-- [ ] Rotation and revocation have been tried in staging with the documented procedure.
-- [ ] Production Shape Shifter and both operators work with their own tokens.
+- [x] All three acceptance criteria have recorded results.
+- [x] `V-1`–`V-10` have been run, with date and outcome recorded.
+- [x] SIMS and reconciliation regressions pass for authorized callers.
+- [x] Rotation and revocation have been tried in staging with the documented procedure.
+- [x] Production Shape Shifter and the operator work with their own tokens.
 - [x] The rollback text excludes releases without caller authentication.
-- [ ] The staging instance is stopped, and test Shape Shifter has its earlier addresses.
-- [ ] Documentation, the phase plan, and the risk record match the results.
-- [ ] No tokens, hashes, addresses, or operator names are recorded.
+- [x] The staging instance is stopped, and test Shape Shifter has its earlier addresses.
+- [x] Documentation, the phase plan, and the risk record match the results.
+- [x] No tokens, hashes, addresses, or operator names are recorded.
 
 ## Risks And Open Questions
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-- Superseded by the Shape Shifter proposal [Backfill Existing SEAD Identities Into SIMS](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md), which covers every tracked entity, not only `site`. Archived; not implemented.
+- Superseded by the Shape Shifter proposal [Backfill Existing SEAD Identities Into SIMS](https://github.com/humlab-sead/sead_shape_shifter/blob/dev/docs/proposals/done/CUTOVER_AND_DEPLOYMENT/BACKFILL_SEAD_IDENTITIES_INTO_SIMS.md), which covers every tracked entity, not only `site`. Archived; not implemented.
 - Scope: One-time adoption of existing SEAD `site` rows as SIMS tracked identities, and initialization of the `site` ID allocator.
 - Goal: Make every existing `site` ID bindable through SIMS, so that reconciled existing sites can be imported through the change-request ingester.
 
