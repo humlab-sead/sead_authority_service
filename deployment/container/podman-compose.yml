@@ -5,8 +5,8 @@
 # Works with podman-compose and Podman's compose provider.
 #
 # The runtime directory (~/container for the deployment user) holds this file,
-# the .env file, the mounted config/ directory, and the writable logs/
-# directory. Run commands from that directory, or use the Makefile.
+# the .env file, the mounted config/ directory, and the writable logs/ and
+# cache/ directories. Run commands from that directory, or use the Makefile.
 #
 # Usage:
 #   podman-compose -f podman-compose.yml up -d
@@ -42,9 +42,10 @@ services:
       - "host.docker.internal:host-gateway"
 
     volumes:
-      # Read-only runtime configuration and writable logs, beside this file.
+      # Read-only runtime configuration and writable logs and cache, beside this file.
       - ./config:/app/config:ro
       - ./logs:/app/logs:rw
+      - ./cache:/app/cache:rw
 
     ports:
       # Host port from SEAD_AUTHORITY_PORT (default 8024) to container port 8000.

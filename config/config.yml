@@ -389,6 +389,13 @@ api_access:
       token_sha256:
         - "${API_TOKEN_SHA256_SIMS_OPERATOR_2}"
         - "${API_TOKEN_SHA256_SIMS_OPERATOR_2_NEXT}"
+    - name: "sims-allocate-1"
+      grants:
+        - "sims.resolve"
+        - "sims.binding_sets.confirm"
+      token_sha256:
+        - "${API_TOKEN_SHA256_SIMS_ALLOCATE_1}"
+        - "${API_TOKEN_SHA256_SIMS_ALLOCATE_1_NEXT}"
 
 identity:
   # Path inside the container, resolved from the application root. The file is
@@ -427,6 +434,7 @@ llm:
   enable_translation: true
   enable_semantic_matching: true
   translation_target_lang: "en"
+  translation_timeout_seconds: 15
   semantic_batch_size: 50
   openai:
     model: "${OPENAI_MODEL}"

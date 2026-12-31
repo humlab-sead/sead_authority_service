@@ -9,6 +9,10 @@ from src.configuration import ConfigValue
 from src.utility import Registry
 
 
+class LLMUnavailableError(Exception):
+    """The configured LLM could not answer within the available time."""
+
+
 class LLMProvider(ABC):
     """Abstract base class for LLM providers"""
 

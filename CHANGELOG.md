@@ -1,3 +1,21 @@
+# [2.5.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.4.0...v2.5.0) (2026-12-29)
+
+
+### Bug Fixes
+
+* **workflow:** poll for pull request checks before merging ([e1ea1a7](https://github.com/humlab-sead/sead_authority_service/commit/e1ea1a7c29dba44c647c4d61205870f8ddb29013))
+* **release:** sync uv.lock during version bumps ([a8773f5](https://github.com/humlab-sead/sead_authority_service/commit/a8773f53b82847cec183663115de7ea16f30ca77))
+
+
+### Features
+
+* **deployment:** add unified container and systemd control script ([adbbfe1](https://github.com/humlab-sead/sead_authority_service/commit/adbbfe14cea329c500dc24e8e8f895bad5872f2e))
+* **security:** complete phase 2 private access paths ([a31cc98](https://github.com/humlab-sead/sead_authority_service/commit/a31cc984b4fc2e6662a55d8b8bf21146430dd467))
+* **identity:** enable the cutover operations in the identity policy ([82eda18](https://github.com/humlab-sead/sead_authority_service/commit/82eda187a240b62c346dc842b51f215100caf05d))
+* **identity:** let the policy check send a caller token ([6dfffb7](https://github.com/humlab-sead/sead_authority_service/commit/6dfffb729b76b2cf7715f61e1962461dc3e56f0a))
+* **workflow:** promote staging to main with the shared scripts ([f8ee1ef](https://github.com/humlab-sead/sead_authority_service/commit/f8ee1ef9940417bfc35db216ee3b62e457bbf2af))
+* **security:** require caller tokens on all routes except is_alive ([bab9f3e](https://github.com/humlab-sead/sead_authority_service/commit/bab9f3e1c8416563e230bd735ef8bedfde4adbdb))
+
 # [2.4.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.3.0...v2.4.0) (2026-12-23)
 
 

@@ -2,7 +2,7 @@
 
 This bundle runs the SEAD Authority Service with rootless Podman. It preserves
 the existing runtime settings: the GHCR image and tag convention, `.env`
-inputs, the read-only `config/` mount, the writable `logs/` mount, host
+inputs, the read-only `config/` mount, the writable `logs/` and `cache/` mounts, host
 port `8024`, and the `/is_alive` health endpoint.
 
 Image publication is automated for `staging` and release tags, and manual
@@ -31,7 +31,8 @@ The deployment runtime lives in `~/container` for the deployment user:
 ├── bin/                  # sead_identity backup scripts
 ├── scripts/container.sh  # container and systemd service actions
 ├── config/               # mounted read-only at /app/config
-└── logs/                 # mounted read-write at /app/logs
+├── logs/                 # mounted read-write at /app/logs
+└── cache/                # mounted read-write at /app/cache
 ```
 
 The runtime bundle contains no image build tools. The repository root
@@ -97,7 +98,7 @@ deployment/scripts/sync-to-deploy authority-service.sead.se
 The helper copies runtime files from `deployment/container/` and the managed
 YAML files from the repository root `config/` into the deployment user's
 `~/container`. It removes obsolete bundle files and preserves the target
-`.env`, `config/`, and `logs/`. On first sync it creates missing `.env` and
+`.env`, `config/`, `logs/`, and `cache/`. On first sync it creates missing `.env` and
 initializes an empty mounted config. Later syncs report config differences and
 preserve them by default. Preview replacement with `--dry-run --sync-config`;
 use `--sync-config` only when the mounted files should be replaced by the
@@ -304,6 +305,49 @@ curl http://localhost:8024/is_alive
 ```
 
 Logs are also on the host at `~/container/logs/`.
+
+## Query translation
+
+Translation is off in the tracked entity configuration. Keep it off for reviewers
+until Shape Shifter displays the matched term. For an isolated test deployment
+only, add this block under `feature_type` in its mounted `config/entities.yml`:
+
+```yaml
+translation:
+  source_languages: [sv]
+  context: "names of archaeological features and excavation contexts"
+  label_hints: true
+```
+
+Existing installations retain their mounted configuration during upgrades. Before
+enabling translation, replace the `translation` prompt in the mounted
+`config/prompts.yml` with the one from the repository's `config/prompts.yml` at
+the image's source revision. The old
+single-text prompt uses `{text}` and is not compatible with batch translation.
+Review local prompt customizations before replacing them. Invalid translation
+prompts stop the service at startup when a type enables translation.
+
+Set `LLM_PROVIDER=openai`, `OPENAI_BASE_URL` to the approved OpenAI-compatible
+server, `OPENAI_MODEL=default`, and `OPENAI_API_KEY` in the private `.env`.
+`default` selects the first listed model; restart the service after changing it.
+Swedish and German are supported codes, but do not enable German before its
+separate evaluation. Syncing mounted configuration with `--sync-config` replaces
+the test opt-in, so review mounted config before restarting.
+
+The deployment user owns `~/container/cache/`, mounted at `/app/cache`; the
+container UID and GID must be able to write there. Cached translations are stored
+in `/app/cache/translations` and survive service container replacement. Each
+cache entry has a persistent `.lock` file for coordination between processes;
+do not remove these files while the service is running. Concurrent cache misses
+can call the model more than once, but return the first stored terms. The
+translation budget defaults to 15 seconds, including label hints and model
+discovery and cache access. An unavailable or timed-out LLM returns HTTP 503;
+cache timeouts return HTTP 500. Labels still without terms after one retry are
+omitted from the batch response.
+
+To disable translation, remove the type's `translation` block and restart.
+Clients must also remove their `source_language` mapping because the service no
+longer publishes that property.
 
 ## Start on host boot
 

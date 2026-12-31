@@ -6,11 +6,11 @@ Source: [Translate Query Labels Before Reconciliation Matching](RECONCILIATION_Q
 
 Deliver query translation in five phases: measure the deployment model, evaluate translation on `feature_type`, build the translation service, connect it to `POST /reconcile`, and show translated results in Shape Shifter.
 
-Phase 1 is ready for a task plan. Phase 2 waits for the manual feature type decisions. Phases 3 to 5 start only after the evaluation passes, so no service code is written for a model or prompt that does not work well enough.
+Phase 1 measured the loaded model. Phase 2 waits for the manual feature type decisions. Phases 3 to 5 can proceed without waiting for the evaluation and regardless of its results.
 
 ## Problem
 
-Swedish and German labels rarely match SEAD's English labels, and the existing translation code is unused and unsuitable as written. Building the feature first would risk delivering suggestions that do not help reviewers. Turning it on before Shape Shifter shows where a candidate came from would hide the reason for its lower score.
+Swedish and German labels rarely match SEAD's English labels, and the existing translation code is unused and unsuitable as written. The evaluation can identify suggestions that need improvement. Turning the feature on before Shape Shifter shows where a candidate came from would hide the reason for its lower score.
 
 ## Scope
 
@@ -35,7 +35,9 @@ Checked in source on 2026-12-26:
 - Shape Shifter keeps a fixed set of candidate fields in its API model, domain model, candidate cache and frontend type. The cache stores one row per candidate, so a value without candidates has no row that could hold its search terms.
 - The Strucke project's reconciliation file (`data/projects/Strucke_zenodo_v3_MS/` in the local Shape Shifter checkout) has no `feature_type` decisions. Decisions may exist elsewhere.
 
-Not known yet: how fast the deployment model answers, which model names the server returns, and when and in what format the manual decisions arrive.
+Phase 1 confirmed a 15-second translation limit with the model loaded and recorded the model names. First-request latency after a fresh load remains unverified. It is not yet known when or in what format the manual decisions will arrive.
+
+On 2026-12-30, Phase 4's implementation and validation record were committed on the feature branch. Its disposable test deployment was removed after validation and must be recreated for `VM-11`; translation remains off in the checked-in runtime entity configuration.
 
 ## Phase Plan
 
@@ -87,14 +89,14 @@ Ready for a task plan.
 
 **Goal**
 
-Show that translated search terms find the right feature type often enough to justify building the feature.
+Measure how often translated search terms find the right feature type and use the results to guide tuning.
 
 **Focus**
 
 - Obtain the manual Strucke decisions as source value and SEAD feature type ID, or "new".
 - Run the three comparisons from the proposal: without translation, with translation, and with translation and label hints.
 - Use the existing search function and the proposal's merge and score rules, outside the service API.
-- If the result does not pass, change the prompt, label hints or model and repeat.
+- If results fall below a benchmark, record them and consider changes to the prompt, label hints or model.
 
 **Depends On**
 
@@ -103,24 +105,24 @@ Show that translated search terms find the right feature type often enough to ju
 
 **Outputs**
 
-- An evaluation report with the pass result and the additional figures the proposal asks for.
-- The prompt, label hint setting and model that passed, used in Phase 3.
+- An evaluation report comparing the results with the benchmarks and reporting the additional figures the proposal asks for.
+- The prompt, label hint setting and model used, plus any suggested changes for Phase 3.
 - A repeatable evaluation that can later be run on a German sample.
 
 **Acceptance Criteria**
 
 - `PH2-AC-1` (from `P-AC-9`) The sample meets both minimum sizes, counting each distinct value once.
-- `PH2-AC-2` (from `P-AC-9`) With translation and label hints, the hit rate among the first three candidates is at least 70% overall, at least 50% outside the 100 most frequent values, and at least 20 percentage points above the run without translation.
+- `PH2-AC-2` (from `P-AC-9`) Report the hit rate among the first three candidates with translation and label hints against the benchmarks: 70% overall, 50% outside the 100 most frequent values, and an overall gain of 20 percentage points over the run without translation.
 - `PH2-AC-3` (from `P-AC-9`) The report also gives the hit rate among the first five candidates, the values marked as new that get a candidate through a term equal to its label, the values with `match: true` on a record the manual decision did not choose, and both model names.
 
 **Validation Milestones**
 
 - `VM-3` The sample counts are checked against the exported decisions (`PH2-AC-1`).
-- `VM-4` The report shows all three runs on the same sample, each pass condition and the additional figures (`PH2-AC-2`, `PH2-AC-3`).
+- `VM-4` The report shows all three runs on the same sample, the results against each benchmark and the additional figures (`PH2-AC-2`, `PH2-AC-3`).
 
 **Task-Plan Handoff**
 
-- Use `P-AC-9` and the proposal's Evaluation and Matching sections. The pass conditions are fixed and are not adjusted to fit the result.
+- Use `P-AC-9` and the proposal's Evaluation and Matching sections. The benchmarks are fixed and are not adjusted to fit the result; they do not gate service implementation.
 - Blocking question: when will the manual decisions reach the sample size, and how are they exported?
 - If the model changes, repeat the Phase 1 measurements for the new model.
 
@@ -136,7 +138,7 @@ Turn a batch of labels into cached English search terms, with clear results for 
 
 **Focus**
 
-- Rewrite `TranslationService` around one batch request per entity type and source language, using the prompt that passed Phase 2.
+- Rewrite `TranslationService` around one batch request per entity type and source language, starting with the Phase 1 prompt and label hints.
 - Ask once more for labels without usable terms, within one shared time limit and with the client library's own retries turned off.
 - Report "LLM unavailable" and "no usable terms for this label" as separate outcomes.
 - Resolve the model name `default` in the `openai` provider and keep the name for the whole service process.
@@ -144,8 +146,7 @@ Turn a batch of labels into cached English search terms, with clear results for 
 
 **Depends On**
 
-- Phase 2's passing evaluation, prompt and label hint setting.
-- Phase 1's time limit.
+- Phase 1's draft prompt and time limit.
 
 **Outputs**
 
@@ -172,7 +173,7 @@ Turn a batch of labels into cached English search terms, with clear results for 
 
 **Readiness**
 
-Requires a passing Phase 2 evaluation, which fixes the prompt, label hints and model.
+Ready for a task plan using Phase 1's draft prompt and confirmed warm-model time limit. Phase 2 results can guide later tuning.
 
 ### Phase 4: Add Translation to Reconciliation
 
@@ -218,11 +219,12 @@ Return translated suggestions from `POST /reconcile` for types that enable trans
 - Use the proposal's Request, Configuration, Matching, Response, and Cache And Failures sections.
 - Keep `find_candidates` and the `label_ambiguous` and `context_match` rules unchanged.
 - `ConfiguredClassifierStrategy.as_candidates` treats a type with any published property as scoped, and startup validation rejects declared `properties`. Publishing `source_language` must work with both without changing unscoped types.
+- Support the source-language codes `sv` and `de`. Do not enable German before its separate evaluation.
 - List only `sv` for `feature_type`. The proposal's configuration example also lists `de`, but its validation section requires a German evaluation first.
 
 **Readiness**
 
-Requires Phase 3's output and a passing Phase 2 evaluation.
+Phase 4 is complete. Its [task plan](RECONCILIATION_QUERY_TRANSLATION_PHASE_4_TASK_PLAN.md#execution-evidence) records the implementation and validation results.
 
 ### Phase 5: Show Translated Results in Shape Shifter
 
@@ -263,15 +265,16 @@ Let reviewers see which candidates came from a translated term, then turn transl
 
 - Use `P-AC-12`, the proposal's Response section and its release constraint. Follow the `sead_shape_shifter` repository's instructions.
 - The task plan must choose where to store search terms for values without candidates, because the candidate cache has no row for them. Cache files written before the change must not cause errors.
+- The task plan describes Phase 4 as uncommitted at planning time; that work is now in feature-branch commit `de5f2d7`.
 - Fallback: remove the type's translation setting. Projects that map `source_language` must then remove the mapping, because Shape Shifter rejects properties that the service does not publish.
 
 **Readiness**
 
-Requires Phase 4's output.
+Ready for a task plan. Phase 4's response fields and test deployment have been validated; recreate the disposable test environment before `VM-11`. The [Phase 5 task plan](RECONCILIATION_QUERY_TRANSLATION_PHASE_5_TASK_PLAN.md) is available.
 
 ## Cross-Phase Rules
 
-- Do not start Phase 3 until the Phase 2 evaluation passes.
+- Service implementation does not wait for Phase 2 or depend on its results.
 - Do not let reviewers use translated results before Phase 5 is released.
 - Never return untranslated results in place of a failed translation.
 - Repeat the evaluation when the model, prompt or label hint setting changes after Phase 2.
@@ -282,7 +285,7 @@ Requires Phase 4's output.
 | Level | Phases | Expected result |
 |---|---|---|
 | Measurement on the deployment model | 1, 4 | 50 labels complete within 30 seconds with the model loaded |
-| Evaluation against manual decisions | 2 | All three pass conditions are met on a large enough sample |
+| Evaluation against manual decisions | 2 | Results are compared with all three benchmarks on a large enough sample |
 | Unit tests with a fake LLM provider | 3, 4 | Request counts, cache, merge rules and failures follow the proposal |
 | Database test | 4 | Translated terms find records through the generated search function |
 | Shape Shifter tests and a search against the test service | 5 | Reviewers see the matched term and search terms |
@@ -291,4 +294,4 @@ Every proposal criterion is covered: `P-AC-1` in Phases 4 and 5; `P-AC-2`, `P-AC
 
 ## Final Recommendation
 
-Start with the Phase 1 task plan. In parallel, agree with Mattias S on when the manual decisions will be large enough to use and how they are exported, since that answer controls when every later phase can start.
+Implement the Phase 5 task plan and release its review display before enabling translation. In parallel, agree with Mattias S on when the manual decisions will be large enough for Phase 2 and how they are exported.

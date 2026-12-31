@@ -25,7 +25,7 @@ It does not enable OpenRefine access, redesign SIMS identity or reconciliation, 
 - Shape Shifter is the only SIMS client in use (stated by the maintainer, 2026-12-27).
 - The application allows all CORS origins, methods, and headers. Identity resolution has no batch maximum; reconciliation limits an explicitly requested candidate count but does not cap its query batch.
 - Contract registration has its own token and scope-prefix policy. Its configuration parser can log raw invalid caller entries.
-- The proposed SIMS Client is not yet implemented. An approved temporary SIMS-only operator CLI is needed until it is available.
+- The SIMS Client is the command `sims-allocate` in `sead_change_control`. It has no commands for reading binding sets, so the approved SIMS-only operator CLI stays.
 
 ## Phase Plan
 
@@ -137,7 +137,7 @@ Contain staging, give approved operator clients a private path, and keep contain
 
 **Task-Plan Handoff**
 
-- Use the Phase 1 topology decision; do not assume a loopback bind is reachable from another container. Identify the approved CLI and test locations before production cutover. Validate the proposed SIMS Client when deployed and retire the temporary CLI.
+- Use the Phase 1 topology decision; do not assume a loopback bind is reachable from another container. Identify the approved CLI and test locations before production cutover. Validate the SIMS Client when its caller is added to the running service. The operator CLI stays, because the client has no commands for reading binding sets.
 
 **Readiness**
 
@@ -180,7 +180,7 @@ Require caller credentials and operation grants without changing SIMS or reconci
 
 **Readiness**
 
-Ready for implementation. The Phase 1 and 2 outputs are available, and the maintainer approved the decisions on caller grants, health-check exceptions, and secret handling on 2026-12-29. They are recorded in the [Phase 3 task plan](./SECURITY_HARDENING_PHASE_3_TASK_PLAN.md#decisions) as `D-8`–`D-10`. The Phase 2 rollback text must be updated, because a release without caller authentication is no longer an acceptable rollback target after this phase.
+Completed 2026-12-29. Authority Service v2.5.0 and Shape Shifter 2.19.0 run in production, and the task plan has the results. The maintainer accepted that some logs still contain query text (`R-6`). The maintainer approved the decisions on caller grants, health-check exceptions, and secret handling on 2026-12-29. They are recorded in the [Phase 3 task plan](./SECURITY_HARDENING_PHASE_3_TASK_PLAN.md#decisions) as `D-8`–`D-10`. A release without caller authentication is no longer an acceptable rollback target.
 
 ### Phase 4: Bound Requests and Expensive Work
 
@@ -218,7 +218,7 @@ Limit API resource use without changing identity batch guarantees or supported r
 
 **Readiness**
 
-Requires measured workload sizes and decisions on limits, error reporting, and staging concurrency thresholds.
+Not ready. The caller authentication of Phase 3 is active, so staging checks must send caller tokens. Requires measured workload sizes and decisions on limits, error reporting, and staging concurrency thresholds.
 
 ### Phase 5: Complete the Baseline and Validate Rollout
 
@@ -265,7 +265,7 @@ Requires the Phase 1 browser-use decision, completed Phase 2–4 outputs, and di
 - Keep the Phase 0 containment until a verified replacement is in place.
 - Keep approved private paths and the existing contract-registration check in place during rollout and rollback; do not use anonymous access as a migration fallback.
 - Preserve SIMS batch atomicity, idempotency, and shared-identity references, and preserve supported reconciliation request and response contracts.
-- Deploy caller credential support before authentication enforcement. Use the temporary SIMS-only CLI until the proposed SIMS Client is deployed and verified.
+- Deploy caller credential support before authentication enforcement. Use the SIMS-only operator CLI for operator checks; it stays after the SIMS Client is deployed.
 - Validate each increment in staging. Reorder work when a newly confirmed risk or a real dependency requires it.
 
 ## Validation Strategy

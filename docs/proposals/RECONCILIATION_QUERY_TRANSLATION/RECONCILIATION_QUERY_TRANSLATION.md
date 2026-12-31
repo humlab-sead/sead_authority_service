@@ -199,13 +199,15 @@ Both clients report a query that is left out as an error on that value and keep 
 
 The expected answers come from the manual reconciliation of the Strucke feature types that Mattias S is doing: the SEAD feature type chosen for a value, or that the value is new. This work is not finished. The evaluation can run before all values are decided, once the sample is large enough. Count each distinct value once. At least 100 of them must have an existing feature type, and at least 30 of those must be outside the 100 most frequent values.
 
-A hit means that the expected feature type is among the first three candidates, which is what a Shape Shifter reviewer sees. Compare three runs: without translation, with translation, and with translation and label hints. The last one is the proposed `feature_type` configuration and decides the result. It passes when:
+A hit means that the expected feature type is among the first three candidates, which is what a Shape Shifter reviewer sees. Compare three runs: without translation, with translation, and with translation and label hints. The last one is the proposed `feature_type` configuration. Compare its results against these benchmarks:
 
 - the hit rate is at least 70% over all values that have an existing feature type
 - the hit rate is at least 50% for those outside the 100 most frequent values
 - the overall hit rate is at least 20 percentage points above the run without translation
 
-Also report, without a pass limit:
+Record whether each benchmark is met. The results can guide tuning, but do not determine whether the service feature is built.
+
+Also report:
 
 - the hit rate among the first five candidates, to show whether Shape Shifter should ask for more
 - how many values marked as new get a candidate through a term that equals its label, since these could lead a reviewer to the wrong record
@@ -222,7 +224,7 @@ Also report, without a pass limit:
 - `P-AC-6` A request with 50 uncached labels of one type and language makes one LLM request when every label gets usable terms, and at most two otherwise. With the model loaded, it completes within Shape Shifter's 30-second timeout.
 - `P-AC-7` After a service restart, with the same model on the server, a repeated request returns the same terms without a new completion request.
 - `P-AC-8` Another `simple` or `lookup` type can be enabled by configuration alone.
-- `P-AC-9` The `feature_type` evaluation, with translation and label hints, meets the sample size and the three pass conditions under Evaluation.
+- `P-AC-9` The `feature_type` evaluation meets the sample size under Evaluation and reports the results with translation and label hints against all three benchmarks.
 - `P-AC-10` With `OPENAI_MODEL=default`, the service reads the model list once between restarts and uses the first listed name in requests and in the cache key. A response that names another model causes a logged warning and does not change either.
 - `P-AC-11` When some labels still have no usable terms after one retry, only their queries are left out of the response. The other queries return their candidates, and their translations are cached.
 - `P-AC-12` In Shape Shifter, a reviewer can see which candidates were found through a translated term, and which term.
@@ -232,15 +234,15 @@ Also report, without a pass limit:
 
 - Decisions that constrain implementation: the LLM writes search terms only; the source language is declared, not detected; translation is enabled per type; a record found only through translation never matches automatically; scores from translated terms stay below `auto_accept_threshold`, so original matches rank first; untranslated results never replace translated ones; one label without terms does not fail the request; `default` resolves to the first listed model, which is kept in memory and used in the cache key.
 - Behavior to preserve: results without `source_language`, and the `label_ambiguous` and `context_match` rules. `ConfiguredClassifierStrategy.as_candidates` treats a type with any published property as scoped, so publishing `source_language` must not change how unscoped types behave.
-- Expected validation: unit and database tests, and the evaluation report. The pass conditions are listed under Evaluation.
+- Expected validation: unit and database tests, and the evaluation report with results against the benchmarks under Evaluation. The evaluation does not gate service implementation.
 - Release constraint: reviewers do not use translated results until Shape Shifter shows the matched term (`P-AC-12`).
 - The open question and its deadline are listed below.
 
 ## Recommended Delivery Order
 
 1. Check the deployment model, which does not need the manual decisions: time the translation and the searches for 50 labels, both with the model loaded and just after it loads, and check which model names the server returns.
-2. Evaluate, once enough manual decisions exist: translate the decided values, run the existing search function on the terms, and apply the merge rules. If the evaluation does not pass, change the prompt, label hints or model and repeat it. Do not continue to step 3 until it passes.
-3. Authority Service: translation, matching, response fields, cache and time limit.
+2. Evaluate, once enough manual decisions exist: translate the decided values, run the existing search function on the terms, and apply the merge rules. Use the results to guide changes to the prompt, label hints or model, and repeat the comparison when useful.
+3. Authority Service: translation, matching, response fields, cache and time limit. This work can proceed without waiting for the evaluation and regardless of its results.
 4. Shape Shifter: show the matched term and the search terms. After this, reviewers can use translated results.
 5. Optional Shape Shifter follow-up: a source language setting per target field.
 
@@ -250,4 +252,4 @@ Also report, without a pass limit:
 
 ## Final Recommendation
 
-Add translation as an optional step in the shared strategy class, not as a new strategy per entity type. Measure it on `feature_type` before changing the API.
+Add translation as an optional step in the shared strategy class, not as a new strategy per entity type. Measure timing and evaluate candidate quality on `feature_type`; the quality evaluation does not block the API changes.

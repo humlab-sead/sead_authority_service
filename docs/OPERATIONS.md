@@ -20,6 +20,7 @@ Set the environment, source ref, and image tag in the deployment user's `~/conta
 
 - Run the service as a dedicated Linux deployment user with rootless Podman. Do not run the deployment commands as root.
 - The container uses `userns_mode: "keep-id"`. Set `SEAD_AUTHORITY_CONTAINER_UID` and `SEAD_AUTHORITY_CONTAINER_GID` to the deployment account's numeric UID and GID so it can read private config files and write logs.
+- The deployment account owns `~/container/cache/`; the container user must be able to write there.
 - The service serves plain HTTP. Its traffic may leave the host only inside an SSH tunnel; see [Network Access](#network-access).
 - The identity module runs inside this service; it does not need a separate deployment.
 - PostgreSQL must provide the extensions required by the enabled service features. LLM-backed strategies also need a configured, reachable provider when enabled.
@@ -43,6 +44,14 @@ Approved paths:
   ```
 
   The script reads the operator's token from `~/.config/sead/sims-operator-token`, or from the file named by `--token-file`.
+- **Authors of change requests**: the command `bin/sims-allocate` in `sead_change_control`, on the author's computer through an SSH tunnel. It gets IDs and UUIDs for new rows, and confirms them:
+
+  ```bash
+  ssh -N -L 18024:localhost:<port> <user>@<host>      # in another terminal
+  export SIMS_PORT=18024
+  ```
+
+  The command connects to `127.0.0.1` only. It reads its token from `~/.config/sead/sims-allocate-token`. See [Access To SIMS](https://github.com/humlab-sead/sead_change_control/blob/dev/docs/ACCESS.md#access-to-sims).
 
 No proxy route is approved. Do not add one in NGINX or elsewhere.
 
@@ -50,7 +59,7 @@ No proxy route is approved. Do not add one in NGINX or elsewhere.
 
 A routing change is any change to the port, published address, firewall, NGINX, DNS names, or the host. After a port change, set the new port in `SHAPE_SHIFTER_RECONCILIATION_SERVICE_URL` and `SHAPE_SHIFTER_SIMS_SERVICE_URL` in the Shape Shifter account's `~/config/backend.env`, and run `make restart` in its `~/container`. Shape Shifter reads these settings only when its container is created. After a deployment that includes one, and after every rollback of one, run and record all three checks below. The deployment is not complete while a test location or client is unavailable.
 
-1. **Outside test.** Run it from a host on the organization network, and from a device outside that network without VPN:
+1. **Outside test.** Run it from a host on the organization network, and from a device outside that network without VPN. The [outside test runbook](OUTSIDE_TEST.md) has ready-to-paste commands for Linux and for Windows 11, which also evaluate the result. The same test in short form:
 
    ```bash
    PORT=<port>
@@ -103,20 +112,20 @@ A routing change is any change to the port, published address, firewall, NGINX, 
 
 Each caller has its own token and may use only the operations it was granted. A request without a valid token gets HTTP 401. A request for an operation that the caller was not granted, or for a path that the service does not list, gets HTTP 403. Only `GET /is_alive` works without a token, because the container health check calls it and it returns a fixed status.
 
-| Grant | Operations | `shape-shifter` | `sims-operator-1`, `sims-operator-2` |
-|---|---|---|---|
-| `reconciliation` | All routes under `/reconcile`, `/records`, `/suggest`, `/flyout` | Yes | No |
-| `sims.resolve` | `POST /identity/resolve` | Yes | No |
-| `sims.binding_sets.read` | `GET /identity/binding-sets/{uuid}` | Yes | Yes |
-| `sims.binding_sets.confirm` | `POST /identity/binding-sets/{uuid}/confirm` | Yes | No |
-| `sims.binding_sets.reject` | `POST /identity/binding-sets/{uuid}/reject` | Yes | No |
-| `sims.binding_sets.associate` | `POST /identity/binding-sets/{uuid}/change-request` | Yes | No |
-| `sims.detect_change` | `POST /identity/detect-change` | No | No |
-| `sims.contracts.register` | `POST /identity/scope-contracts` | Yes | No |
-| `sims.contracts.read` | `GET /identity/scope-contracts` | No | No |
-| `sims.capabilities.read` | `GET /identity/capabilities` | Yes | Yes |
-| `sims.scopes.read` | `GET /identity/scopes` | No | Yes |
-| `service_info` | `/docs`, `/docs/oauth2-redirect`, `/redoc`, `/openapi.json`, `/whoami` | No | No |
+| Grant | Operations | `shape-shifter` | `sims-operator-1`, `sims-operator-2` | `sims-allocate-1` |
+|---|---|---|---|---|
+| `reconciliation` | All routes under `/reconcile`, `/records`, `/suggest`, `/flyout` | Yes | No | No |
+| `sims.resolve` | `POST /identity/resolve` | Yes | No | Yes |
+| `sims.binding_sets.read` | `GET /identity/binding-sets/{uuid}` | Yes | Yes | No |
+| `sims.binding_sets.confirm` | `POST /identity/binding-sets/{uuid}/confirm` | Yes | No | Yes |
+| `sims.binding_sets.reject` | `POST /identity/binding-sets/{uuid}/reject` | Yes | No | No |
+| `sims.binding_sets.associate` | `POST /identity/binding-sets/{uuid}/change-request` | Yes | No | No |
+| `sims.detect_change` | `POST /identity/detect-change` | No | No | No |
+| `sims.contracts.register` | `POST /identity/scope-contracts` | Yes | No | No |
+| `sims.contracts.read` | `GET /identity/scope-contracts` | No | No | No |
+| `sims.capabilities.read` | `GET /identity/capabilities` | Yes | Yes | No |
+| `sims.scopes.read` | `GET /identity/scopes` | No | Yes | No |
+| `service_info` | `/docs`, `/docs/oauth2-redirect`, `/redoc`, `/openapi.json`, `/whoami` | No | No | No |
 
 A grant applies to all source scopes. Contract registration also needs the separate registration token and a permitted scope prefix; see [Configuration and Secrets](#configuration-and-secrets). A browser cannot send a token, so `/docs` and `/redoc` do not open directly in one.
 
@@ -131,7 +140,7 @@ The service ignores an invalid entry, or all entries that share a name or a hash
 printf %s "$(cat ~/.config/sead/sims-operator-token)" | sha256sum
 ```
 
-This is the file that `scripts/sims_operator.py` reads. For Shape Shifter, follow "Set Up the SIMS Integration" in its operations guide instead; the token goes in its `~/config/backend.env`. Any file or setting that holds a token must have mode `600`. The service operator puts the hash in the caller's first variable and restarts the service.
+This is the file that `scripts/sims_operator.py` reads. For `bin/sims-allocate` in `sead_change_control`, use the file `~/.config/sead/sims-allocate-token` in both commands. For Shape Shifter, follow "Set Up the SIMS Integration" in its operations guide instead; the token goes in its `~/config/backend.env`. Any file or setting that holds a token must have mode `600`. The service operator puts the hash in the caller's first variable and restarts the service.
 
 **Replace a token** without an interruption beyond the restarts:
 
@@ -204,9 +213,10 @@ The deployment account owns the runtime at `~/container`:
 | `~/container/.env`               | Compose environment | Runtime settings and credentials                     |
 | `~/container/config/`            | `/app/config/:ro`   | Application configuration                            |
 | `~/container/logs/`              | `/app/logs/:rw`     | Application log files                                |
+| `~/container/cache/`             | `/app/cache/:rw`    | Cached query translations                            |
 | `~/container/podman-compose.yml` | Compose definition  | Image, environment, mounts, port, and restart policy |
 
-The container has no persistent application-data mount. Service data is stored in PostgreSQL. Database backups are managed by the SEAD database operations team.
+The translation cache survives container replacement. Other service data is stored in PostgreSQL. Database backups are managed by the SEAD database operations team.
 
 ---
 
@@ -256,7 +266,7 @@ deployment/scripts/sync-to-deploy authority-service.sead.se
 ```
 
 The helper syncs runtime files to the deployment user's `~/container`, removes
-obsolete bundle files, and preserves `.env`, `config/`, and `logs/`. On first
+obsolete bundle files, and preserves `.env`, `config/`, `logs/`, and `cache/`. On first
 sync it creates missing `.env` and seeds the mounted config from the checkout's
 root `config/`. Later syncs report config differences and preserve them by
 default. Preview config updates with `--dry-run --sync-config`; use
@@ -277,7 +287,7 @@ make config  # Review locally; output can contain credentials.
 
 For an isolated directory, pass `--remote-dir container-dev`; the helper skips
 the systemd unit install and reload. It preserves that directory's own `.env`,
-`config/`, and `logs/` too. On first sync, it creates `.env` with development
+`config/`, `logs/`, and `cache/` too. On first sync, it creates `.env` with development
 defaults from `.env.dev.example`. Pass `DEPLOY_DIR=~/container-dev` to runtime
 Makefile commands for this directory, for example:
 
@@ -395,6 +405,15 @@ Changing a capability is configuration-only: set its switch to `false` to disabl
 `GET /reconcile` publishes `reconciliation.supportedTypes`, the type IDs that have an implemented matcher. The manifest is built from the strategy registry and does not query the database, so a healthy manifest does not prove that matching works. Verify each type you rely on with a real `POST /reconcile` request.
 
 `extend.property_settings` lists each property with the `entity_types` it serves. A supported type with no property entries, such as `feature_type`, is valid and matches by label only.
+
+Query translation remains disabled in tracked entity configuration until
+Shape Shifter displays the matched term to reviewers. The [deployment
+instructions](../deployment/container/README.md#query-translation) describe a
+Swedish-only `feature_type` opt-in for an isolated test instance. Translation
+uses the `openai` provider and a 15-second default budget. An unavailable or
+timed-out LLM returns HTTP 503; queries still missing terms after one retry are
+omitted. To disable it, remove the type's translation setting and restart; clients
+must also remove their `source_language` mapping.
 
 `schema/sql/grants.sql` gives every database role `USAGE` on `authority`, `SELECT` on its tables and views, and `EXECUTE` on its routines. It also gives every role `USAGE` on `public`, which a database built from empty does not have. The generator writes it after the schema objects, because the schema is recreated on deployment. Check the deployed privileges as the service role named by `SEAD_AUTHORITY_OPTIONS_DATABASE_USER`:
 

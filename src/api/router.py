@@ -33,9 +33,10 @@ from src.api.model import (
 )
 from src.configuration import Config, ConfigValue, get_config_provider, setup_config_store
 from src.configuration.interface import ConfigLike
+from src.llm.providers.provider import LLMUnavailableError
 from src.metadata import get_reconcile_properties, get_reconciliation_metadata
 from src.preview import render_preview
-from src.reconcile import UnsupportedReconciliationTypeError, reconcile_queries
+from src.reconcile import UnsupportedReconciliationTypeError, UnsupportedSourceLanguageError, reconcile_queries
 from src.record_identifiers import POSTGRES_INTEGER_MAX, parse_record_uri
 from src.record_selection import (
     RecordSelectionConfigurationError,
@@ -395,9 +396,12 @@ async def reconcile(request: Request, config: Config = Depends(get_config_depend
         response = ReconBatchResponse(root=results)
         return response
 
-    except UnsupportedReconciliationTypeError as exc:
+    except (UnsupportedReconciliationTypeError, UnsupportedSourceLanguageError) as exc:
         logger.info("Unsupported reconciliation type: {}", exc)
         return JSONResponse({"error": str(exc)}, status_code=422)
+    except LLMUnavailableError:
+        logger.warning("Query translation is unavailable.")
+        return JSONResponse({"error": "Query translation is unavailable"}, status_code=503)
     except Exception as e:  # pylint: disable=broad-exception-caught
         logger.exception(f"Exception in reconcile endpoint: {type(e).__name__}")
         return JSONResponse({"error": f"Server error: {str(e)}"}, status_code=500)
