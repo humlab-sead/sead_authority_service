@@ -27,7 +27,7 @@ developer checkout. The caller must have passwordless sudo access to
 TARGET_USER. The target account does not need read access to this checkout.
 
 The sync removes obsolete runtime files and preserves the target .env, config/,
-and logs/. It initializes an empty mounted config from config/. Later syncs
+logs/, and cache/. It initializes an empty mounted config from config/. Later syncs
 report missing or changed files and preserve them unless --sync-config is
 specified. It installs the systemd user unit for the default container/
 directory and reloads the user manager when it is running. It does not restart
@@ -184,6 +184,7 @@ stage_rsync_args=(
   --exclude=/service-dev/
   --exclude=/config/
   --exclude=/logs/
+  --exclude=/cache/
 )
 rsync "${stage_rsync_args[@]}" "$g_container_dir/" "$stage_dir/"
 
@@ -214,6 +215,7 @@ target_rsync_args=(
   --exclude=/.env
   --exclude=/config/
   --exclude=/logs/
+  --exclude=/cache/
 )
 if [[ "$g_verbose" == true ]]; then
   target_rsync_args+=(--verbose)

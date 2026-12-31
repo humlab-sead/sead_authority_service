@@ -4,7 +4,7 @@ Unit tests for the API router endpoints.
 
 import json
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import FastAPI
@@ -12,11 +12,20 @@ from fastapi.testclient import TestClient
 from httpx import Response
 
 import src.api.router as router_module
+import src.reconcile as reconcile_module
 from src.api.router import router
 from src.configuration import MockConfigProvider
 from src.configuration.config import Config
 from src.configuration.provider import set_config_provider
-from src.strategies.configured_classifier import ClassifierConfigurationError, simple_classifier_keys
+from src.llm.providers.provider import LLMUnavailableError
+from src.llm.translation import TranslationResult
+from src.llm.translation.cache import TranslationCacheTimeoutError
+from src.strategies.configured_classifier import (
+    ClassifierConfigurationError,
+    ConfiguredClassifierStrategy,
+    initialize_classifiers,
+    simple_classifier_keys,
+)
 from tests.decorators import with_test_config
 
 ID_BASE = "https://w3id.org/sead/id/"
@@ -163,6 +172,22 @@ class TestMetaEndpoint:
             assert excluded_key not in type_ids
             assert excluded_key not in supported
 
+    @with_test_config
+    def test_translation_property_is_consistent_with_property_suggestions(self, client, test_provider: MockConfigProvider):
+        initialize_classifiers()
+
+        manifest = client.get("/reconcile")
+        properties = client.get("/reconcile/properties", params={"type": "feature_type"})
+        disabled = client.get("/reconcile/properties", params={"type": "country"})
+
+        assert manifest.status_code == properties.status_code == disabled.status_code == 200
+        settings = manifest.json()["extend"]["property_settings"]
+        language = next(setting for setting in settings if setting["name"] == "source_language")
+        assert language["type"] == "string"
+        assert "feature_type" in language["entity_types"]
+        assert [prop["id"] for prop in properties.json()["properties"]] == ["source_language"]
+        assert all(prop["id"] != "source_language" for prop in disabled.json()["properties"])
+
     @patch("src.api.router.Strategies", MockStrategies())
     @with_test_config
     def test_meta_endpoint_extensions(self, client, test_provider: MockConfigProvider):
@@ -232,6 +257,94 @@ class TestRecordSelectionDiscovery:
 
 class TestReconcileEndpoint:
     """Test reconciliation endpoint"""
+
+    @pytest.mark.parametrize("form", [False, True])
+    @with_test_config
+    def test_translation_response_contract(self, client, test_provider: MockConfigProvider, monkeypatch: pytest.MonkeyPatch, form: bool):
+        initialize_classifiers()
+
+        class FakeTranslationService:
+            async def translate_batch(self, labels, **kwargs):
+                return TranslationResult("en", {"härd": ["hearth"], "none": ["unobtainium"]}, ["grop"])
+
+        async def find_candidates(strategy, query, properties, limit):
+            assert "source_language" not in properties
+            if query == "hearth":
+                return [{"feature_type_id": 1, "label": "Hearth", "name_sim": 1.0, "label_ambiguous": False}]
+            return []
+
+        monkeypatch.setattr(reconcile_module, "OpenAIProvider", lambda: None)
+        monkeypatch.setattr(reconcile_module, "TranslationCache", lambda _: None)
+        monkeypatch.setattr(reconcile_module, "TranslationService", lambda *args: FakeTranslationService())
+        monkeypatch.setattr(reconcile_module, "_read_label_hints", AsyncMock(return_value=["Hearth"]))
+        monkeypatch.setattr(ConfiguredClassifierStrategy, "find_candidates", find_candidates)
+        queries = {
+            "q0": {"query": "härd", "type": "feature_type", "properties": [{"pid": "source_language", "v": "sv"}]},
+            "q1": {"query": "none", "type": "feature_type", "properties": [{"pid": "source_language", "v": "sv"}]},
+            "q2": {"query": "grop", "type": "feature_type", "properties": [{"pid": "source_language", "v": "sv"}]},
+            "q3": {"query": "pit", "type": "feature_type", "properties": [{"pid": "source_language", "v": "en"}]},
+        }
+
+        response = (
+            client.post("/reconcile", data={"queries": json.dumps(queries)})
+            if form
+            else client.post("/reconcile", json={"queries": queries})
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert set(data) == {"q0", "q1", "q3"}
+        assert data["q0"]["translation"] == {"source_language": "sv", "target_language": "en", "terms": ["hearth"]}
+        assert data["q0"]["result"][0]["matched_term"] == "hearth"
+        assert data["q0"]["result"][0]["score"] == 85.0
+        assert data["q0"]["result"][0]["match"] is False
+        assert data["q1"] == {
+            "result": [],
+            "translation": {"source_language": "sv", "target_language": "en", "terms": ["unobtainium"]},
+        }
+        assert data["q3"] == {"result": []}
+
+    @with_test_config
+    def test_translation_rejects_unsupported_language(self, client, test_provider: MockConfigProvider):
+        initialize_classifiers()
+        response = client.post(
+            "/reconcile",
+            json={"queries": {"q0": {"query": "härd", "type": "feature_type", "properties": [{"pid": "source_language", "v": "de"}]}}},
+        )
+        assert response.status_code == 422
+        assert "Source language" in response.json()["error"]
+
+    @with_test_config
+    def test_translation_unavailable_returns_no_candidates(
+        self, client, test_provider: MockConfigProvider, monkeypatch: pytest.MonkeyPatch
+    ):
+        initialize_classifiers()
+        monkeypatch.setattr(reconcile_module, "OpenAIProvider", lambda: None)
+        monkeypatch.setattr(reconcile_module, "TranslationCache", lambda _: None)
+        monkeypatch.setattr(reconcile_module, "_read_label_hints", AsyncMock(return_value=[]))
+        service = AsyncMock()
+        service.translate_batch.side_effect = LLMUnavailableError("unavailable")
+        monkeypatch.setattr(reconcile_module, "TranslationService", lambda *args: service)
+        search = AsyncMock()
+        monkeypatch.setattr(ConfiguredClassifierStrategy, "find_candidates", search)
+        response = client.post(
+            "/reconcile",
+            json={"queries": {"q0": {"query": "härd", "type": "feature_type", "properties": [{"pid": "source_language", "v": "sv"}]}}},
+        )
+        assert response.status_code == 503
+        assert "translation" in response.json()["error"]
+        assert "result" not in response.json()
+        search.assert_not_awaited()
+
+    @patch("src.api.router.reconcile_queries", new_callable=AsyncMock)
+    @with_test_config
+    def test_translation_cache_timeout_is_not_reported_as_llm_failure(
+        self, mock_reconcile_queries, client, test_provider: MockConfigProvider
+    ):
+        mock_reconcile_queries.side_effect = TranslationCacheTimeoutError("Translation cache deadline expired.")
+        response = client.post("/reconcile", json={"queries": {"q0": {"query": "härd", "type": "feature_type"}}})
+        assert response.status_code == 500
+        assert "cache" in response.json()["error"]
 
     @patch("src.api.router.reconcile_queries")
     @with_test_config

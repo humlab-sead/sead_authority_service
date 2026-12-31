@@ -327,6 +327,7 @@ def load_resource_yaml(key: str) -> dict[str, Any] | None:
 
 RECONCILIATION_MARKERS: tuple[str, ...] = ("simple", "lookup")
 CONTEXT_PROPERTY_ID: str = "context"
+SOURCE_LANGUAGE_PROPERTY_ID: str = "source_language"
 CONTEXT_DESCRIPTION_PREFIX: str = "Context: "
 CONTEXT_SEPARATOR: str = " / "
 
@@ -591,6 +592,15 @@ def build_classifier_specification(key: str, table_spec: dict[str, Any]) -> dict
         "reconciliation": marker,
         "sql_queries": sql_queries,
     }
+    if "translation" in table_spec:
+        specification["properties"].append(
+            {
+                "id": SOURCE_LANGUAGE_PROPERTY_ID,
+                "name": "Source language",
+                "type": "string",
+                "description": "Language of the query label as an ISO 639-1 code",
+            }
+        )
     alternate_identity_column: Any = table_spec.get("alternate_identity_column")
     if isinstance(alternate_identity_column, str) and alternate_identity_column.strip():
         specification["alternate_identity_field"] = alternate_identity_column.strip()

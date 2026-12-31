@@ -85,11 +85,19 @@ class ReconCandidate(BaseModel):
         description="Whether the candidate matched the supplied parent context; omitted when no context was supplied",
     )
     description: Optional[str] = Field(None, max_length=500)  # optional, but useful
+    matched_term: Optional[str] = None
     # You may also return extra keys like 'uri', 'notable', etc., if you want.
+
+
+class ReconTranslation(BaseModel):
+    source_language: str
+    target_language: str
+    terms: List[str]
 
 
 class ReconQueryResult(BaseModel):
     result: List[ReconCandidate]
+    translation: Optional[ReconTranslation] = None
 
 
 class ReconBatchResponse(RootModel[Mapping[str, ReconQueryResult]]):
