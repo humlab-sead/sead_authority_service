@@ -36,17 +36,17 @@ Separately, SIMS rejects an `approved_aggregate_id` with no tracked identity but
 - Binding, allocating, or writing identities during candidate checks, or replacing `POST /identity/resolve`.
 - Checking SIMS state or `bind_existing` capability in the candidate check.
 - Making SIMS inspect SEAD tables.
-- Adopting existing SEAD rows into SIMS. That is separate operational work with no owner yet, described in [SIMS target ID contract](../done/SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT.md).
+- Adopting existing SEAD rows into SIMS. That is separate operational work with no owner yet, described in [SIMS target ID contract](../SIMS_TARGET_ID_CONTRACT/SIMS_TARGET_ID_CONTRACT.md).
 - Supporting every advertised reconciliation strategy in the first MVP.
 
 ## Current Behavior
 
-- `GET /reconcile` serves OpenRefine metadata and `POST /reconcile` returns candidates from registered strategies ([API](../../../src/api/router.py#L58), [matching](../../../src/reconcile.py#L9)). A candidate's `match` flag is based on search similarity ([strategy](../../../src/strategies/strategy.py#L79)).
-- A candidate `id` is built from the configured `id_base`, the strategy type path, and the aggregate ID. A missing `id_base` yields a relative `id` because it is resolved with `or ""` ([strategy](../../../src/strategies/strategy.py#L71)).
-- `GET /identity/capabilities` lists operations per entity type. `POST /identity/resolve` checks an approved ID against SIMS and creates binding records ([identity API](../../../src/api/identity_router.py), [identity service](../../../src/identity/service.py)).
-- SIMS tracks `allocated`, `pending_materialization`, `materialized`, and `invalidated` states. Approved-ID resolution and binding refuse a missing or `invalidated` identity with HTTP 409 and accept the other states, under a row lock in the binding transaction. `0` is a valid aggregate ID ([states](../../../src/identity/types.py), [identity service](../../../src/identity/service.py)).
-- A per-query `limit` is honored, with the configured default used when none is given. An unknown type is HTTP 422 ([matching](../../../src/reconcile.py), [API](../../../src/api/router.py)).
-- `POST /reconcile/verify-candidates` checks `site` candidates when the identity policy enables `bind_existing` for `site`, and candidates of the record selection types that enable export verification. `GET /reconcile/readiness` reports whether the database-backed `site` match can run ([candidate check](../../../src/api/candidate_verification.py)).
+- `GET /reconcile` serves OpenRefine metadata and `POST /reconcile` returns candidates from registered strategies ([API](../../../../src/api/router.py#L58), [matching](../../../../src/reconcile.py#L9)). A candidate's `match` flag is based on search similarity ([strategy](../../../../src/strategies/strategy.py#L79)).
+- A candidate `id` is built from the configured `id_base`, the strategy type path, and the aggregate ID. A missing `id_base` yields a relative `id` because it is resolved with `or ""` ([strategy](../../../../src/strategies/strategy.py#L71)).
+- `GET /identity/capabilities` lists operations per entity type. `POST /identity/resolve` checks an approved ID against SIMS and creates binding records ([identity API](../../../../src/api/identity_router.py), [identity service](../../../../src/identity/service.py)).
+- SIMS tracks `allocated`, `pending_materialization`, `materialized`, and `invalidated` states. Approved-ID resolution and binding refuse a missing or `invalidated` identity with HTTP 409 and accept the other states, under a row lock in the binding transaction. `0` is a valid aggregate ID ([states](../../../../src/identity/types.py), [identity service](../../../../src/identity/service.py)).
+- A per-query `limit` is honored, with the configured default used when none is given. An unknown type is HTTP 422 ([matching](../../../../src/reconcile.py), [API](../../../../src/api/router.py)).
+- `POST /reconcile/verify-candidates` checks `site` candidates when the identity policy enables `bind_existing` for `site`, and candidates of the record selection types that enable export verification. `GET /reconcile/readiness` reports whether the database-backed `site` match can run ([candidate check](../../../../src/api/candidate_verification.py)).
 
 ## Proposed Design
 
@@ -173,7 +173,7 @@ Use unit and API tests for outcome classification, URI validation (wrong origin,
 
 ## Open Questions
 
-- **Existing-data adoption into SIMS for `site`:** Tracked in [Adopt Existing `site` Rows into SIMS as `materialized`](../archive/SIMS_EXISTING_SITE_ADOPTION.md). It does not block the candidate check but blocks binding existing `site` IDs through SIMS. Its owner must be named before end-to-end import is validated.
+- **Existing-data adoption into SIMS for `site`:** Tracked in [Adopt Existing `site` Rows into SIMS as `materialized`](../../archive/SIMS_EXISTING_SITE_ADOPTION.md). It does not block the candidate check but blocks binding existing `site` IDs through SIMS. Its owner must be named before end-to-end import is validated.
 
 ## Final Recommendation
 

@@ -12,13 +12,13 @@ SIMS binds an existing ID only when a tracked identity exists for it. Existing `
 
 Run an idempotent backfill that creates one `materialized` tracked identity per existing `site_id`, with `aggregate_id` equal to that `site_id`, and initializes the `site` allocator above the highest existing ID. Run a check afterward that every SEAD site has an identity and every `site` identity has a SEAD row.
 
-The [Shape Shifter reconciliation MVP](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/RECONCILIATION_MVP/RECONCILIATION_MVP.md) and the [candidate-check proposal](../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md) depend on this work only for end-to-end import. Reconciliation links can be created without it.
+The [Shape Shifter reconciliation MVP](https://github.com/humlab-sead/sead_shape_shifter/blob/main/docs/proposals/RECONCILIATION_MVP/RECONCILIATION_MVP.md) and the [candidate-check proposal](../done/RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md) depend on this work only for end-to-end import. Reconciliation links can be created without it.
 
 ## Problem
 
 - `POST /identity/resolve` with an `approved_aggregate_id` looks up that value in SIMS's own identity store. With no tracked identity for the ID, binding an existing `site` fails, even though the SEAD row exists.
 - The `site` ID allocator row is created only by bootstrap, after existing IDs are loaded. Until then, allocating a new `site` ID fails with an error telling the operator to bootstrap existing IDs first.
-- The planned SIMS rule that approved-ID binding requires a `materialized` identity ([AS-AC-5](../RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md)) would make the gap permanent: adopted identities must already be `materialized` to pass it.
+- The planned SIMS rule that approved-ID binding requires a `materialized` identity ([AS-AC-5](../done/RECONCILIATION_IDENTITY_CONTRACT/RECONCILIATION_IDENTITY_CONTRACT.md)) would make the gap permanent: adopted identities must already be `materialized` to pass it.
 - No plan or owner for this work exists. The contract and the proposals index both list it as separate operational work.
 
 ## Scope
