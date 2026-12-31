@@ -2,6 +2,8 @@ import asyncio
 import json
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -11,6 +13,7 @@ import yaml
 from src.configuration import MockConfigProvider, set_config_provider
 from src.llm.providers.provider import LLMUnavailableError
 from src.llm.translation import TranslationCache, TranslationService, create_translation_deadline
+from src.llm.translation.cache import TranslationCacheTimeoutError
 
 
 class FakeProvider:
@@ -247,6 +250,102 @@ async def test_cache_write_failure_is_not_llm_unavailable(translation_setup) -> 
     with patch.object(service.cache, "set", side_effect=PermissionError("read-only")):
         with pytest.raises(PermissionError):
             await service.translate_batch(["label"], **batch_args())
+
+
+@pytest.mark.asyncio
+async def test_concurrent_cache_misses_return_the_persisted_terms(translation_setup, tmp_path: Path) -> None:
+    first, first_provider, _ = translation_setup
+    second_provider = FakeProvider()
+    second = TranslationService(second_provider, TranslationCache(tmp_path))
+    both_entered = asyncio.Event()
+    calls = 0
+
+    async def answer(*args):
+        nonlocal calls
+        calls += 1
+        terms = f"answer {calls}"
+        if calls == 2:
+            both_entered.set()
+        await both_entered.wait()
+        return json.dumps({"q0": [terms]})
+
+    first_provider.complete_translation.side_effect = answer
+    second_provider.complete_translation.side_effect = answer
+    results = await asyncio.gather(
+        first.translate_batch(["härd"], **batch_args()),
+        second.translate_batch(["härd"], **batch_args()),
+    )
+    assert results[0].terms_by_label == results[1].terms_by_label
+    third = TranslationService(FakeProvider(), TranslationCache(tmp_path))
+    persisted = await third.translate_batch(["härd"], **batch_args())
+    assert persisted.terms_by_label == results[0].terms_by_label
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["read", "write"])
+async def test_slow_cache_io_respects_deadline_without_blocking_event_loop(translation_setup, tmp_path: Path, operation: str) -> None:
+    service, _, _ = translation_setup
+    if operation == "read":
+        original = Path.read_text
+        target = "pathlib.Path.read_text"
+    else:
+        import tempfile
+
+        original = tempfile.NamedTemporaryFile
+        target = "src.llm.translation.cache.tempfile.NamedTemporaryFile"
+
+    def slow(*args, **kwargs):
+        time.sleep(0.15)
+        return original(*args, **kwargs)
+
+    with patch(target, autospec=True, side_effect=slow):
+        task = asyncio.create_task(service.translate_batch(["härd"], **batch_args(deadline=asyncio.get_running_loop().time() + 0.03)))
+        await asyncio.sleep(0.05)
+        assert task.done(), "Cache I/O blocked the event loop or exceeded the request deadline"
+        with pytest.raises(TranslationCacheTimeoutError, match="cache"):
+            await task
+        await asyncio.sleep(0.17)
+    assert not list(tmp_path.glob("*.json"))
+    assert not list(tmp_path.glob("tmp*"))
+
+
+@pytest.mark.asyncio
+async def test_cancellation_during_cache_write_does_not_publish_a_late_result(translation_setup, tmp_path: Path) -> None:
+    import tempfile
+
+    service, _, _ = translation_setup
+    started = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    original = tempfile.NamedTemporaryFile
+    original_write = service.cache._write_record  # pylint: disable=protected-access
+
+    def blocked(*args, **kwargs):
+        started.set()
+        release.wait(2)
+        return original(*args, **kwargs)
+
+    def track_write(*args, **kwargs):
+        try:
+            return original_write(*args, **kwargs)
+        finally:
+            finished.set()
+
+    with (
+        patch("src.llm.translation.cache.tempfile.NamedTemporaryFile", side_effect=blocked),
+        patch.object(service.cache, "_write_record", side_effect=track_write),
+    ):
+        task = asyncio.create_task(service.translate_batch(["härd"], **batch_args()))
+        try:
+            assert await asyncio.to_thread(started.wait, 1)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        finally:
+            release.set()
+        assert await asyncio.to_thread(finished.wait, 1)
+    assert not list(tmp_path.glob("*.json"))
+    assert not list(tmp_path.glob("tmp*"))
 
 
 @pytest.mark.asyncio

@@ -15,6 +15,7 @@ from typing import Any
 from loguru import logger
 
 from src.configuration import ConfigValue
+from src.llm.translation.translation import render_translation_instructions
 from src.record_identifiers import format_record_uri
 from src.utility import (
     CONTEXT_DESCRIPTION_PREFIX,
@@ -294,6 +295,10 @@ def _validate_translation_configuration(key: str, table_spec: dict[str, Any]) ->
         raise ClassifierConfigurationError(f"Translation for '{key}' must declare a nonblank context")
     if not isinstance(translation["label_hints"], bool):
         raise ClassifierConfigurationError(f"Translation for '{key}' must declare a boolean label_hints")
+    try:
+        render_translation_instructions(languages[0], target_language, context)
+    except ValueError as exc:
+        raise ClassifierConfigurationError(f"Translation for '{key}': {exc}") from exc
 
 
 def _validate_scope_columns(key: str, table_specs: dict[str, Any]) -> None:

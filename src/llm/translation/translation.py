@@ -10,7 +10,7 @@ from loguru import logger
 
 from src.configuration import ConfigValue
 from src.llm.providers.provider import LLMUnavailableError
-from src.llm.translation.cache import TranslationCache, TranslationCacheKey
+from src.llm.translation.cache import TranslationCache, TranslationCacheKey, TranslationCacheTimeoutError
 
 
 class TranslationProvider(Protocol):
@@ -34,6 +34,21 @@ def create_translation_deadline() -> float:
     if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds <= 0:
         raise ValueError("llm.translation_timeout_seconds must be a positive finite number.")
     return asyncio.get_running_loop().time() + seconds
+
+
+def render_translation_instructions(source_language: str, target_language: str, context: str) -> str:
+    """Render the configured translation prompt or report an invalid template."""
+    prompt = ConfigValue("llm.prompts.translation").resolve()
+    message = (
+        "llm.prompts.translation must be a nonblank template using only "
+        "{source_lang}, {target_lang} and {context}; replace legacy {text} prompts."
+    )
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError(message)
+    try:
+        return prompt.format(source_lang=source_language, target_lang=target_language, context=context)
+    except (KeyError, IndexError, AttributeError, ValueError) as exc:
+        raise ValueError(message) from exc
 
 
 def _read_terms(content: str | None, requested: dict[str, str]) -> dict[str, list[str]]:
@@ -77,10 +92,7 @@ class TranslationService:
         if not unique_labels:
             return TranslationResult(target_language, {}, [])
 
-        prompt = ConfigValue("llm.prompts.translation", mandatory=True).resolve()
-        if not isinstance(prompt, str) or not prompt.strip():
-            raise ValueError("llm.prompts.translation must be a nonblank string.")
-        instructions = prompt.format(source_lang=source_language, target_lang=target_language, context=context)
+        instructions = render_translation_instructions(source_language, target_language, context)
         configured_options = ConfigValue("llm.openai.options", default={}).resolve()
         if not isinstance(configured_options, dict):
             raise ValueError("llm.openai.options must be a mapping.")
@@ -114,7 +126,7 @@ class TranslationService:
         for index, label in enumerate(unique_labels):
             if asyncio.get_running_loop().time() >= deadline:
                 raise LLMUnavailableError("The LLM deadline has expired.")
-            terms = await self.cache.get(keys[label])
+            terms = await self._read_cache(keys[label], deadline)
             if terms is None:
                 requested[f"q{index}"] = label
             else:
@@ -145,8 +157,7 @@ class TranslationService:
 
             for key, terms in _read_terms(answer, requested).items():
                 label = requested[key]
-                await self.cache.set(keys[label], terms)
-                translated[label] = terms
+                translated[label] = await self._write_cache(keys[label], terms, deadline)
             requested = {key: label for key, label in requested.items() if label not in translated}
 
         missing_labels = [label for label in unique_labels if label not in translated]
@@ -157,3 +168,23 @@ class TranslationService:
             {label: translated[label] for label in unique_labels if label in translated},
             missing_labels,
         )
+
+    async def _read_cache(self, key: TranslationCacheKey, deadline: float) -> list[str] | None:
+        try:
+            async with asyncio.timeout_at(deadline):
+                result = await self.cache.get(key)
+                if asyncio.get_running_loop().time() >= deadline:
+                    raise TranslationCacheTimeoutError("Translation cache deadline expired.")
+                return result
+        except TimeoutError:
+            raise TranslationCacheTimeoutError("Translation cache deadline expired.") from None
+
+    async def _write_cache(self, key: TranslationCacheKey, terms: list[str], deadline: float) -> list[str]:
+        try:
+            async with asyncio.timeout_at(deadline):
+                result = await self.cache.set(key, terms, deadline=deadline)
+                if asyncio.get_running_loop().time() >= deadline:
+                    raise TranslationCacheTimeoutError("Translation cache deadline expired.")
+                return result
+        except TimeoutError:
+            raise TranslationCacheTimeoutError("Translation cache deadline expired.") from None

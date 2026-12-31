@@ -319,6 +319,14 @@ translation:
   label_hints: true
 ```
 
+Existing installations retain their mounted configuration during upgrades. Before
+enabling translation, replace the `translation` prompt in the mounted
+`config/prompts.yml` with the one from the repository's `config/prompts.yml` at
+the image's source revision. The old
+single-text prompt uses `{text}` and is not compatible with batch translation.
+Review local prompt customizations before replacing them. Invalid translation
+prompts stop the service at startup when a type enables translation.
+
 Set `LLM_PROVIDER=openai`, `OPENAI_BASE_URL` to the approved OpenAI-compatible
 server, `OPENAI_MODEL=default`, and `OPENAI_API_KEY` in the private `.env`.
 `default` selects the first listed model; restart the service after changing it.
@@ -330,8 +338,8 @@ The deployment user owns `~/container/cache/`, mounted at `/app/cache`; the
 container UID and GID must be able to write there. Cached translations are stored
 in `/app/cache/translations` and survive service container replacement. The
 translation budget defaults to 15 seconds, including label hints and model
-discovery. An unavailable or timed-out LLM returns HTTP 503; labels still
-without terms after one retry are omitted from the batch response.
+discovery and cache access. An unavailable or timed-out LLM returns HTTP 503;
+labels still without terms after one retry are omitted from the batch response.
 
 To disable translation, remove the type's `translation` block and restart.
 Clients must also remove their `source_language` mapping because the service no

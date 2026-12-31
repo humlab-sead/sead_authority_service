@@ -19,6 +19,7 @@ from src.configuration.config import Config
 from src.configuration.provider import set_config_provider
 from src.llm.providers.provider import LLMUnavailableError
 from src.llm.translation import TranslationResult
+from src.llm.translation.cache import TranslationCacheTimeoutError
 from src.strategies.configured_classifier import (
     ClassifierConfigurationError,
     ConfiguredClassifierStrategy,
@@ -334,6 +335,16 @@ class TestReconcileEndpoint:
         assert "translation" in response.json()["error"]
         assert "result" not in response.json()
         search.assert_not_awaited()
+
+    @patch("src.api.router.reconcile_queries", new_callable=AsyncMock)
+    @with_test_config
+    def test_translation_cache_timeout_is_not_reported_as_llm_failure(
+        self, mock_reconcile_queries, client, test_provider: MockConfigProvider
+    ):
+        mock_reconcile_queries.side_effect = TranslationCacheTimeoutError("Translation cache deadline expired.")
+        response = client.post("/reconcile", json={"queries": {"q0": {"query": "härd", "type": "feature_type"}}})
+        assert response.status_code == 500
+        assert "cache" in response.json()["error"]
 
     @patch("src.api.router.reconcile_queries")
     @with_test_config
