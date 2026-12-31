@@ -1,3 +1,14 @@
+# [2.6.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.5.0...v2.6.0) (2026-12-31)
+
+
+### Features
+
+* **config:** add a caller for the change request ID tool ([d818976](https://github.com/humlab-sead/sead_authority_service/commit/d8189762d9733f86e452bac406395ae87cd4fab8))
+* **llm:** add cached batch translation for reconciliation queries ([d680b40](https://github.com/humlab-sead/sead_authority_service/commit/d680b40d020d1ad68b11a77ede8d0fbdf37c36df))
+* **scripts:** add reconciliation translation benchmark ([8fcbed3](https://github.com/humlab-sead/sead_authority_service/commit/8fcbed356d0677626da01bb792e9898d3ed20f0c))
+* **reconcile:** make translation cache concurrency-safe and deadline-aware ([f887846](https://github.com/humlab-sead/sead_authority_service/commit/f88784693a7717562231c0e771b6b3025e9ca9b3))
+* **reconcile:** translate query labels before matching ([de5f2d7](https://github.com/humlab-sead/sead_authority_service/commit/de5f2d71c847033b03f47e9014f0b1b716d6ab4b))
+
 # [2.5.0](https://github.com/humlab-sead/sead_authority_service/compare/v2.4.0...v2.5.0) (2026-12-29)
 
 
