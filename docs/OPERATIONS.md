@@ -330,6 +330,19 @@ Container image publication runs in two paths:
 
 Both paths run the test and lint jobs in `.github/workflows/build.yml` before publishing. They build from the selected GitHub ref and commit, never from the local worktree. The image workflow also supports manual `workflow_dispatch` runs for other tags.
 
+Before merging a staging-to-main promotion, test the staging commit and record
+the checks and results on its pull request:
+
+```bash
+scripts/workflow/promote.sh main record-validation <pr-number> \
+  --commit <tested-commit> \
+  --validation "<check and result>"
+```
+
+Repeat `--validation` for each single-line result. The command replaces the
+Validation section but does not run checks or merge. Add `--dry-run` to preview
+the description. If staging changes, test and record the new commit.
+
 The image workflow publishes images only; it does not deploy the service.
 Deploy a published tag with the procedure above. Manual development builds use
 `deployment/container/Makefile.dev` from the checkout.
