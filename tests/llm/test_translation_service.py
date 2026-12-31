@@ -2,6 +2,7 @@ import asyncio
 import json
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -260,7 +261,7 @@ async def test_concurrent_cache_misses_return_the_persisted_terms(translation_se
     both_entered = asyncio.Event()
     calls = 0
 
-    async def answer(*args):
+    async def answer(*_args):
         nonlocal calls
         calls += 1
         terms = f"answer {calls}"
@@ -289,8 +290,6 @@ async def test_slow_cache_io_respects_deadline_without_blocking_event_loop(trans
         original = Path.read_text
         target = "pathlib.Path.read_text"
     else:
-        import tempfile
-
         original = tempfile.NamedTemporaryFile
         target = "src.llm.translation.cache.tempfile.NamedTemporaryFile"
 
@@ -311,8 +310,6 @@ async def test_slow_cache_io_respects_deadline_without_blocking_event_loop(trans
 
 @pytest.mark.asyncio
 async def test_cancellation_during_cache_write_does_not_publish_a_late_result(translation_setup, tmp_path: Path) -> None:
-    import tempfile
-
     service, _, _ = translation_setup
     started = threading.Event()
     release = threading.Event()

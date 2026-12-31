@@ -336,10 +336,14 @@ the test opt-in, so review mounted config before restarting.
 
 The deployment user owns `~/container/cache/`, mounted at `/app/cache`; the
 container UID and GID must be able to write there. Cached translations are stored
-in `/app/cache/translations` and survive service container replacement. The
+in `/app/cache/translations` and survive service container replacement. Each
+cache entry has a persistent `.lock` file for coordination between processes;
+do not remove these files while the service is running. Concurrent cache misses
+can call the model more than once, but return the first stored terms. The
 translation budget defaults to 15 seconds, including label hints and model
 discovery and cache access. An unavailable or timed-out LLM returns HTTP 503;
-labels still without terms after one retry are omitted from the batch response.
+cache timeouts return HTTP 500. Labels still without terms after one retry are
+omitted from the batch response.
 
 To disable translation, remove the type's `translation` block and restart.
 Clients must also remove their `source_language` mapping because the service no
