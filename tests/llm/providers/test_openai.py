@@ -28,8 +28,8 @@ def test_openai_provider_uses_configured_endpoint(test_provider: MockConfigProvi
     client.assert_called_once_with(api_key="test-key", base_url="http://example.test:8081/v1")
 
 
-@pytest.fixture
-def client_and_provider(test_provider: MockConfigProvider, monkeypatch: pytest.MonkeyPatch):
+@pytest.fixture(name="client_and_provider")
+def _client_and_provider(test_provider: MockConfigProvider, monkeypatch: pytest.MonkeyPatch):
     original = set_config_provider(test_provider)
     test_provider.get_config().update(
         {

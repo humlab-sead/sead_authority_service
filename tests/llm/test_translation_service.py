@@ -19,13 +19,13 @@ class FakeProvider:
         self.complete_translation = AsyncMock(side_effect=self.answer)
 
     @staticmethod
-    async def answer(model_id, instructions, payload, options, deadline):
+    async def answer(model_id, instructions, payload, options, deadline):  # pylint: disable=unused-argument
         labels = json.loads(payload)["labels"]
         return json.dumps({key: [f"translation {value}"] for key, value in labels.items()})
 
 
-@pytest.fixture
-def translation_setup(test_provider: MockConfigProvider, tmp_path: Path):
+@pytest.fixture(name="translation_setup")
+def _translation_setup(test_provider: MockConfigProvider, tmp_path: Path):
     original = set_config_provider(test_provider)
     test_provider.get_config().update(
         {
@@ -190,7 +190,7 @@ async def test_expired_deadline_does_not_start_discovery(translation_setup) -> N
 async def test_deadline_interrupts_blocked_provider_and_retry_keeps_successes(translation_setup, stage: str) -> None:
     service, provider, _ = translation_setup
 
-    async def blocked(*args):
+    async def blocked(*args):  # pylint: disable=unused-argument
         await asyncio.Event().wait()
 
     if stage == "discovery":
@@ -200,7 +200,7 @@ async def test_deadline_interrupts_blocked_provider_and_retry_keeps_successes(tr
     else:
         calls = 0
 
-        async def first_then_block(*args):
+        async def first_then_block(*args):  # pylint: disable=unused-argument
             nonlocal calls
             calls += 1
             if calls == 1:
@@ -229,7 +229,7 @@ async def test_caller_cancellation_propagates(translation_setup) -> None:
     service, provider, _ = translation_setup
     entered = asyncio.Event()
 
-    async def blocked(*args):
+    async def blocked(*args):  # pylint: disable=unused-argument
         entered.set()
         await asyncio.Event().wait()
 

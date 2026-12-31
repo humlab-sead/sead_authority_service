@@ -417,11 +417,16 @@ def test_swedish_translation_searches_generated_feature_type_sql(
         cursor.fetchall.return_value = _fuzzy_rows(bootstrapped, "feature_type", params["q"], params["n"])
 
     class FakeProvider:
-        async def resolve_model(self, deadline: float | None = None) -> str:
+        async def resolve_model(self, deadline: float | None = None) -> str:  # pylint: disable=unused-argument
             return "test-model"
 
         async def complete_translation(
-            self, model_id: str, instructions: str, payload: str, options: dict[str, Any], deadline: float
+            self,
+            model_id: str,  # pylint: disable=unused-argument
+            instructions: str,  # pylint: disable=unused-argument
+            payload: str,
+            options: dict[str, Any],  # pylint: disable=unused-argument
+            deadline: float,  # pylint: disable=unused-argument
         ) -> str:
             assert json.loads(payload)["labels"] == {"q0": "härd"}
             return json.dumps({"q0": ["hearth"]})

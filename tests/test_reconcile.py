@@ -208,8 +208,8 @@ async def test_reconcile_queries_accepts_candidate_description_at_limit(monkeypa
     assert len(response.root["q0"].result[0].description or "") == 500
 
 
-@pytest.fixture
-def translation_request_setup(test_provider, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+@pytest.fixture(name="translation_request_setup")
+def _translation_request_setup(test_provider, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     previous = set_config_provider(test_provider)
     test_provider.get_config().update(
         {
@@ -229,7 +229,7 @@ def translation_request_setup(test_provider, monkeypatch: pytest.MonkeyPatch, tm
             self.complete_translation = AsyncMock(side_effect=self.answer)
 
         @staticmethod
-        async def answer(model, instructions, payload, options, deadline):
+        async def answer(model, instructions, payload, options, deadline):  # pylint: disable=unused-argument
             labels = json.loads(payload)["labels"]
             return json.dumps({key: [f"term {value}"] for key, value in labels.items()})
 
@@ -379,7 +379,7 @@ async def test_hint_database_failure_is_not_an_llm_failure(translation_request_s
 async def test_hint_timeout_is_not_reported_as_an_llm_failure(translation_request_setup, monkeypatch: pytest.MonkeyPatch):
     provider, search, hints, _ = translation_request_setup
 
-    async def delayed_hints(entity_type: str) -> list[str]:
+    async def delayed_hints(entity_type: str) -> list[str]:  # pylint: disable=unused-argument
         await asyncio.sleep(1)
         return []
 
@@ -392,11 +392,14 @@ async def test_hint_timeout_is_not_reported_as_an_llm_failure(translation_reques
 
 
 @pytest.mark.asyncio
-async def test_label_hints_quote_the_view_identifier(test_provider, monkeypatch: pytest.MonkeyPatch):
+async def test_label_hints_quote_the_view_identifier(
+    test_provider,
+    monkeypatch: pytest.MonkeyPatch,  # pylint: disable=unused-argument
+):
     previous = set_config_provider(test_provider)
     try:
         test_provider.create_connection_mock(fetchall=[("Hearth",), ("Pit",)])
-        hints = await reconcile_module._read_label_hints('a"view')
+        hints = await reconcile_module._read_label_hints('a"view')  # pylint: disable=protected-access
         statement = test_provider.cursor_mock.execute.await_args.args[0]
         assert statement.as_string() == (
             'select distinct label from "authority"."a""view" ' "where label is not null and btrim(label) <> '' order by label"

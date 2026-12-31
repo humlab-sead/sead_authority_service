@@ -40,7 +40,7 @@ class Batch:
 
 
 @dataclass
-class RunResult:
+class RunResult:  # pylint: disable=too-many-instance-attributes
     hints: str
     model_state: str
     translation_limit_seconds: float

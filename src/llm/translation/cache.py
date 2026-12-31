@@ -12,7 +12,7 @@ from loguru import logger
 
 
 @dataclass(frozen=True)
-class TranslationCacheKey:
+class TranslationCacheKey:  # pylint: disable=too-many-instance-attributes
     label: str
     source_language: str
     target_language: str

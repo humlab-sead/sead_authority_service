@@ -147,7 +147,7 @@ async def test_retry_uses_the_same_deadline(monkeypatch: pytest.MonkeyPatch) -> 
     strategy = _strategy()
     result = RunResult("off", "loaded", 15)
 
-    async def complete(**kwargs: object) -> ChatCompletion:
+    async def complete(**kwargs: object) -> ChatCompletion:  # pylint: disable=unused-argument
         nonlocal offset
         offset += 10
         if client.chat.completions.create.await_count == 1:

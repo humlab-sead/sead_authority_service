@@ -9,8 +9,8 @@ import pytest
 from src.llm.translation.cache import TranslationCache, TranslationCacheKey
 
 
-@pytest.fixture
-def inputs() -> TranslationCacheKey:
+@pytest.fixture(name="inputs")
+def _inputs() -> TranslationCacheKey:
     return TranslationCacheKey(
         label="härd",
         source_language="sv",
@@ -84,7 +84,7 @@ async def test_failed_atomic_write_does_not_update_memory(tmp_path: Path, inputs
         with pytest.raises(PermissionError):
             await cache.set(inputs, ["hearth"])
     assert await cache.get(inputs) is None
-    assert list(tmp_path.iterdir()) == []
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.asyncio
